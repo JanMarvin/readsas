@@ -1257,6 +1257,17 @@ Rcpp::List readsas(const char * filePath,
               // Rcout << unk16 << std::endl;
               unk16 = readbin(unk16, sas, swapit);           // 4
               // Rcout << unk16 << std::endl;
+              if (u64 == 4) {
+                unk16 = readbin(unk16, sas, swapit);
+                // Rcout << unk16 << std::endl;
+                unk16 = readbin(unk16, sas, swapit);
+                // Rcout << unk16 << std::endl;
+                unk16 = readbin(unk16, sas, swapit);
+                // Rcout << unk16 << std::endl;
+                unk16 = readbin(unk16, sas, swapit);
+                // Rcout << unk16 << std::endl;
+              }
+
               fmt32 = readbin(fmt32, sas, swapit);           // 5
               // Rcout << fmt32 << std::endl;
               fmt322 = readbin(fmt322, sas, swapit);         // 6
@@ -1279,17 +1290,6 @@ Rcpp::List readsas(const char * filePath,
               // Rcout << unk16 << std::endl;
               unk16 = readbin(unk16, sas, swapit);           // 15 1 w char
               // Rcout << unk16 << std::endl;
-
-              if (u64 == 4) {
-                unk16 = readbin(unk16, sas, swapit);
-                // Rcout << unk16 << std::endl;
-                unk16 = readbin(unk16, sas, swapit);
-                // Rcout << unk16 << std::endl;
-                unk16 = readbin(unk16, sas, swapit);
-                // Rcout << unk16 << std::endl;
-                unk16 = readbin(unk16, sas, swapit);
-                // Rcout << unk16 << std::endl;
-              }
 
               fmt32s.push_back(  fmt32  + (double)fmt322/10);
               ifmt32s.push_back( ifmt32 + (double)ifmt322/10);
