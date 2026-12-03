@@ -179,3 +179,30 @@ test_that("several missing dates can be converted", {
   expect_equal(is.na(convert_to_date(c(NA, NA, 1))), c(TRUE, TRUE, FALSE))
   expect_equal(is.na(convert_to_datetime(c(NA, NA, 1))), c(TRUE, TRUE, FALSE))
 })
+
+test_that("files written by SAS are read", {
+  num <- c(1, 2, 3, 4, 5, 6)
+  num[3] <- NA
+
+  exp <- data.frame(
+    num = c(1 / 7, 2 / 7, NA, NA, Inf, -Inf),
+    int = num,
+    lgl = c(1, 0, NA, 0, 1, 0),
+    s = c("a", "\u00e4\u00f6\u00fc", " lead", "", "x", "y"),
+    f = c("u", "vv", "u", "vv", "u", "vv"),
+    d = as.Date("1900-01-01") + num
+  )
+  secs <- as.numeric(as.POSIXct("2026-12-03 12:34:56", tz = "UTC")) + num + 0.5
+
+  files <- c(sas_types = "", sas_types_char = "SASYZCRL", sas_types_binary = "SASYZCR2")
+  for (name in names(files)) {
+    fl <- system.file("extdata", paste0(name, ".sas7bdat"), package = "readsas")
+    got <- read.sas(fl, convert = TRUE)
+
+    expect_equal(attr(got, "compression"), files[[name]])
+    expect_equal(got[names(exp)], exp, ignore_attr = TRUE)
+    expect_equal(as.numeric(got$t), secs)
+    expect_equal(attr(got, "formats"), c("BEST", "BEST", "", "", "", "DATE", "DATETIME"))
+    expect_equal(attr(got, "fmt32"), c(32, 32, 0, 0, 0, 9, 22.3))
+  }
+})
