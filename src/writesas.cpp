@@ -16,6 +16,7 @@
  */
 
 #include <cstdio>
+#include <cstring>
 #include <stdint.h>
 #include <string>
 #include <fstream>
@@ -339,21 +340,16 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writestr(osmaker, 16, sas);
     writestr(osname, 16, sas);
 
-    // large unk
-    // something related to file password?
-    // this and the next are some cryptic sequence.
-    // This should be the first 4 byte from the date double. But unsure how
-    // to get the second part.
-    uint32_t pktu32 = 1172664912;
-    // std::memcpy(&pktu32, &created, sizeof(int32_t));
-    writebin(pktu32, sas, swapit);
-
-    pktu32 = 545930268;
-    // three identical smaller unks
-    // required so that the file is identified as SAS file
-    writebin(pktu32, sas, swapit);
-    writebin(pktu32, sas, swapit);
-    writebin(pktu32, sas, swapit);
+    // password checksum: low 32 bits of the creation time, followed by the same
+    // value XORed with "LNoe" for each of the read, write and alter passwords
+    uint64_t created_bits = 0;
+    std::memcpy(&created_bits, &created, sizeof(created_bits));
+    uint32_t salt = static_cast<uint32_t>(created_bits);
+    uint32_t nopass = salt ^ 0x656F4E4CU;
+    writebin(salt, sas, swapit);
+    writebin(nopass, sas, swapit);
+    writebin(nopass, sas, swapit);
+    writebin(nopass, sas, swapit);
 
     // 2 * zero
     writebin(unkdub, sas, swapit);
@@ -415,7 +411,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     if (bit32 == 1) {
       subheader_off =
         100 +
-        422 + totalvarnamesize + totalvarformatssize + totalvarlabelssize + // case 1 // kleiner
+        426 + totalvarnamesize + totalvarformatssize + totalvarlabelssize + // case 1 // kleiner
         12 +          // case 4
         304 +         // case 2
         64 +          // case 5
@@ -437,6 +433,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
     if (debug)
       Rcout << "SUBHEADER_OFFSET: " << subheader_off << std::endl;
+
+    uint64_t const page_header = bit32 ? 24 : 40, pointer_size = bit32 ? 12 : 24;
+    if (page_header + SUBHEADER_COUNT * pointer_size + subheader_off > static_cast<uint64_t>(pagesize))
+      stop("too many columns: metadata does not fit on one page");
 
 
     // end of page 1
@@ -524,6 +524,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     if (debug)
       Rcout << sas.tellg() << std::endl;
 
+    // rows on the mix page start at an 8 byte boundary
+    uint64_t const mix_pad = (8 - (page_header + SUBHEADER_COUNT * pointer_size) % 8) % 8;
+    sas.seekg(static_cast<std::streamoff>(mix_pad), sas.cur);
+
     auto data_pos_page1 = sas.tellg();
     // Rcout << pos_at_end_of_page1 << " < " << data_pos_page1 << " < " << rowlength << std::endl;
     int64_t rows_on_page1 = floor((pos_at_end_of_page1 - data_pos_page1) / (double)rowlength);
@@ -560,7 +564,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               uint32_t NA1 = 0;
               uint32_t NA2 = 4294966784;
 
-              write_case_i(NA1, NA2, ENDIANNESS, bit32, swapit, sas);
+              write_case_i(NA1, NA2, ENDIANNESS, false, swapit, sas);
             } else {
               writebin(val_d, sas, swapit);
             }
@@ -577,7 +581,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               uint32_t NA1 = 0;
               uint32_t NA2 = 4294966784;
 
-              write_case_i(NA1, NA2, ENDIANNESS, bit32, swapit, sas);
+              write_case_i(NA1, NA2, ENDIANNESS, false, swapit, sas);
             } else {
               writebin(val_d, sas, swapit);
             }
@@ -1341,7 +1345,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       pgwsh = 0, pgwsh2 = 0; //
 
     int64_t colf_p1 = k, colf_p2 = 0;
-    int16_t dataoffset = 256;
+    int16_t dataoffset = static_cast<int16_t>((1 + mix_pad) * 256);
 
     int64_t
     ptk64_01 = 1,
@@ -1666,6 +1670,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       writebin(unk16, sas, swapit);// 18
       writebin(unk16, sas, swapit); // 19
       writebin(unk16, sas, swapit); // 20
+      writebin(unk32, sas, swapit);
     }
 
 
@@ -1723,6 +1728,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       }
     }
 
+
+    if (rows_written < n && rowlength + 40 > static_cast<uint64_t>(pagesize))
+      stop("row is wider than a page");
 
     // write additional pages
     while (rows_written < n) {
@@ -1827,7 +1835,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
                 uint32_t NA1 = 0;
                 uint32_t NA2 = 4294966784;
 
-                write_case_i(NA1, NA2, ENDIANNESS, bit32, swapit, sas);
+                write_case_i(NA1, NA2, ENDIANNESS, false, swapit, sas);
               } else {
                 writebin(val_d, sas, swapit);
               }
@@ -1844,7 +1852,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
                 uint32_t NA1 = 0;
                 uint32_t NA2 = 4294966784;
 
-                write_case_i(NA1, NA2, ENDIANNESS, bit32, swapit, sas);
+                write_case_i(NA1, NA2, ENDIANNESS, false, swapit, sas);
               } else {
                 writebin(val_d, sas, swapit);
               }

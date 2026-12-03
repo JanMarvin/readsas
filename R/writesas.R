@@ -46,9 +46,22 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   ff <- sapply(dat, is.factor)
   dat[ff] <- lapply(dat[ff], as.character)
 
+  is_chr <- vapply(dat, is.character, logical(1))
+  to <- if (encoding == 62) "windows-1252" else "UTF-8"
+
+  dat[is_chr] <- lapply(dat[is_chr], function(x) {
+    out <- iconv(enc2utf8(x), from = "UTF-8", to = to)
+    if (any(is.na(out) & !is.na(x))) stop("strings cannot be represented in ", to)
+    out[is.na(out)] <- ""
+    out
+  })
+  names(dat) <- iconv(enc2utf8(names(dat)), from = "UTF-8", to = to)
+  varlabels <- iconv(enc2utf8(varlabels), from = "UTF-8", to = to)
+
   vartypes <- sapply(dat, is.character) + 1
-  colwidth <- sapply(dat, function(x) max(nchar(x)))
-  colwidth[vartypes == 1] <- 8
+  colwidth <- vapply(dat, function(x) {
+    if (is.character(x)) max(1L, nchar(x, type = "bytes")) else 8L
+  }, integer(1))
 
   labels <- "testlab"
 
