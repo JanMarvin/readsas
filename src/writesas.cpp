@@ -383,10 +383,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string block(bit32 ? 52 : 64, '\0');
     put<uint32_t>(block, 0, 0xFFFFFBFEU);
     if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
-    if (vartypes[i] == 1) {
-      put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[i]));
-      put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[i]));
-    }
+    put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[i]));
+    put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[i]));
     for (uint32_t z = 0; z < 3; ++z) {
       put<uint16_t>(block, block.size() - 18 + 2 * z, format_ref[3 * i + z]);
       put<uint16_t>(block, block.size() - 12 + 2 * z, label_ref[3 * i + z]);
