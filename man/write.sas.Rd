@@ -23,7 +23,8 @@ write.sas(
 
 \item{filepath}{path to save file to}
 
-\item{compress}{option to compress file}
+\item{compress}{0 writes an uncompressed file, 1 uses run length encoding (SAS \code{compress=char}),
+2 uses Ross data compression (SAS \code{compress=binary})}
 
 \item{debug}{print debug information}
 

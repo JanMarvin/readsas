@@ -4,7 +4,8 @@
 #'
 #'@param dat data frame to save
 #'@param filepath path to save file to
-#'@param compress option to compress file
+#'@param compress 0 writes an uncompressed file, 1 uses run length encoding (SAS `compress=char`),
+#' 2 uses Ross data compression (SAS `compress=binary`)
 #'@param debug print debug information
 #'@param bit32 write 32bit file
 #'@param varlabels optional variable labels
@@ -23,7 +24,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       dataset_name, dataset_label = "") {
 
   filepath <- path.expand(filepath)
-  if (compress != 0) warning("compression is not supported, writing an uncompressed file")
+  if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
 
   if (missing(varlabels)) {
     varlabels <- rep("", ncol(dat))
@@ -187,7 +188,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
 
-  writesas(filepath, dat, compress = 0, debug = debug, bit32 = bit32,
+  writesas(filepath, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding)
 }

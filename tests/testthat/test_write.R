@@ -203,6 +203,39 @@ test_that("invalid formats are rejected", {
   expect_error(write.sas(df, fl, formats = c(x = "8.x")), "invalid")
 })
 
+test_that("compressed files are written", {
+  n <- 3000
+  df <- data.frame(
+    x = c(seq_len(n - 3), NA, Inf, -Inf),
+    s = rep_len(c("", "a", strrep("b", 5000), strrep(" ", 30), strrep("@", 40), "abc  def"), n),
+    t = paste0(strrep("xyz", 30), seq_len(n))
+  )
+  cases <- expand.grid(bit32 = c(FALSE, TRUE), compress = 1:2)
+  for (i in seq_len(nrow(cases))) {
+    bit32 <- cases$bit32[i]
+    fl <- tempfile()
+    plain <- tempfile()
+    write.sas(df, fl, compress = cases$compress[i], bit32 = bit32)
+    write.sas(df, plain, bit32 = bit32)
+    got <- read.sas(fl, convert = TRUE)
+
+    expect_equal(attr(got, "compression"), c("SASYZCRL", "SASYZCR2")[cases$compress[i]])
+    expect_equal(got, read.sas(plain, convert = TRUE), ignore_attr = TRUE)
+    expect_equal(got$x, df$x)
+    expect_equal(got$t, df$t)
+    expect_lt(file.size(fl), file.size(plain))
+
+    write.sas(df[0, ], fl, compress = cases$compress[i], bit32 = bit32)
+    expect_equal(dim(read.sas(fl)), c(0L, 3L))
+  }
+  expect_error(write.sas(df, tempfile(), compress = 3), "compress")
+})
+
+test_that("rows wider than a page are rejected", {
+  df <- data.frame(s = paste(rep_len(c(letters, 0:9), 20000), collapse = ""))
+  expect_error(write.sas(df, tempfile(), compress = 1, bit32 = TRUE), "wider than a page")
+})
+
 test_that("raw columns are written with a hex format", {
   df <- data.frame(r = as.raw(c(0, 10, 255)))
   fl <- tempfile()
