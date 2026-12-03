@@ -2360,11 +2360,8 @@ Rcpp::List readsas(const char * filePath,
             }
           }
 
-          // end of row reached, skip to end if required
-          if (skipahead > 0) {
-            sas.seekg(skipahead, sas.cur);
-            skipahead = 0;
-          }
+          // rows may be padded beyond the last column
+          sas.seekg(static_cast<std::streamoff>((iii + 1) * rowlength), sas.beg);
 
           // check if eof is reached sas.eof() did not work
           if ((sas_size - sas.tellg()) == 0) {

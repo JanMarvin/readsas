@@ -1,7 +1,7 @@
 Package: readsas
 Type: Package
 Title: Importing SAS Files
-Version: 0.6
+Version: 0.7
 Authors@R: c(
     person("Jan Marvin", "Garbuszus",
     email = "jan.garbuszus@ruhr-uni-bochum.de", role = c("aut", "cre"))
@@ -21,7 +21,7 @@ Suggests:
     covr
 Encoding: UTF-8
 Language: en-US
-RoxygenNote: 7.3.3
 Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3
 Config/testthat/parallel: true
+Config/roxygen2/version: 8.1.2
