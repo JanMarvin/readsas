@@ -18,6 +18,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20) {
 
   filepath <- path.expand(filepath)
+  if (compress != 0) warning("compression is not supported, writing an uncompressed file")
 
   if (missing(varlabels)) {
     varlabels <- rep("", ncol(dat))
@@ -55,6 +56,10 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     out[is.na(out)] <- ""
     out
   })
+  # SAS names are case insensitive and limited to 32 bytes
+  short <- iconv(tolower(enc2utf8(names(dat))), from = "UTF-8", to = to)
+  short <- lapply(short, function(x) charToRaw(x)[1:32])
+  if (anyDuplicated(short)) stop("variable names must be unique in the first 32 bytes, ignoring case")
   names(dat) <- iconv(enc2utf8(names(dat)), from = "UTF-8", to = to)
   varlabels <- iconv(enc2utf8(varlabels), from = "UTF-8", to = to)
 
@@ -62,6 +67,8 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   colwidth <- vapply(dat, function(x) {
     if (is.character(x)) max(1L, nchar(x, type = "bytes")) else 8L
   }, integer(1))
+
+  if (any(colwidth > 32767L)) stop("character variables are limited to 32767 bytes")
 
   labels <- "testlab"
 
@@ -75,8 +82,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   width[vartypen] <- 32 # fix for now
   width[!vartypen] <- 0 # colwidth[!vartypen]
 
-  decim <- sapply(dat, is.integer)
-  decim[!vartypen] <- TRUE
+  decim <- integer(ncol(dat))
 
   is.Date <- function(x) inherits(x, "Date")
   is.POSIX <- function(x) inherits(x, "POSIXt")
