@@ -24,6 +24,6 @@ helper function to convert SAS date numeric to date
  convert_to_date(14686)
  # 2012-11-10 03:49:19
  convert_to_datetime(1668138559)
- # 04:04:46
+ # 04:04:46, a hms object if the hms package is loaded
  convert_to_time(14686)
 }

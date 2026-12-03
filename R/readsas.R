@@ -138,7 +138,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     datetime <- c(
       "e8601dn", "e8601dt", "e8601dx", "e8601dz", "e8601lx", "b8601dn",
       "b8601dt", "b8601dx", "b8601dz", "b8601lx", "dateampm", "datetime",
-      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "tod", "mdyampm"
+      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm"
     )
 
     vars <- which(toupper(formats) %in% toupper(datetime))
@@ -154,6 +154,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     vars <- which(toupper(formats) %in% toupper(time))
 
     for (var in vars) {
+      # tod shows the time of day of a datetime value
+      if (toupper(formats[var]) == "TOD") data[[var]] <- data[[var]] %% 86400
       data[[var]] <- convert_to_time(data[[var]])
     }
 
@@ -283,9 +285,18 @@ convert_to_datetime <- function(x) {
 
 #' @rdname converttimedate
 #' @examples
-#'  # 04:04:46
+#'  # 04:04:46, a hms object if the hms package is loaded
 #'  convert_to_time(14686)
 #' @export
 convert_to_time <- function(x) {
-  format(convert_to_datetime(x), format = "%H:%M:%S")
+  secs <- as.numeric(x)
+  if (isNamespaceLoaded("hms"))
+    return(structure(secs, units = "secs", class = c("hms", "difftime")))
+
+  total <- floor(abs(secs))
+  out <- sprintf("%02.0f:%02.0f:%02.0f", total %/% 3600, total %/% 60 %% 60, total %% 60)
+  negative <- which(secs < 0)
+  out[negative] <- paste0("-", out[negative])
+  out[is.na(secs)] <- NA_character_
+  out
 }
