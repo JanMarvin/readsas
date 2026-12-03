@@ -159,3 +159,61 @@ test_that("invalid input is rejected", {
   expect_warning(write.sas(d, fl), "32 bytes")
   expect_identical(names(read.sas(fl)), paste0("a", strrep("\u00e4", 15)))
 })
+
+test_that("formats and durations are written", {
+  df <- data.frame(
+    d = as.Date("2026-12-03") + 0:1,
+    x = c(1.5, NA),
+    s = c("a", "b"),
+    h = as.difftime(c(90061, NA), units = "secs"),
+    m = as.difftime(c(2, 3), units = "mins"),
+    w = as.difftime(c(5, 6), units = "days")
+  )
+  for (bit32 in c(FALSE, TRUE)) {
+    fl <- tempfile(fileext = ".sas7bdat")
+    write.sas(df, fl, bit32 = bit32, formats = c(d = "yymmn6.", x = "8.2", s = "$char10."),
+              dataset_label = "some label")
+    got <- read.sas(fl)
+
+    expect_equal(attr(got, "formats"), c("YYMMN", "", "$CHAR", "TIME", "TIME", ""))
+    expect_equal(attr(got, "fmt32"), c(6, 8.2, 10, 8, 8, 0))
+    expect_equal(got$d, df$d, ignore_attr = TRUE)
+    if (isNamespaceLoaded("hms")) {
+      expect_s3_class(got$h, "hms")
+      expect_equal(as.numeric(got$h), c(90061, NA))
+      expect_equal(as.numeric(got$m), c(120, 180))
+    } else {
+      expect_equal(got$h, c("25:01:01", NA))
+      expect_equal(got$m, c("00:02:00", "00:03:00"))
+    }
+    expect_equal(got$w, c(5, 6))
+  }
+
+  expect_equal(attr(got, "dataset"), toupper(sub(".sas7bdat", "", basename(fl), fixed = TRUE)))
+})
+
+test_that("invalid formats are rejected", {
+  df <- data.frame(x = 1, s = "a")
+  fl <- tempfile()
+  expect_error(write.sas(df, fl, formats = "8.2"), "named")
+  expect_error(write.sas(df, fl, formats = c(y = "8.2")), "unknown")
+  expect_error(write.sas(df, fl, formats = c(x = "date9")), "period")
+  expect_error(write.sas(df, fl, formats = c(x = "$8.")), "starting with")
+  expect_error(write.sas(df, fl, formats = c(s = "8.")), "starting with")
+  expect_error(write.sas(df, fl, formats = c(x = "8.x")), "invalid")
+})
+
+test_that("raw columns are written with a hex format", {
+  df <- data.frame(r = as.raw(c(0, 10, 255)))
+  fl <- tempfile()
+  write.sas(df, fl)
+  got <- read.sas(fl)
+  expect_equal(attr(got, "formats"), "HEX")
+  expect_equal(attr(got, "fmt32"), 2)
+  expect_equal(got$r, c(0, 10, 255))
+})
+
+test_that("times are formatted without the hms package", {
+  skip_if(isNamespaceLoaded("hms"))
+  expect_equal(convert_to_time(c(14686, 90061.5, -61, NA)), c("04:04:46", "25:01:01", "-00:01:01", NA))
+})

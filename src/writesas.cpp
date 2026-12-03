@@ -57,6 +57,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   IntegerVector vartypes = as<IntegerVector>(dat.attr("vartypes"));
   IntegerVector colwidth = as<IntegerVector>(dat.attr("colwidth"));
   CharacterVector nvarlabels = as<CharacterVector>(dat.attr("varlabels"));
+  std::string dataset = as<std::string>(dat.attr("dataset_name"));
+  std::string const dataset_label = as<std::string>(dat.attr("dataset_label"));
 
   if (k == 0 || k > 32767)
     stop("number of columns must be between 1 and 32767");
@@ -97,6 +99,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   text[0].assign(4, '\0');
   put<uint16_t>(text[0], 2, text_flag);
   text[0] += std::string(16, ' ') + "DATASTEP";
+  uint16_t const dataset_label_offset = static_cast<uint16_t>(8 + text[0].size());
+  text[0] += dataset_label;
+  text[0].resize((text[0].size() + 3) / 4 * 4, '\0');
 
   std::vector<uint16_t> name_ref(3 * k, 0), label_ref(3 * k, 0), format_ref(3 * k, 0);
 
@@ -123,8 +128,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         --len;
       label.resize(len);
     }
-    if (format.size() > 8)
-      format.resize(8);
 
     name_len_sum += static_cast<uint32_t>(name.size());
     max_name_len = std::max(max_name_len, static_cast<uint16_t>(name.size()));
@@ -370,6 +373,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   for (uint32_t c = 0; c < 10; ++c)
     put<uint16_t>(rowsize, constants[c][bit32 ? 1 : 0], constants[c][2]);
 
+  if (!dataset_label.empty()) {
+    put<uint16_t>(rowsize, rowsize_len - 128, dataset_label_offset);
+    put<uint16_t>(rowsize, rowsize_len - 126, static_cast<uint16_t>(dataset_label.size()));
+  }
+
   // {index in units of the integer length, value}
   uint64_t const fields[12][2] = {
     {1, 240}, {2, static_cast<uint64_t>(sh.size()) + meta_pages + 2}, {4, 2240529}, {5, rowlength}, {6, n},
@@ -531,7 +539,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string sasfile = "SAS FILE";
     writestr(sasfile, static_cast<int32_t>(sasfile.size()), sas);
 
-    std::string dataset = "TEST";
+    dataset.resize(64, ' ');
     writestr(dataset, 64, sas);
 
     std::string filetype = "DATA";

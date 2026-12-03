@@ -12,7 +12,10 @@ write.sas(
   bit32 = FALSE,
   varlabels,
   size,
-  encoding = 20
+  encoding = 20,
+  formats,
+  dataset_name,
+  dataset_label = ""
 )
 }
 \arguments{
@@ -31,6 +34,13 @@ write.sas(
 \item{size}{optional header/pagesize}
 
 \item{encoding}{encoding 62 = windows, 20 = utf}
+
+\item{formats}{optional named character vector of SAS formats, e.g.
+\code{c(d = "date9.", x = "8.2")}. Columns not named use a default format.}
+
+\item{dataset_name}{name stored in the file, defaults to the file name}
+
+\item{dataset_label}{optional label of the data set}
 }
 \description{
 write.sas
