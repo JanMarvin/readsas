@@ -43,11 +43,21 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     dat <- as.data.frame(dat)
   }
 
+  if (!encoding %in% c(20, 62)) stop("encoding must be 20 (UTF-8) or 62 (windows)")
+  if (any(!nzchar(names(dat)))) stop("variable names must not be empty")
+  if (length(varlabels) != ncol(dat)) stop("varlabels must have one entry per column")
+  varlabels[is.na(varlabels)] <- ""
+
   # convert from factor
   ff <- sapply(dat, is.factor)
   dat[ff] <- lapply(dat[ff], as.character)
 
   is_chr <- vapply(dat, is.character, logical(1))
+  supported <- vapply(dat, function(x) {
+    is.null(dim(x)) && (is.numeric(x) || is.character(x) || is.logical(x) || is.raw(x) ||
+                          inherits(x, c("Date", "POSIXt", "difftime")))
+  }, logical(1))
+  if (!all(supported)) stop("unsupported column type: ", paste(names(dat)[!supported], collapse = ", "))
   to <- if (encoding == 62) "windows-1252" else "UTF-8"
 
   dat[is_chr] <- lapply(dat[is_chr], function(x) {

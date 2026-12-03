@@ -147,3 +147,15 @@ test_that("infinite values are written as special missing values", {
     expect_identical(read.sas(fl, convert = TRUE)$x, c(1, NA, NA, Inf, -Inf))
   }
 })
+
+test_that("invalid input is rejected", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  expect_error(write.sas(data.frame(a = 1, b = 2), fl, varlabels = "x"), "varlabels")
+  expect_error(write.sas(data.frame(a = 1i), fl), "unsupported")
+  expect_error(write.sas(data.frame(a = I(matrix(1:4, 2))), fl), "unsupported")
+  expect_error(write.sas(data.frame(a = 1), fl, encoding = 29), "encoding")
+  expect_error(write.sas(setNames(data.frame(1), ""), fl), "empty")
+  d <- setNames(data.frame(1), paste0("a", strrep("\u00e4", 20)))
+  expect_warning(write.sas(d, fl), "32 bytes")
+  expect_identical(names(read.sas(fl)), paste0("a", strrep("\u00e4", 15)))
+})

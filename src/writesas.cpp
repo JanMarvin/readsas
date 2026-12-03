@@ -109,12 +109,19 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string format = as<std::string>(nformats[i]);
 
     if (name.size() > 32) {
-      warning("varname was shortened to 32 characters");
-      name.resize(32);
+      warning("varname was shortened to 32 bytes");
+      size_t len = 32;
+      // do not split a UTF-8 character
+      while (encoding == 20 && len > 0 && (static_cast<unsigned char>(name[len]) & 0xC0U) == 0x80U)
+        --len;
+      name.resize(len);
     }
     if (label.size() > 256) {
       warning("varlabel was shortened to 256 bytes");
-      label.resize(256);
+      size_t len = 256;
+      while (encoding == 20 && len > 0 && (static_cast<unsigned char>(label[len]) & 0xC0U) == 0x80U)
+        --len;
+      label.resize(len);
     }
     if (format.size() > 8)
       format.resize(8);
