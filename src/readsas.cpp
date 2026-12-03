@@ -1918,9 +1918,9 @@ Rcpp::List readsas(const char * filePath,
       // keep both vartyps and vartyps_kk
       for(std::size_t i = 0; i < vartyps.size(); ++i) {
         if(cvec[i] >= 0) {
-          c8vec_kk.push_back(c8vec[i]);
+          if (i < c8vec.size()) c8vec_kk.push_back(c8vec[i]);
           vartyps_kk.push_back(vartyps[i]);
-          colwidth_kk.push_back(vartyps[i]);
+          colwidth_kk.push_back(colwidth[i]);
           fmt32s_kk.push_back(fmt32s[i]);
           ifmt32s_kk.push_back(ifmt32s[i]);
           fmtkeys_kk.push_back(fmtkeys[i]);
@@ -2094,7 +2094,8 @@ Rcpp::List readsas(const char * filePath,
         uint64_t pos = pp + (double)rowlength * ii;
 
         /* unknown */
-        if (!(dataoffset == 1 || dataoffset == 256) && (firstpage == 0)) {
+        if (!(dataoffset == 1 || dataoffset == 256) && (firstpage == 0) &&
+            page_type[page] != 256 && page_type[page] != 384) {
           pos += alignval;
         }
 
@@ -2192,8 +2193,7 @@ Rcpp::List readsas(const char * filePath,
               std::string val_s(wid, ' ');
               val_s = readstring(val_s, sas);
 
-              val_s = std::regex_replace(val_s,
-                                         std::regex(" +$"), "$1");
+              val_s.erase(val_s.find_last_not_of(' ') + 1);
 
               if (debug && i == 0)
                 Rcout << val_s << std::endl;
@@ -2287,7 +2287,12 @@ Rcpp::List readsas(const char * filePath,
             if ((wid > 0) && (wid < 8) && (typ == 1)) {
 
 
-              if (keepc) {
+              if (keepr && keepc) {
+
+                if (skipahead > 0) {
+                  sas.seekg(skipahead, std::ios_base::cur);
+                  skipahead = 0;
+                }
 
                 double val_d = 0.0;
                 val_d = readbinlen(val_d, sas, 0, wid);
@@ -2296,7 +2301,7 @@ Rcpp::List readsas(const char * filePath,
                   Rcout << val_d << std::endl;
 
                 if (std::isnan(val_d))
-                  REAL(VECTOR_ELT(df,col))[i] = NA_REAL;
+                  REAL(VECTOR_ELT(df,col))[i] = check_na(val_d, convert, debug);
                 else
                   REAL(VECTOR_ELT(df,col))[i] = val_d;
               } else {
@@ -2307,7 +2312,7 @@ Rcpp::List readsas(const char * filePath,
 
             if ((wid == 8) && (typ == 1)) {
 
-              if (keepc) {
+              if (keepr && keepc) {
 
                 if (skipahead > 0) {
                   sas.seekg(skipahead, std::ios_base::cur);
@@ -2321,7 +2326,7 @@ Rcpp::List readsas(const char * filePath,
                   Rcout << val_d << std::endl;
 
                 if (std::isnan(val_d))
-                  REAL(VECTOR_ELT(df,col))[i] = NA_REAL;
+                  REAL(VECTOR_ELT(df,col))[i] = check_na(val_d, convert, debug);
                 else
                   REAL(VECTOR_ELT(df,col))[i] = val_d;
               } else {
@@ -2332,7 +2337,7 @@ Rcpp::List readsas(const char * filePath,
 
             if ((wid > 0) && (typ == 2)) {
 
-              if (keepc) {
+              if (keepr && keepc) {
 
                 if (skipahead > 0) {
                   sas.seekg(skipahead, std::ios_base::cur);
@@ -2342,8 +2347,7 @@ Rcpp::List readsas(const char * filePath,
                 std::string val_s(wid, ' ');
                 val_s = readstring(val_s, sas);
 
-                val_s = std::regex_replace(val_s,
-                                           std::regex(" +$"), "$1");
+                val_s.erase(val_s.find_last_not_of(' ') + 1);
 
                 if (debug && i == 0)
                   Rcout << val_s << std::endl;

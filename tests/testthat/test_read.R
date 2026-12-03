@@ -174,3 +174,8 @@ test_that("compression works", {
   expect_true(all(got$long_rle == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))
   expect_true(all(got$long_lz77 == "ABCDE12345FGHIJ67890KLMNO12345PQRST67890UVWXY12345ABCDE12345FGHIJ67890KLMNO12345PQRST67890UVWXY12345ABCDE12345FGHIJ67890KLMNO12345PQRST67890UVWXY12345"))
 })
+
+test_that("several missing dates can be converted", {
+  expect_equal(is.na(convert_to_date(c(NA, NA, 1))), c(TRUE, TRUE, FALSE))
+  expect_equal(is.na(convert_to_datetime(c(NA, NA, 1))), c(TRUE, TRUE, FALSE))
+})

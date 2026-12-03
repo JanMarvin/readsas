@@ -533,7 +533,7 @@ std::vector<int64_t> order_(std::vector<int64_t> v) {
 }
 
 bool any_keepr(Rcpp::IntegerVector rvec, uint64_t idx) {
-  return std::find(rvec.begin(), rvec.end(), idx) != rvec.end();
+  return std::binary_search(rvec.begin(), rvec.end(), static_cast<int64_t>(idx));
 }
 
 inline double check_na(double value, bool convert, bool debug) {
