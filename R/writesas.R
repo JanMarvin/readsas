@@ -102,7 +102,9 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (nchar(dataset_label, "bytes") > 256) stop("dataset_label is limited to 256 bytes")
 
   dat[is_chr] <- lapply(dat[is_chr], function(x) {
-    out <- iconv(enc2utf8(x), from = "UTF-8", to = to)
+    out <- enc2utf8(x)
+    # iconv() is slow, it is only needed to change the encoding
+    if (to == "UTF-8") out[!validUTF8(out)] <- NA else out <- iconv(out, from = "UTF-8", to = to)
     if (any(is.na(out) & !is.na(x))) stop("strings cannot be represented in ", to)
     out[is.na(out)] <- ""
     out
