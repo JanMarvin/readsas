@@ -1,0 +1,405 @@
+/*
+ * Copyright (C) 2026 Jan Marvin Garbuszus
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include <stdint.h>
+#include <iterator>
+#include <map>
+#include <set>
+
+#include "sas.h"
+
+// little endian unsigned integer of n bytes, never reads outside of buf
+static uint64_t cat_uint(const std::string& buf, uint64_t pos, uint64_t n) {
+  if (pos > buf.size() || n > buf.size() - pos)
+    Rcpp::stop("invalid catalog file");
+  uint64_t value = 0;
+  for (uint64_t i = n; i > 0; --i)
+    value = (value << 8) | static_cast<uint8_t>(buf[static_cast<size_t>(pos + i - 1)]);
+  return value;
+}
+
+static std::string cat_bytes(const std::string& buf, uint64_t pos, uint64_t n) {
+  if (pos > buf.size() || n > buf.size() - pos)
+    Rcpp::stop("invalid catalog file");
+  return buf.substr(static_cast<size_t>(pos), static_cast<size_t>(n));
+}
+
+static std::string drop_nul(std::string s) {
+  s.erase(std::remove(s.begin(), s.end(), '\0'), s.end());
+  return s;
+}
+
+static SEXP cat_string(const std::string& s) {
+  return Rf_mkCharLenCE(s.data(), static_cast<int>(s.size()), CE_NATIVE);
+}
+
+// character values are padded with blanks or nul
+static SEXP cat_key(const std::string& key) {
+  size_t len = key.size();
+  while (len > 0 && (key[len - 1] == ' ' || key[len - 1] == '\0')) --len;
+  return cat_string(key.substr(0, len));
+}
+
+struct CatEntry {
+  std::string name;
+  uint64_t page = 0;
+  uint64_t off = 0;
+};
+
+struct CatRecord {
+  uint64_t start = 0;
+  uint64_t len = 0;
+};
+
+// [[Rcpp::export]]
+Rcpp::List readsas7bcat(const std::string filePath) {
+
+  std::ifstream file(filePath.c_str(), std::ios::in | std::ios::binary);
+  if (!file) Rcpp::stop("could not open file");
+  std::string const cat((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+  if (cat.size() < 1024 || cat.compare(156, 7, "CATALOG") != 0)
+    Rcpp::stop("not a SAS catalog file");
+  if (cat[37] != 1)
+    Rcpp::stop("big endian catalog files are not supported");
+
+  bool const u64 = cat[32] == '3';
+  uint64_t const align = cat[35] == '3' ? 4 : 0;
+  uint64_t const ptr = u64 ? 8 : 4;
+  // 32 bit catalogs do not align to 8 bytes
+  bool const win32 = !u64 && align == 0;
+  uint64_t const gap = win32 ? 0 : 4;
+
+  uint64_t const header_size = cat_uint(cat, 196 + align, 4);
+  uint64_t const page_size = cat_uint(cat, 200 + align, 4);
+  if (page_size == 0 || header_size > cat.size())
+    Rcpp::stop("invalid catalog directory");
+  uint64_t const page_count = (cat.size() - header_size) / page_size;
+
+  // The directory is a tree of pages starting at the first one
+  uint64_t const page_header = u64 ? 32 : 16;
+  uint64_t const record_size = 48 + ptr;
+  std::vector<uint64_t> todo(1, 1);
+  std::set<uint64_t> visited_pages;
+  std::vector<CatEntry> entries;
+  std::map<std::string, size_t> entry_index;
+
+  while (!todo.empty()) {
+    uint64_t const page = todo.back();
+    todo.pop_back();
+    if (page < 1 || page > page_count || !visited_pages.insert(page).second)
+      Rcpp::stop("invalid catalog directory");
+    std::string const pg = cat_bytes(cat, header_size + (page - 1) * page_size, page_size);
+
+    uint64_t const count = cat_uint(pg, page_header + 4, 2);
+    uint64_t const level = cat_uint(pg, page_header + 8, 4);
+
+    if (level > 0) {
+      // each record ends with the page number of a child
+      uint64_t const first = page_header + (u64 ? 16 : 12);
+      std::vector<uint64_t> ends;
+      for (uint64_t i = 0; i < count; ++i)
+        ends.push_back(cat_uint(pg, first + 2 * i, 2));
+      std::sort(ends.begin(), ends.end());
+      if (!ends.empty()) ends.erase(ends.begin());
+      ends.push_back(page_size);
+      // the stack is processed from the back, the highest record comes first
+      for (size_t i = 0; i < ends.size(); ++i)
+        todo.push_back(cat_uint(pg, ends[i] - ptr, ptr));
+    } else {
+      // fixed size records at the end of the page
+      for (uint64_t i = 1; i <= count; ++i) {
+        if (i * record_size > page_size) Rcpp::stop("invalid catalog directory");
+        uint64_t const pos = page_size - i * record_size;
+
+        std::string const type = drop_nul(cat_bytes(pg, pos, 8));
+        if (type != "FORMAT  " && type != "FORMATC ") continue;
+
+        CatEntry entry;
+        entry.name = drop_nul(cat_bytes(pg, pos + 8, 32));
+        if (type == "FORMATC ") entry.name = "$" + entry.name;
+        entry.page = cat_uint(pg, pos + 40, ptr);
+        entry.off = cat_uint(pg, pos + 40 + ptr, 2);
+
+        std::map<std::string, size_t>::iterator const found = entry_index.find(entry.name);
+        if (found == entry_index.end()) {
+          entry_index[entry.name] = entries.size();
+          entries.push_back(entry);
+        } else {
+          entries[found->second] = entry;
+        }
+      }
+    }
+  }
+
+  std::vector<Rcpp::List> formats;
+  std::vector<std::string> format_names;
+
+  for (size_t e = 0; e < entries.size(); ++e) {
+
+    Rcpp::checkUserInterrupt();
+
+    std::string const name = entries[e].name;
+    const char * const cname = name.c_str();
+
+    // the directory points to a XLSR record, which points to the first block
+    if (entries[e].page < 1 || entries[e].page > page_count)
+      Rcpp::stop("invalid catalog entry: %s", cname);
+    uint64_t const xlsr = header_size + (entries[e].page - 1) * page_size + entries[e].off;
+    if (xlsr + 3 * ptr > cat.size() || cat.compare(static_cast<size_t>(xlsr), 4, "XLSR") != 0)
+      Rcpp::stop("invalid catalog entry: %s", cname);
+
+    uint64_t page = cat_uint(cat, xlsr + ptr, ptr);
+    uint64_t off = cat_uint(cat, xlsr + 2 * ptr, 2);
+
+    uint64_t const block_header = u64 ? 32 : 16;
+    std::string block;
+    std::set<uint64_t> visited_blocks;
+
+    while (page > 0) {
+      if (page > page_count)
+        Rcpp::stop("invalid catalog entry: %s", cname);
+      uint64_t const pos = header_size + (page - 1) * page_size + off;
+      if (pos + block_header > cat.size() || !visited_blocks.insert(pos).second)
+        Rcpp::stop("invalid catalog entry: %s", cname);
+
+      uint64_t const len = cat_uint(cat, pos + ptr + 2, 2);
+      if (pos + block_header + len > cat.size())
+        Rcpp::stop("invalid catalog entry: %s", cname);
+
+      block.append(cat, static_cast<size_t>(pos + block_header), static_cast<size_t>(len));
+      page = cat_uint(cat, pos, ptr);
+      off = cat_uint(cat, pos + ptr, 2);
+    }
+
+    // records of {uint16 type, uint32 length, data}
+    std::vector<CatRecord> headers, ranges, labels;
+    uint64_t next = 0;
+    while (next + 6 <= block.size()) {
+      uint64_t const type = cat_uint(block, next, 2);
+      CatRecord record;
+      record.len = cat_uint(block, next + 2, 4);
+      record.start = next + 6;
+      next = record.start + record.len;
+      if (type == 3) headers.push_back(record);
+      if (type == 4) ranges.push_back(record);
+      if (type == 5) labels.push_back(record);
+    }
+    if (next > block.size() || headers.empty())
+      Rcpp::stop("invalid catalog entry: %s", cname);
+
+    // picture formats store templates instead of labels
+    bool picture = false;
+    for (size_t i = 0; i < labels.size(); ++i)
+      if (cat_uint(block, labels[i].start, 2) == 12) picture = true;
+    if (picture) continue;
+
+    R_xlen_t const nlabels = static_cast<R_xlen_t>(labels.size());
+    Rcpp::CharacterVector label(nlabels), nested(nlabels);
+
+    for (R_xlen_t i = 0; i < nlabels; ++i) {
+      uint64_t const pos = labels[static_cast<size_t>(i)].start;
+      uint64_t const width = cat_uint(block, pos + 2, 2);
+      if (cat_uint(block, pos, 2) == 0xff09) {
+        std::string target = drop_nul(cat_bytes(block, pos + 8, 32));
+        size_t const first = target.find_first_not_of(" \t\r\n");
+        size_t const last = target.find_last_not_of(" \t\r\n");
+        target = first == std::string::npos ? "" : target.substr(first, last - first + 1);
+        target += std::to_string(width) + ".";
+        SET_STRING_ELT(nested, i, cat_string(target));
+        SET_STRING_ELT(label, i, NA_STRING);
+      } else {
+        SET_STRING_ELT(label, i, cat_string(cat_bytes(block, pos + 4, width)));
+        SET_STRING_ELT(nested, i, NA_STRING);
+      }
+    }
+
+    R_xlen_t const n = static_cast<R_xlen_t>(ranges.size());
+    std::vector<R_xlen_t> index;
+    std::vector<uint64_t> flags;
+    std::vector<bool> used(labels.size(), false);
+
+    for (size_t i = 0; i < ranges.size(); ++i) {
+      uint64_t const idx = cat_uint(block, ranges[i].start + 4 + gap, 4);
+      if (idx >= labels.size())
+        Rcpp::stop("invalid catalog entry: %s", cname);
+      used[static_cast<size_t>(idx)] = true;
+      index.push_back(static_cast<R_xlen_t>(idx));
+      flags.push_back(cat_uint(block, ranges[i].start + 1, 1));
+    }
+
+    bool const is_chr = !name.empty() && name[0] == '$';
+
+    // the layout of character ranges is unknown for 32 bit catalogs
+    if (is_chr && win32) {
+      bool supported = true;
+      for (size_t i = 0; i < ranges.size(); ++i) {
+        uint64_t const kind = cat_uint(block, ranges[i].start, 1);
+        if (kind != 3 && kind != 10) supported = false;
+      }
+      if (!supported) {
+        Rcpp::warning("skipping %s: character ranges of 32 bit catalogs are not supported", cname);
+        continue;
+      }
+    }
+
+    // the label of other is the one no range refers to
+    for (size_t i = 0; i < used.size(); ++i) {
+      if (!used[i]) index.push_back(static_cast<R_xlen_t>(i));
+    }
+    R_xlen_t const nrow = static_cast<R_xlen_t>(index.size());
+
+    Rcpp::CharacterVector label_col(nrow), nested_col(nrow), missing(nrow);
+    Rcpp::LogicalVector start_excl(nrow), end_excl(nrow), other(nrow);
+
+    for (R_xlen_t i = 0; i < nrow; ++i) {
+      R_xlen_t const idx = index[static_cast<size_t>(i)];
+      SET_STRING_ELT(label_col, i, STRING_ELT(label, idx));
+      SET_STRING_ELT(nested_col, i, STRING_ELT(nested, idx));
+      SET_STRING_ELT(missing, i, NA_STRING);
+      other[i] = i >= n;
+      if (i < n) {
+        start_excl[i] = (flags[static_cast<size_t>(i)] & 4) != 0;
+        end_excl[i] = (flags[static_cast<size_t>(i)] & 8) != 0;
+      }
+    }
+
+    Rcpp::RObject start_col, end_col;
+
+    if (is_chr) {
+
+      Rcpp::CharacterVector start(nrow, NA_STRING), end(nrow, NA_STRING);
+
+      for (R_xlen_t i = 0; i < n; ++i) {
+        CatRecord const record = ranges[static_cast<size_t>(i)];
+        uint64_t const pos = record.start;
+        uint64_t const kind = cat_uint(block, pos, 1);
+        std::string lo, hi;
+
+        if (kind & 8) {
+          // keys padded to 16 bytes
+          lo = cat_bytes(block, pos + 8 + 2 * gap, 16);
+          hi = record.len >= 48 ? cat_bytes(block, pos + 32, 16) : lo;
+        } else if (kind & 2) {
+          lo = cat_bytes(block, pos + 9 + 2 * gap, cat_uint(block, pos + 2, 2));
+          hi = lo;
+        } else {
+          uint64_t const lo_len = cat_uint(block, pos + 2, 2);
+          lo = cat_bytes(block, pos + 16, lo_len);
+          hi = cat_bytes(block, pos + 16 + lo_len, cat_uint(block, pos + 4, 4));
+        }
+
+        if (!(flags[static_cast<size_t>(i)] & 1)) SET_STRING_ELT(start, i, cat_key(lo));
+        if (!(flags[static_cast<size_t>(i)] & 2)) SET_STRING_ELT(end, i, cat_key(hi));
+      }
+
+      start_col = start;
+      end_col = end;
+
+    } else {
+
+      Rcpp::NumericVector start(nrow, NA_REAL), end(nrow, NA_REAL);
+
+      for (R_xlen_t i = 0; i < n; ++i) {
+        std::string const key = cat_bytes(block, ranges[static_cast<size_t>(i)].start + 8 + 2 * gap, 16);
+        double value[2] = {NA_REAL, NA_REAL};
+        std::string tag[2];
+
+        for (size_t j = 0; j < 2; ++j) {
+          uint8_t b[8];
+          for (size_t k = 0; k < 8; ++k) b[k] = static_cast<uint8_t>(key[8 * j + k]);
+
+          // missing values are 00 00 tag ff ff ff ff ff, the tag is either
+          // 0 to 27 or the ASCII character
+          int32_t nff = 0;
+          for (size_t k = 3; k < 8; ++k) nff += b[k] == 0xff;
+
+          if (b[0] == 0 && b[1] == 0 && nff == 5) {
+            uint8_t const t = b[2];
+            if (t == 0 || t == '_') {
+              tag[j] = "._";
+            } else if (t == 1 || t == '.') {
+              tag[j] = ".";
+            } else if (t < 28) {
+              tag[j] = std::string(".") + static_cast<char>('A' + t - 2);
+            } else if (t >= 'A' && t <= 'Z') {
+              tag[j] = std::string(".") + static_cast<char>(t);
+            }
+          } else {
+            // stored big endian and sortable: the sign bit of positive values
+            // is set, negative values are inverted
+            bool const positive = b[0] >= 0x80;
+            uint64_t bits = 0;
+            for (size_t k = 0; k < 8; ++k) bits = (bits << 8) | b[k];
+            bits = positive ? bits ^ 0x8000000000000000u : ~bits;
+            std::memcpy(&value[j], &bits, sizeof(double));
+          }
+        }
+
+        start[i] = (flags[static_cast<size_t>(i)] & 1) ? R_NegInf : value[0];
+        end[i] = (flags[static_cast<size_t>(i)] & 2) ? R_PosInf : value[1];
+
+        if (!tag[0].empty()) {
+          std::string const text = !tag[1].empty() && tag[0] != tag[1] ? tag[0] + "-" + tag[1] : tag[0];
+          SET_STRING_ELT(missing, i, cat_string(text));
+        }
+      }
+
+      start_col = start;
+      end_col = end;
+    }
+
+    uint64_t const header = headers[0].start;
+
+    // tolerance used to match numeric values
+    double fuzz = NA_REAL;
+    if (!is_chr) {
+      uint64_t const bits = cat_uint(block, header + (u64 ? 56 : win32 ? 40 : 48), 8);
+      std::memcpy(&fuzz, &bits, sizeof(double));
+    }
+    bool const multilabel = (cat_uint(block, header + (u64 ? 128 : win32 ? 88 : 104), 1) & 16) != 0;
+
+    Rcpp::List const columns = Rcpp::List::create(
+      Rcpp::Named("start") = start_col,
+      Rcpp::Named("end") = end_col,
+      Rcpp::Named("label") = label_col,
+      Rcpp::Named("start_excl") = start_excl,
+      Rcpp::Named("end_excl") = end_excl,
+      Rcpp::Named("other") = other,
+      Rcpp::Named("missing") = missing,
+      Rcpp::Named("nested") = nested_col
+    );
+
+    format_names.push_back(name);
+    formats.push_back(Rcpp::List::create(
+      Rcpp::Named("data") = columns,
+      Rcpp::Named("fuzz") = fuzz,
+      Rcpp::Named("multilabel") = multilabel
+    ));
+  }
+
+  Rcpp::List res(static_cast<R_xlen_t>(formats.size()));
+  Rcpp::CharacterVector res_names(static_cast<R_xlen_t>(formats.size()));
+  for (size_t i = 0; i < formats.size(); ++i) {
+    res[static_cast<R_xlen_t>(i)] = formats[i];
+    SET_STRING_ELT(res_names, static_cast<R_xlen_t>(i), cat_string(format_names[i]));
+  }
+  res.attr("names") = res_names;
+  res.attr("encoding") = static_cast<int>(static_cast<uint8_t>(cat[70]));
+
+  return res;
+}

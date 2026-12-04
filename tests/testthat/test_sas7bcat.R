@@ -1,0 +1,231 @@
+fmt <- system.file("extdata", "formats.sas7bcat", package = "readsas")
+
+test_that("format catalogs are read", {
+
+  res <- read.sas7bcat(fmt)
+
+  # informats and picture formats are skipped
+  expect_false(any(c("INF", "@INF", "PCT") %in% names(res)))
+  expect_true(all(c("NUM", "$CHR", "A_FORMAT_NAME_WITH_32_CHARACTERS") %in% names(res)))
+
+  num <- res$NUM
+  expect_equal(num$missing[1:4], c("._", ".", ".A", ".Z"))
+  expect_equal(num$start[5:10], c(-1.5, 0, 1, 2, 3.5, 1e10))
+  expect_equal(num$label[5], "negative")
+
+  rng <- res$RNG
+  expect_equal(rng$start, c(-Inf, 0, 0, 11, 13, 15, 20, 30, NA))
+  expect_equal(rng$end, c(0, 0, 10, 11, 13, 15, 30, Inf, NA))
+  expect_equal(which(rng$start_excl), c(3L, 7L))
+  expect_equal(which(rng$end_excl), c(1L, 7L))
+  expect_equal(rng$label[rng$other], "rest")
+
+  chr <- res[["$CHR"]]
+  expect_equal(chr$start, c("", "a", "a rather long character key 0123456789", "bb", "x", NA))
+  expect_equal(chr$end[5], "z")
+
+  expect_equal(res$UMLAUT$label, c("Ärger", "Österreich", "Maß", "€ 100"))
+  expect_equal(res[["$UMLKEY"]]$start, c("Öl", "ä"))
+  expect_equal(nchar(res$LONGLAB$label), c(500L, 5L))
+  expect_equal(res$DFLT$nested, c(NA, "DATE9."))
+
+})
+
+test_that("a catalog is applied to the data", {
+
+  dd <- data.frame(
+    r = c(-5, 0, 5, 20, 25, 30, 99, NA),
+    s = c("a", "bb", "y", "c", "", "x", "zz", "a"),
+    d = c(1, 2, 1, 2, 1, 2, 1, 2),
+    n = c(3.5, 1, 4, 1, NA, 0, 2, 1)
+  )
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  suppressWarnings(write.sas(dd, tmp, formats = c(r = "rng.", s = "$chr.", d = "dflt.", n = "num.")))
+
+  df <- read.sas(tmp, catalog = fmt)
+
+  expect_equal(
+    as.character(df$r),
+    c("below zero", "zero", "to ten", "rest", "open", "thirty up", "thirty up", NA)
+  )
+  expect_equal(
+    as.character(df$s),
+    c("Alpha", "Beta", "x to z", "other", "blank", "x to z", "other", "Alpha")
+  )
+  # DFLT formats other values with another format, these are kept
+  expect_equal(as.character(df$d), rep(c("first", "2"), 4))
+  expect_equal(
+    as.character(df$n),
+    c("three and a half", "one", "4", "one", NA, "zero", "two", "one")
+  )
+  expect_equal(levels(df$n), c("zero", "one", "two", "three and a half", "4"))
+
+  expect_identical(read.sas(tmp, catalog = read.sas7bcat(fmt)), df)
+  expect_equal(read.sas(tmp, catalog = fmt, select.cols = "s", select.rows = 3)$s, factor("x to z"))
+
+})
+
+test_that("catalogs of older releases are read", {
+
+  skip_on_cran()
+  skip_if_offline()
+
+  url <- "https://github.com/tidyverse/haven/raw/main/tests/testthat/sas/tagged-na.sas7bcat"
+  tmp <- tempfile(fileext = ".sas7bcat")
+  download.file(url, tmp, quiet = TRUE, mode = "wb")
+
+  res <- read.sas7bcat(tmp)
+  expect_equal(res$XFMT$missing, c(".A", ".Z"))
+
+})
+
+test_that("other files are rejected", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  expect_error(read.sas7bcat(fl), "not a SAS catalog file")
+
+  fmt <- system.file("extdata", "formats.sas7bcat", package = "readsas")
+  tmp <- tempfile(fileext = ".sas7bcat")
+  writeBin(readBin(fmt, "raw", 16384), tmp)
+  expect_error(read.sas7bcat(tmp), "invalid catalog")
+
+})
+
+test_that("ranges and fuzz match SAS", {
+
+  fmt <- system.file("extdata", "formats_ranges.sas7bcat", package = "readsas")
+  res <- read.sas7bcat(fmt)
+
+  long <- res[["$LONG"]]
+  expect_equal(long$start[3], "b")
+  expect_equal(long$end[3], strrep("b", 30))
+  expect_equal(res$MISSR$missing, c("._", ".", ".A-.C", ".Y-.Z", NA, NA))
+
+  x <- c(0.1 + 0.2, 1 - 1e-13, 2 - 1e-13, 3, 4, 9)
+  s <- c("a", "d", "e", "i", "kk", "xa")
+  tmp <- tempfile(fileext = ".sas7bdat")
+  suppressWarnings(
+    write.sas(data.frame(x = x, m = x, s = s), tmp, formats = c(x = "fuzz.", m = "multi.", s = "$short."))
+  )
+
+  df <- read.sas(tmp, catalog = fmt)
+
+  expect_equal(as.character(df$x), c("point three", "one", "two", "other", "other", "other"))
+  # the first matching range is used
+  expect_equal(as.character(df$m)[4:6], c("range first", "range first", "second range"))
+  expect_equal(
+    as.character(df$s),
+    c("a to c", "other", "after d to f", "other", "open", "high")
+  )
+
+})
+
+test_that("written catalogs are read back", {
+
+  tmp <- tempfile(fileext = ".sas7bcat")
+
+  # enough formats for a directory of several pages and a label of several blocks
+  many <- setNames(
+    lapply(1:200, function(i) data.frame(start = i, label = paste("value", i))),
+    sprintf("many%03dx", 1:200)
+  )
+  many$long <- data.frame(start = 1, label = strrep("a", 10000))
+
+  for (platform in c("linux", "windows")) {
+
+    for (fl in c("formats.sas7bcat", "formats_ranges.sas7bcat")) {
+      res <- read.sas7bcat(system.file("extdata", fl, package = "readsas"))
+      write.sas7bcat(res, tmp, platform = platform)
+      expect_identical(read.sas7bcat(tmp), res)
+    }
+
+    write.sas7bcat(list(), tmp, platform = platform)
+    expect_equal(unname(read.sas7bcat(tmp)), list())
+
+    write.sas7bcat(many, tmp, platform = platform)
+    res <- read.sas7bcat(tmp)
+    expect_setequal(names(res), toupper(names(many)))
+    expect_equal(res$MANY200X$label, "value 200")
+    expect_equal(res$LONG$label, strrep("a", 10000))
+
+  }
+
+})
+
+test_that("32 bit Windows catalogs are written", {
+
+  tmp <- tempfile(fileext = ".sas7bcat")
+
+  res <- read.sas7bcat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
+  single <- vapply(res, function(d) !is.character(d$start) || identical(d$start, d$end), logical(1))
+  res <- res[single]
+  res[["$ONE"]] <- data.frame(start = c("a", strrep("b", 30)), label = c("short", "long"))
+
+  write.sas7bcat(res, tmp, platform = "windows32")
+  out <- read.sas7bcat(tmp)
+  expect_equal(out[["$ONE"]]$start, c("a", strrep("b", 30)))
+  expect_identical(out[names(res)[-length(res)]], res[-length(res)])
+
+  expect_error(
+    write.sas7bcat(list("$a" = data.frame(start = "a", end = "b", label = "x")), tmp, platform = "windows32"),
+    "ranges are not supported"
+  )
+
+})
+
+test_that("32 bit Windows catalogs are read", {
+
+  skip_on_cran()
+  skip_if_offline()
+
+  url <- "https://github.com/antuki/reprex/raw/master/tidyverse_haven_312/"
+  fmt <- tempfile(fileext = ".sas7bcat")
+  tmp <- tempfile(fileext = ".sas7bdat")
+  download.file(paste0(url, "formats.sas7bcat"), fmt, quiet = TRUE, mode = "wb")
+  download.file(paste0(url, "dataset_format.sas7bdat"), tmp, quiet = TRUE, mode = "wb")
+
+  res <- read.sas7bcat(fmt, encoding = "windows-1252")
+  expect_equal(res[["$A"]]$start, c("à1", "à2"))
+  expect_equal(res[["$B"]]$label, paste0("modalité b", 1:3))
+
+  df <- read.sas(tmp, catalog = fmt)
+  expect_equal(as.character(df$a), paste0("modalité à", c(1, 2, 2)))
+
+})
+
+test_that("catalogs created on Windows are rewritten", {
+
+  skip_on_cran()
+  skip_if_offline()
+
+  url <- "https://github.com/tidyverse/haven/raw/main/tests/testthat/sas/formats.sas7bcat"
+  tmp <- tempfile(fileext = ".sas7bcat")
+  download.file(url, tmp, quiet = TRUE, mode = "wb")
+
+  res <- read.sas7bcat(tmp)
+  out <- tempfile(fileext = ".sas7bcat")
+  write.sas7bcat(res, out, platform = "windows")
+
+  expect_identical(read.sas7bcat(out), res)
+  expect_equal(file.size(out), file.size(tmp))
+
+})
+
+test_that("invalid formats are not written", {
+
+  tmp <- tempfile(fileext = ".sas7bcat")
+  ok <- data.frame(start = 1, label = "a")
+
+  expect_error(write.sas7bcat(ok, tmp), "named list")
+  expect_error(write.sas7bcat(list(a1 = ok), tmp), "invalid format names")
+  expect_error(write.sas7bcat(list(a = ok, A = ok), tmp), "unique")
+  expect_error(write.sas7bcat(list("$a" = ok), tmp), "must be character")
+  expect_error(write.sas7bcat(list(a = data.frame(start = 2, end = 1, label = "a")), tmp), "greater")
+  expect_error(write.sas7bcat(list(a = rbind(ok, ok)), tmp), "overlap")
+  expect_false(file.exists(tmp))
+
+  write.sas7bcat(list(a = ok), tmp)
+  expect_error(write.sas7bcat(list(a = ok), tmp, overwrite = FALSE), "already exists")
+
+})
