@@ -1805,13 +1805,6 @@ Rcpp::List readsas(const char * filePath,
     if (debug)
       Rcpp::Rcout << "reading n/nn/nmin/nmax: " << n << "/" << nn << "/" << nmin << "/" << nmax << std::endl;
 
-    /* this is dangerous, the length is correct, but the position in the file
-     * differs. right now it is not always exactly this. To make this working
-     * modifications to the import process are required.
-     */
-    // rowlength
-    Rcpp::IntegerVector rlen = rowlength;
-
     uint32_t kk = static_cast<uint32_t>(select.size());
 
     // shrink variables to selected size
