@@ -40,7 +40,10 @@ Like SAS, the file is not compressed if the rows are too short to benefit from i
 
 \item{size}{optional header/pagesize}
 
-\item{encoding}{encoding 62 = windows, 20 = utf}
+\item{encoding}{encoding of the strings in the file, a name such as \code{"latin1"}, \code{"windows-1250"}
+or \code{"Shift_JIS"} or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
+Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
+represented.}
 
 \item{formats}{optional named character vector of SAS formats, e.g.
 \code{c(d = "date9.", x = "8.2")}. Only the columns to change have to be named. The other columns use

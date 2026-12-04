@@ -153,7 +153,7 @@ test_that("invalid input is rejected", {
   expect_error(write.sas(data.frame(a = 1, b = 2), fl, varlabels = "x"), "varlabels")
   expect_error(write.sas(data.frame(a = 1i), fl), "unsupported")
   expect_error(write.sas(data.frame(a = I(matrix(1:4, 2))), fl), "unsupported")
-  expect_error(write.sas(data.frame(a = 1), fl, encoding = 29), "encoding")
+  expect_error(write.sas(data.frame(a = 1), fl, encoding = 78), "encoding")
   expect_error(write.sas(setNames(data.frame(1), ""), fl), "empty")
   d <- setNames(data.frame(1), paste0("a", strrep("\u00e4", 20)))
   expect_warning(write.sas(d, fl), "32 bytes")
@@ -321,7 +321,7 @@ test_that("write.sas checks its input", {
   fl <- tempfile(fileext = ".sas7bdat")
 
   expect_error(write.sas(mtcars, fl, compress = 3), "compress must be")
-  expect_error(write.sas(mtcars, fl, encoding = 1), "encoding must be")
+  expect_error(write.sas(mtcars, fl, encoding = 1), "unknown encoding")
   expect_error(write.sas(mtcars, fl, formats = c(mpg = "8")), "exactly one period")
   expect_error(write.sas(mtcars, fl, formats = c(mpg = "8.a")), "invalid format")
   expect_error(write.sas(mtcars, fl, formats = c(mpg = "8.99")), "invalid format")
@@ -599,4 +599,54 @@ test_that("factors and labelled columns are written with a catalog", {
   expect_equal(read.sas(tmp)$sex, c("m", "f", "", "m"))
   expect_length(read.sas7bcat(bcat), 0)
   expect_equal(read.sas(tmp, catalog = TRUE)$sex, c("m", "f", "", "m"))
+})
+
+test_that("further encodings are written", {
+  tmp <- tempfile(fileext = ".sas7bdat")
+  bcat <- sub(".sas7bdat", ".sas7bcat", tmp, fixed = TRUE)
+
+  cases <- list(
+    list("latin1", "ISO-8859-1", "M\u00fcller"),
+    list("cp1250", "windows-1250", "\u0141\u00f3d\u017a"),
+    list(61, "windows-1251", "\u0414\u0430"),
+    list("Shift_JIS", "Shift_JIS", "\u6771\u4eac"),
+    list("GB18030", "GB18030", "\u4e2d\U0001f600")
+  )
+  for (case in cases) {
+    df <- data.frame(x = case[[3]], f = factor(case[[3]]))
+    names(df)[1] <- case[[3]]
+    write.sas(df, tmp, encoding = case[[1]], catalog = TRUE, in_place = TRUE,
+              varlabels = c(case[[3]], ""), dataset_label = case[[3]])
+    got <- read.sas(tmp, catalog = TRUE)
+    expect_equal(attr(got, "encoding"), case[[2]])
+    expect_equal(names(got), names(df))
+    expect_equal(got[[1]], case[[3]])
+    expect_equal(as.character(got$f), case[[3]])
+    expect_equal(attr(got, "labels")[1], case[[3]], ignore_attr = TRUE)
+    unlink(c(tmp, bcat))
+  }
+
+  # characters are not split, 2 bytes each in Shift_JIS
+  long <- paste(rep("\u6771", 200), collapse = "")
+  df <- setNames(data.frame(1), paste0("a", long))
+  expect_warning(expect_warning(write.sas(df, tmp, encoding = "Shift_JIS", varlabels = long),
+                                "varname was shortened"), "varlabel was shortened")
+  got <- read.sas(tmp)
+  expect_equal(names(got), paste0("a", substr(long, 1, 15)))
+
+  unlink(tmp)
+  expect_error(write.sas(data.frame(x = "\u6771"), tmp, encoding = "latin1"), "cannot be represented")
+  expect_error(write.sas(data.frame(f = factor("\u6771")), tmp, encoding = "latin1", catalog = TRUE),
+               "cannot be represented")
+  expect_error(write.sas(data.frame(x = 1), tmp, encoding = "nope"), "unknown encoding")
+  expect_error(write.sas(data.frame(x = 1), tmp, encoding = "IBM037"), "not supported")
+  expect_error(write.sas(data.frame(x = 1), tmp, encoding = "UTF-16"), "unknown encoding")
+  expect_false(file.exists(tmp))
+  expect_false(file.exists(bcat))
+
+  # character values of formats are compared in the target encoding
+  fmt <- list("$cur" = data.frame(start = c("\u20ac", "\u00e4", "z"), label = c("euro", "ae", "zed")))
+  write.sas7bcat(fmt, bcat, encoding = "windows-1252")
+  got <- read.sas7bcat(bcat, encoding = "windows-1252")
+  expect_equal(got[["$CUR"]]$start, c("z", "\u20ac", "\u00e4"))
 })
