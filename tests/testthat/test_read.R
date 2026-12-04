@@ -302,9 +302,9 @@ test_that("big endian files with truncated numerics", {
   raw[hit + 4:7] <- be(5)
   writeBin(raw, fl)
 
-  # only this column, the following ones move with the shorter width
-  got <- read.sas(fl, select.cols = names(exp)[num[length(num)]])
-  expect_equal(got[[1]], exp[[num[length(num)]]])
+  # the other columns stay where they are, their offsets are unchanged
+  got <- read.sas(fl)
+  expect_equal(got, exp, ignore_attr = TRUE)
 
 })
 

@@ -12,7 +12,6 @@
 #include <cstring>
 #include <fstream>
 #include <iomanip>
-#include <numeric>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -453,17 +452,6 @@ inline std::string SASEncoding(uint8_t encval) {
   }
 
   return enc;
-}
-
-// column indices sorted by their offset in the row
-inline std::vector<int64_t> order_(const std::vector<int64_t> &v) {
-  std::vector<int64_t> idx(v.size());
-  std::iota(idx.begin(), idx.end(), 0);
-  std::stable_sort(idx.begin(), idx.end(),
-                   [&v](int64_t i1, int64_t i2) {
-                     return v[static_cast<size_t>(i1)] < v[static_cast<size_t>(i2)];
-                   });
-  return idx;
 }
 
 inline bool any_keepr(const Rcpp::IntegerVector& rvec, int64_t idx) {

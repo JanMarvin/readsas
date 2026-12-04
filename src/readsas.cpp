@@ -34,26 +34,26 @@ static uint64_t column_bytes(int32_t wid, int32_t typ) {
 
 // copy the selected columns of a single row into row i of the data frame
 static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
-                      const std::vector<int64_t>& ordered, const std::vector<int32_t>& colwidth,
+                      const std::vector<int64_t>& coloffset, const std::vector<int32_t>& colwidth,
                       const std::vector<int32_t>& vartyps, const std::vector<int64_t>& cvec,
                       bool swapit, bool empty_to_na, bool convert, bool debug) {
 
-  size_t pos = 0;
+  for (size_t ord = 0; ord < cvec.size(); ++ord) {
 
-  for (size_t j = 0; j < ordered.size(); ++j) {
+    if (cvec[ord] < 0) continue; // not selected
 
-    size_t const ord = static_cast<size_t>(ordered[j]);
     int32_t const wid = colwidth.at(ord);
     int32_t const typ = vartyps.at(ord);
-    R_xlen_t const col = static_cast<R_xlen_t>(cvec.at(ord));
+    R_xlen_t const col = static_cast<R_xlen_t>(cvec[ord]);
     size_t const len = static_cast<size_t>(column_bytes(wid, typ));
+    size_t const pos = len > 0 ? static_cast<size_t>(coloffset.at(ord)) : 0;
 
     // #nocov start
     if (debug && i == 0)
       Rcpp::Rcout << "ord/col/wid/typ: " << ord << " : " << col << " : " << wid << " : " << typ << std::endl;
     // #nocov end
 
-    if (col >= 0 && typ == 1 && wid <= 8) {
+    if (typ == 1 && wid <= 8) {
 
       // truncated doubles keep the most significant bytes
       unsigned char bytes[sizeof(double)] = {0};
@@ -79,7 +79,7 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
         REAL(VECTOR_ELT(df, col))[i] = val_d;
     }
 
-    if (col >= 0 && typ == 2 && wid > 0) {
+    if (typ == 2 && wid > 0) {
 
       std::string val_s = row.substr(pos, len);
       val_s.erase(val_s.find_last_not_of(' ') + 1);
@@ -94,9 +94,6 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
       else
         SET_STRING_ELT(VECTOR_ELT(df, col), i, Rf_mkChar(val_s.c_str()));
     }
-
-    pos += len;
-    if (pos >= row.size()) break;
   }
 }
 
@@ -2128,8 +2125,6 @@ Rcpp::List readsas(const char * filePath,
       }
     }
 
-    auto ordered = order_(coloffset);
-
     if (debug)
     {
       // #nocov start
@@ -2139,18 +2134,22 @@ Rcpp::List readsas(const char * filePath,
       Rf_PrintValue(Rcpp::wrap(vartyps_kk));
       Rcpp::Rcout << "coloffset " << std::endl;
       Rf_PrintValue(Rcpp::wrap(coloffset));
-      Rcpp::Rcout << "ordered " << std::endl;
-      Rf_PrintValue(Rcpp::wrap(ordered));
       Rcpp::Rcout << "cvec " << std::endl;
       Rf_PrintValue(Rcpp::wrap(cvec));
       // #nocov end
     }
 
     uint64_t rowwidth = 0, readwidth = 0;
-    for (auto j = 0; j < k; ++j) {
-      size_t const ord = static_cast<size_t>(ordered[static_cast<size_t>(j)]);
-      rowwidth += column_bytes(colwidth.at(ord), vartyps.at(ord));
-      if (cvec.at(ord) >= 0) readwidth = rowwidth;
+    for (size_t j = 0; j < cvec.size(); ++j) {
+      uint64_t const len = column_bytes(colwidth.at(j), vartyps.at(j));
+      if (len == 0) continue;
+
+      uint64_t const end = static_cast<uint64_t>(coloffset.at(j)) + len;
+      if (coloffset.at(j) < 0 || end > static_cast<uint64_t>(rowlength))
+        Rcpp::stop("column exceeds the row length");
+
+      rowwidth = std::max(rowwidth, end);
+      if (cvec[j] >= 0) readwidth = std::max(readwidth, end);
     }
 
     std::vector<bool> deleted(static_cast<size_t>(n));
@@ -2263,7 +2262,7 @@ Rcpp::List readsas(const char * filePath,
             Rcpp::stop("readbin: a binary read error occurred");
           filepos = pos + readwidth;
 
-          parse_row(rowbuf, df, i, ordered, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
+          parse_row(rowbuf, df, i, coloffset, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
         }
 
         // check if eof is reached sas.eof() did not work
@@ -2346,7 +2345,7 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::stop("readbin: a binary read error occurred");
             filepos = pos + readwidth;
 
-            parse_row(rowbuf, df, i, ordered, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
+            parse_row(rowbuf, df, i, coloffset, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
           }
 
         }
