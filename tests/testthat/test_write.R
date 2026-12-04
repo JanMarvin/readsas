@@ -583,10 +583,16 @@ test_that("factors and labelled columns are written with a catalog", {
   expect_equal(got$date, df$date)
   expect_equal(got$x, 1:4)
 
-  expect_error(write.sas(df, tempfile(), catalog = TRUE, overwrite = FALSE), NA)
+  # an existing catalog is not replaced, nothing is written
   unlink(tmp)
-  expect_error(write.sas(df, tmp, catalog = TRUE, overwrite = FALSE), "already exists")
+  before <- readBin(bcat, "raw", file.size(bcat))
+  expect_error(write.sas(df, tmp, catalog = TRUE), "catalog already exists")
   expect_false(file.exists(tmp))
+  expect_identical(readBin(bcat, "raw", file.size(bcat)), before)
+  expect_error(write.sas(df, tmp, catalog = TRUE, in_place = TRUE, overwrite = FALSE), "already exists")
+  expect_silent(write.sas(df["sex"], tmp, catalog = TRUE, in_place = TRUE))
+  expect_named(read.sas7bcat(bcat), "SEX")
+  unlink(bcat)
 
   # a given format is kept
   write.sas(df["sex"], tmp, catalog = TRUE, formats = c(sex = "$char1."))

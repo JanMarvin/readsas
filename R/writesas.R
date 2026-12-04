@@ -24,6 +24,7 @@
 #'@param in_place by default a temporary file is written next to `filepath` and renamed once it
 #' is complete, a failed or interrupted write leaves an existing file as it was. If `TRUE` the
 #' file is written directly, which needs less disk space and keeps its owner and permissions.
+#' It is also required to replace an existing format catalog, see `catalog`.
 #'@param password optional passwords of the data set. A single unnamed value is used to read,
 #' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
 #' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
@@ -33,7 +34,8 @@
 #' @param catalog if `TRUE`, factors are written as their integer codes and columns with a `labels`
 #' attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
 #' The labels are written into a format catalog next to the data set, with the extension
-#' `.sas7bcat`. Columns named in `formats` are not changed. The catalog is not password protected.
+#' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
+#' error. Columns named in `formats` are not changed. The catalog is not password protected.
 #' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
 #' @param platform the platform the catalog is written for, see [write.sas7bcat()]
 #'
@@ -51,6 +53,9 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   catalog_path <- paste0(catalog_path, ".sas7bcat")
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
   if (!overwrite && catalog && file.exists(catalog_path)) stop("file already exists: ", catalog_path)
+  # an existing catalog might contain other formats
+  if (!in_place && catalog && file.exists(catalog_path))
+    stop("catalog already exists, use in_place = TRUE to replace it: ", catalog_path)
   if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
 
   passwords <- c(read = "", write = "", alter = "")
