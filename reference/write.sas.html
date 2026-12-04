@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.3</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.4</span>
       </span>
     </div>
 
@@ -105,7 +105,10 @@ Like SAS, the file is not compressed if the rows are too short to benefit from i
 
 
 <dt id="arg-encoding">encoding<a class="anchor" aria-label="anchor" href="#arg-encoding"></a></dt>
-<dd><p>encoding 62 = windows, 20 = utf</p></dd>
+<dd><p>encoding of the strings in the file, a name such as <code>"latin1"</code>, <code>"windows-1250"</code>
+or <code>"Shift_JIS"</code> or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
+Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
+represented.</p></dd>
 
 
 <dt id="arg-formats">formats<a class="anchor" aria-label="anchor" href="#arg-formats"></a></dt>

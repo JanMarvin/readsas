@@ -22,7 +22,7 @@ values, not ranges."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/a
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.3</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.4</span>
       </span>
     </div>
 
@@ -65,7 +65,8 @@ values, not ranges.</p>
 <span>  <span class="va">filepath</span>,</span>
 <span>  platform <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"linux"</span>, <span class="st">"windows"</span>, <span class="st">"windows32"</span><span class="op">)</span>,</span>
 <span>  overwrite <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  in_place <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  in_place <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  encoding <span class="op">=</span> <span class="st">"UTF-8"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -98,6 +99,12 @@ attribute <code>multilabel</code> to be <code>TRUE</code>.</p></dd>
 <dt id="arg-in-place">in_place<a class="anchor" aria-label="anchor" href="#arg-in-place"></a></dt>
 <dd><p>by default a temporary file is written next to <code>filepath</code> and
 renamed once it is complete. If <code>TRUE</code> the file is written directly.</p></dd>
+
+
+<dt id="arg-encoding">encoding<a class="anchor" aria-label="anchor" href="#arg-encoding"></a></dt>
+<dd><p>encoding of labels and character values, see <code><a href="write.sas.html">write.sas()</a></code>. It has to match the
+encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
+name to <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code>.</p></dd>
 
 </dl></div>
 
