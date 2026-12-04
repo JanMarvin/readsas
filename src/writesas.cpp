@@ -1,0 +1,1067 @@
+/*
+ * Copyright (C) 2020-2021, 2023 Jan Marvin Garbuszus
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the
+ * Free Software Foundation; either version 2 of the License, or (at your
+ * option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <stdint.h>
+#include <string>
+#include <fstream>
+#include <vector>
+
+#include "sas.h"
+
+template <typename T>
+static void put(std::string &buffer, size_t offset, T value) {
+  std::memcpy(&buffer[offset], &value, sizeof(T));
+}
+
+// Observation index of compressed files: a page per leaf, with a root page in
+// front if there are several leaves. A leaf holds {last observation, page,
+// pointer} for every page with rows, the root {last observation, leaf page}.
+// Observation numbers are big endian. Entries are stored back to front.
+static std::vector<std::string> obs_index(const std::vector<uint64_t> &last_obs, const std::vector<uint32_t> &obs_page,
+                                          const std::vector<uint16_t> &obs_pos, uint32_t root_at, uint32_t first_leaf,
+                                          uint32_t pages, uint32_t page_size, uint32_t il, uint32_t page_mask) {
+  uint32_t const page_header = il == 4 ? 24 : 40;
+  uint32_t const po = page_header - 8;
+  size_t const reserved = il == 4 ? 28 : 48;
+  size_t const end = std::min<uint32_t>(page_size, 32767);
+  size_t const leaf_size = 8 + il + 2, root_size = 8 + il;
+  size_t const per_leaf = (end - reserved) / leaf_size - 1;
+  size_t const count = last_obs.size();
+  size_t const leaves = (count + per_leaf - 1) / per_leaf;
+
+  // deeper trees are not written
+  if (leaves > (end - reserved) / (root_size + 2))
+    return std::vector<std::string>();
+
+  size_t const first = leaves > 1 ? 1 : 0;
+  std::vector<std::string> out(leaves + first, std::string(page_size, '\0'));
+
+  auto put_key = [](std::string &buf, size_t at, uint64_t value) {
+    for (uint32_t b = 0; b < 8; ++b)
+      buf[at + b] = static_cast<char>((value >> (56 - 8 * b)) & 0xFF);
+  };
+  auto put_page = [il](std::string &buf, size_t at, uint32_t value) {
+    if (il == 4)
+      put<uint32_t>(buf, at, value);
+    else
+      put<uint64_t>(buf, at, value);
+  };
+  auto put_header = [&](std::string &buf, uint32_t number, uint16_t type, size_t entries, size_t used, uint32_t next) {
+    put<uint32_t>(buf, 0, page_mask ^ number);
+    put<uint32_t>(buf, po - 2 * il, next);
+    put<uint32_t>(buf, po - il, 1);
+    put<uint16_t>(buf, po, type);
+    put<uint16_t>(buf, po + 2, static_cast<uint16_t>(std::min<uint32_t>(pages, 65535)));
+    put<uint16_t>(buf, po + 4, static_cast<uint16_t>(entries));
+    put<uint16_t>(buf, po + 6, static_cast<uint16_t>(end - reserved - used));
+  };
+
+  for (size_t leaf = 0; leaf < leaves; ++leaf) {
+    std::string &buf = out[first + leaf];
+    size_t const from = leaf * per_leaf;
+    size_t const entries = std::min<size_t>(per_leaf, count - from);
+    bool const last = leaf + 1 == leaves;
+    uint32_t const number = leaves > 1 ? first_leaf + static_cast<uint32_t>(leaf) : root_at;
+    put_header(buf, number, last ? 0x9000 : 0x8000, entries, entries * leaf_size, last ? 0 : number + 1);
+    for (size_t i = 0; i < entries; ++i) {
+      size_t const at = end - (i + 1) * leaf_size;
+      put_key(buf, at, last_obs[from + i]);
+      put_page(buf, at + 8, obs_page[from + i]);
+      put<uint16_t>(buf, at + 8 + il, obs_pos[from + i]);
+    }
+  }
+
+  if (leaves > 1) {
+    std::string &root = out[0];
+    put_header(root, root_at, 0x9000, leaves, leaves * (root_size + 2), 0);
+    put<uint32_t>(root, po + 8, 1); // tree depth
+    for (size_t leaf = 0; leaf < leaves; ++leaf) {
+      size_t const at = end - (leaf + 1) * root_size;
+      bool const last = leaf + 1 == leaves;
+      put_key(root, at, last ? UINT64_MAX : last_obs[(leaf + 1) * per_leaf - 1]);
+      put_page(root, at + 8, first_leaf + static_cast<uint32_t>(leaf));
+      put<uint16_t>(root, reserved + 2 * leaf, static_cast<uint16_t>(at));
+    }
+  }
+
+  return out;
+}
+
+// Ross data compression as used by SASYZCR2 compressed files. A 16 bit mask
+// announces for each of the following 16 items if it is a byte or a command.
+static std::string compress_rdc(const std::string &row) {
+  std::string out;
+  size_t const len = row.size();
+  // last position of a 3 byte sequence, offset by one
+  std::vector<size_t> seen(4096, 0);
+  size_t i = 0, mask_at = 0;
+  int64_t ahead = 0;
+  uint32_t bits = 0, mask = 0;
+
+  while (i < len) {
+    if (mask == 0) {
+      mask_at = out.size();
+      out.append(2, '\0');
+      bits = 0;
+      mask = 0x8000;
+    }
+
+    size_t run = 1;
+    while (i + run < len && row[i + run] == row[i] && run < 4114)
+      ++run;
+
+    size_t match = 0, offset = 0;
+    if (run < 3 && i + 3 <= len) {
+      uint32_t const hash = ((static_cast<uint32_t>(static_cast<unsigned char>(row[i])) << 8) ^
+                             (static_cast<uint32_t>(static_cast<unsigned char>(row[i + 1])) << 4) ^
+                             static_cast<uint32_t>(static_cast<unsigned char>(row[i + 2]))) & 0xFFFU;
+      if (seen[hash] > 0) {
+        offset = i - (seen[hash] - 1);
+        if (offset >= 3 && offset <= 4098) {
+          // source and target of a copy do not overlap
+          size_t const longest = std::min<size_t>(std::min<size_t>(271, offset), len - i);
+          while (match < longest && row[i - offset + match] == row[i + match])
+            ++match;
+        }
+      }
+      seen[hash] = i + 1;
+    }
+
+    if (run >= 3) {
+      bits |= mask;
+      if (run <= 18) {
+        out += static_cast<char>(run - 3);
+      } else {
+        out += static_cast<char>(0x10U | ((run - 19) & 0x0F));
+        out += static_cast<char>((run - 19) >> 4);
+      }
+      out += row[i];
+      i += run;
+    } else if (match >= 3) {
+      bits |= mask;
+      uint32_t const low = static_cast<uint32_t>((offset - 3) & 0x0F);
+      out += static_cast<char>((match <= 15 ? static_cast<uint32_t>(match << 4) : 0x20U) | low);
+      out += static_cast<char>((offset - 3) >> 4);
+      if (match > 15)
+        out += static_cast<char>(match - 16);
+      i += match;
+    } else {
+      out += row[i];
+      ++i;
+    }
+
+    mask >>= 1;
+    out[mask_at] = static_cast<char>(bits >> 8);
+    out[mask_at + 1] = static_cast<char>(bits & 0xFF);
+    ahead = std::max(ahead, static_cast<int64_t>(i) - static_cast<int64_t>(out.size()));
+  }
+
+  // SAS expands a row in place. The output must not overtake the unread input
+  return ahead > static_cast<int64_t>(len) - static_cast<int64_t>(out.size()) + 2 ? row : out;
+}
+
+// run length encoding as used by SASYZCRL compressed files
+static std::string compress_rle(const std::string &row) {
+  std::string out;
+  size_t const len = row.size();
+  size_t literal = 0, i = 0;
+  int64_t ahead = 0;
+
+  while (i <= len) {
+    size_t run = 0;
+    if (i < len) {
+      run = 1;
+      while (i + run < len && row[i + run] == row[i] && run < 4112)
+        ++run;
+    }
+
+    if (i < len && run < 3) {
+      i += run;
+      continue;
+    }
+
+    // copy the bytes since the last run
+    while (literal < i) {
+      size_t const count = std::min<size_t>(i - literal, 4159);
+      if (count <= 64) {
+        out += static_cast<char>(0x7F + count);
+      } else {
+        out += static_cast<char>((count - 64) >> 8);
+        out += static_cast<char>((count - 64) & 0xFF);
+      }
+      out.append(row, literal, count);
+      literal += count;
+    }
+
+    if (i == len)
+      break;
+
+    unsigned char const byte = static_cast<unsigned char>(row[i]);
+    unsigned int const filler = byte == 0x00 ? 0xF0U : byte == ' ' ? 0xE0U : byte == '@' ? 0xD0U : 0U;
+
+    if (filler != 0 && run <= 17) {
+      out += static_cast<char>(filler | (run - 2));
+    } else if ((byte == 0x00 || byte == ' ') && run >= 17) {
+      out += static_cast<char>((byte == ' ' ? 0x60U : 0x70U) | ((run - 17) >> 8));
+      out += static_cast<char>((run - 17) & 0xFF);
+    } else if (run <= 18) {
+      out += static_cast<char>(0xC0U | (run - 3));
+      out += row[i];
+    } else {
+      out += static_cast<char>(0x40U | ((run - 18) >> 8));
+      out += static_cast<char>((run - 18) & 0xFF);
+      out += row[i];
+    }
+
+    i += run;
+    literal = i;
+    ahead = std::max(ahead, static_cast<int64_t>(i) - static_cast<int64_t>(out.size()));
+  }
+
+  // see compress_rdc()
+  return ahead > static_cast<int64_t>(len) - static_cast<int64_t>(out.size()) + 2 ? row : out;
+}
+
+//' Writes the binary SAS file
+//'
+//' @param filePath The full systempath to the sas7bdat file you want to export.
+//' @param dat an R-Object of class data.frame.
+//' @param compress the file
+//' @param debug print debug information
+//' @param bit32 write smaller 32 bit file
+//' @param headersize,pagesize size parameters 512 / 1024 times x
+//' @param dateval timestamp
+//' @keywords internal
+//' @noRd
+// [[Rcpp::export]]
+void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
+              bool debug, bool bit32, int32_t headersize, int32_t pagesize,
+              double dateval, int32_t encoding32) {
+
+  int8_t const encoding = static_cast<int8_t>(encoding32);
+  uint32_t const k = static_cast<uint32_t>(dat.size());
+  uint32_t const n = static_cast<uint32_t>(dat.nrows());
+  Rcpp::CharacterVector nvarnames = Rcpp::as<Rcpp::CharacterVector>(dat.attr("names"));
+  Rcpp::CharacterVector nformats = Rcpp::as<Rcpp::CharacterVector>(dat.attr("formats"));
+  Rcpp::IntegerVector width = Rcpp::as<Rcpp::IntegerVector>(dat.attr("width"));
+  Rcpp::IntegerVector decim = Rcpp::as<Rcpp::IntegerVector>(dat.attr("decim"));
+  Rcpp::IntegerVector vartypes = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vartypes"));
+  Rcpp::IntegerVector colwidth = Rcpp::as<Rcpp::IntegerVector>(dat.attr("colwidth"));
+  Rcpp::CharacterVector nvarlabels = Rcpp::as<Rcpp::CharacterVector>(dat.attr("varlabels"));
+  std::string dataset = Rcpp::as<std::string>(dat.attr("dataset_name"));
+  std::string const dataset_label = Rcpp::as<std::string>(dat.attr("dataset_label"));
+
+  if (k == 0 || k > 32767)
+    Rcpp::stop("number of columns must be between 1 and 32767");
+  if (pagesize < 1024 || pagesize > 65536 * 16)
+    Rcpp::stop("pagesize must be between 1024 and 1048576");
+
+  uint32_t const il = bit32 ? 4 : 8;
+  uint32_t const page_header = bit32 ? 24 : 40;
+  uint32_t const pointer_size = 3 * il;
+  uint32_t const trail = bit32 ? 8 : 12;
+  // rows hold the numeric columns first and are padded to 8 bytes
+  uint64_t rowlength = 0;
+  std::vector<uint64_t> col_offset(k);
+  bool any_numeric = false;
+  for (uint32_t pass = 0; pass < 2; ++pass) {
+    for (uint32_t i = 0; i < k; ++i) {
+      bool const numeric = vartypes[static_cast<R_xlen_t>(i)] == 1;
+      if (numeric != (pass == 0))
+        continue;
+      any_numeric = any_numeric || numeric;
+      col_offset[i] = rowlength;
+      rowlength += static_cast<uint64_t>(colwidth[static_cast<R_xlen_t>(i)]);
+    }
+  }
+  if (any_numeric)
+    rowlength = (rowlength + 7) / 8 * 8;
+
+  // a page has to hold at least one row
+  uint64_t const min_page_size = page_header + 2 * pointer_size + rowlength;
+  if (min_page_size > 65536 * 16)
+    Rcpp::stop("row is wider than a page");
+  uint32_t const page_size = static_cast<uint32_t>(
+    std::max(static_cast<uint64_t>(pagesize), (min_page_size + 1023) / 1024 * 1024));
+  // text offsets are signed 16 bit integers
+  uint32_t const max_subheader = std::min<uint32_t>(32676, page_size - page_header - 2 * pointer_size);
+
+  std::vector<Rcpp::NumericVector> numbers(k);
+  std::vector<Rcpp::CharacterVector> strings(k);
+  for (uint32_t j = 0; j < k; ++j) {
+    if (vartypes[static_cast<R_xlen_t>(j)] == 1)
+      numbers[j] = Rcpp::as<Rcpp::NumericVector>(dat[static_cast<R_xlen_t>(j)]);
+    else
+      strings[j] = Rcpp::as<Rcpp::CharacterVector>(dat[static_cast<R_xlen_t>(j)]);
+  }
+
+  // SAS missing values: . for NA and NaN, .I for Inf and .M for -Inf
+  uint64_t const missing = UINT64_C(0xFFFFFE0000000000);
+  uint64_t const pos_inf = UINT64_C(0xFFFFF50000000000), neg_inf = UINT64_C(0xFFFFF10000000000);
+
+  auto put_row = [&](std::string &buf, size_t data_at, uint64_t row) {
+    for (uint32_t j = 0; j < k; ++j) {
+      size_t const wid = static_cast<size_t>(colwidth[static_cast<R_xlen_t>(j)]);
+      size_t const at = data_at + static_cast<size_t>(col_offset[j]);
+      if (vartypes[static_cast<R_xlen_t>(j)] == 1) {
+        double const val = numbers[j][static_cast<R_xlen_t>(row)];
+        if (std::isfinite(val)) {
+          put<double>(buf, at, val);
+        } else {
+          put<uint64_t>(buf, at, std::isnan(val) ? missing : (val > 0 ? pos_inf : neg_inf));
+        }
+      } else {
+        // copy from the R string, a std::string per value is slow
+        SEXP const val = STRING_ELT(strings[j], static_cast<R_xlen_t>(row));
+        size_t const len = val == NA_STRING ? 0 : std::min(static_cast<size_t>(LENGTH(val)), wid);
+        std::memcpy(&buf[at], CHAR(val), len);
+        std::memset(&buf[at] + len, ' ', wid - len);
+      }
+    }
+  };
+
+  // SAS disables compression if a row cannot shrink by the size of its pointer
+  if (compress && n > 0 && rowlength <= pointer_size) {
+    Rcpp::warning("compression disabled, rows are too short to benefit from it");
+    compress = 0;
+  }
+
+  std::vector<std::string> packed;
+  std::vector<uint8_t> packed_comp;
+  for (uint32_t r = 0; r < n && compress; ++r) {
+    if (r % 10000 == 0)
+      Rcpp::checkUserInterrupt();
+    std::string row(static_cast<size_t>(rowlength), '\0');
+    put_row(row, 0, r);
+    std::string const shorter = compress == 2 ? compress_rdc(row) : compress_rle(row);
+    bool const smaller = shorter.size() < row.size();
+
+    if (!smaller) {
+      // rows stored as they are must not start like a metadata subheader
+      uint64_t head = 0;
+      std::memcpy(&head, row.data(), il);
+      uint32_t const low = static_cast<uint32_t>(head), high = static_cast<uint32_t>(head >> 32);
+      bool const marker = low >= 0xFFFFFFFCU || low == 0xFFFFFC00U || low == 0xFFFFFBFEU ||
+        low == 0xF7F7F7F7U || low == 0xF6F6F6F6U;
+      if ((marker && (high == 0 || high == 0xFFFFFFFFU)) ||
+          ((high == 0xF7F7F7F7U || high == 0xF6F6F6F6U) && (low == 0 || low == 0xFFFFFBFEU))) {
+        Rcpp::warning("compression disabled, a row could be mistaken for metadata");
+        compress = 0;
+        packed.clear();
+        break;
+      }
+    }
+
+    packed.push_back(smaller ? shorter : row);
+    packed_comp.push_back(smaller ? 4 : 0);
+  }
+
+  // column text: names, labels and formats, split over as many blocks as needed
+  std::vector<std::string> text(1);
+  // starts with three zeros and the file encoding, followed by the compression
+  // name, blanks and the creating procedure, see the text references below
+  text[0].assign(4, '\0');
+  text[0][3] = static_cast<char>(encoding);
+  if (compress)
+    text[0] += compress == 2 ? "SASYZCR2" : "SASYZCRL";
+  text[0] += std::string(16, ' ') + "DATASTEP";
+  uint16_t const dataset_label_offset = static_cast<uint16_t>(8 + text[0].size());
+  text[0] += dataset_label;
+  text[0].resize((text[0].size() + 3) / 4 * 4, '\0');
+
+  std::vector<uint16_t> name_ref(3 * k, 0), label_ref(3 * k, 0), format_ref(3 * k, 0);
+
+  uint32_t name_len_sum = 0;
+  uint16_t max_name_len = 0, max_label_len = 0;
+
+  for (uint32_t i = 0; i < k; ++i) {
+    std::string name = Rcpp::as<std::string>(nvarnames[static_cast<R_xlen_t>(i)]);
+    std::string label = Rcpp::as<std::string>(nvarlabels[static_cast<R_xlen_t>(i)]);
+    std::string format = Rcpp::as<std::string>(nformats[static_cast<R_xlen_t>(i)]);
+
+    if (name.size() > 32) {
+      Rcpp::warning("varname was shortened to 32 bytes");
+      size_t len = 32;
+      // do not split a UTF-8 character
+      while (encoding == 20 && len > 0 && (static_cast<unsigned char>(name[len]) & 0xC0U) == 0x80U)
+        --len;
+      name.resize(len);
+    }
+    if (label.size() > 256) {
+      Rcpp::warning("varlabel was shortened to 256 bytes");
+      size_t len = 256;
+      while (encoding == 20 && len > 0 && (static_cast<unsigned char>(label[len]) & 0xC0U) == 0x80U)
+        --len;
+      label.resize(len);
+    }
+
+    name_len_sum += static_cast<uint32_t>(name.size());
+    max_name_len = std::max(max_name_len, static_cast<uint16_t>(name.size()));
+    max_label_len = std::max(max_label_len, static_cast<uint16_t>(label.size()));
+
+    std::string const parts[3] = {name, label, format};
+    std::vector<uint16_t> *refs[3] = {&name_ref, &label_ref, &format_ref};
+
+    for (uint32_t s = 0; s < 3; ++s) {
+      if (parts[s].empty())
+        continue;
+      std::string padded = parts[s];
+      padded.resize((padded.size() + 3) / 4 * 4, '\0');
+
+      if (il + 8 + text.back().size() + padded.size() + trail > max_subheader)
+        text.emplace_back();
+
+      (*refs[s])[3 * i] = static_cast<uint16_t>(text.size() - 1);
+      (*refs[s])[3 * i + 1] = static_cast<uint16_t>(8 + text.back().size());
+      (*refs[s])[3 * i + 2] = static_cast<uint16_t>(parts[s].size());
+      text.back() += padded;
+    }
+  }
+
+  // subheaders in the order of their pointers
+  std::vector<std::string> sh;
+  std::vector<uint8_t> sh_type;
+
+  uint32_t const rowsize_len = bit32 ? 480 : 808;
+  uint32_t const counts_len = bit32 ? 304 : 600;
+
+  sh.emplace_back(rowsize_len, '\0');
+  sh_type.push_back(0);
+
+  // column size
+  sh.emplace_back(3 * il, '\0');
+  sh_type.push_back(0);
+  put<uint32_t>(sh.back(), 0, 0xF6F6F6F6U);
+  put<uint32_t>(sh.back(), il, k);
+
+  sh.emplace_back(counts_len, '\0');
+  sh_type.push_back(0);
+
+  size_t const first_text = sh.size();
+  uint16_t max_block = 0;
+  for (size_t b = 0; b < text.size(); ++b) {
+    std::string block(il + 8 + text[b].size() + trail, '\0');
+    put<uint32_t>(block, 0, 0xFFFFFFFDU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    uint16_t const block_len = static_cast<uint16_t>(text[b].size() + 8);
+    max_block = std::max(max_block, block_len);
+    put<uint16_t>(block, il, block_len);
+    block.replace(il + 8, text[b].size(), text[b]);
+    sh.push_back(block);
+    sh_type.push_back(1);
+  }
+
+  // column names: a text reference and two zero bytes per column
+  size_t const first_name = sh.size();
+  uint32_t const names_per_block = (max_subheader - il - 8 - trail) / 8;
+  for (uint32_t from = 0; from < k; from += names_per_block) {
+    uint32_t const count = std::min(names_per_block, k - from);
+    std::string block(il + 8 + 8 * count + trail, '\0');
+    put<uint32_t>(block, 0, 0xFFFFFFFFU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put<uint16_t>(block, il, static_cast<uint16_t>(8 * count + 8));
+    for (uint32_t i = 0; i < count; ++i)
+      for (uint32_t z = 0; z < 3; ++z)
+        put<uint16_t>(block, il + 8 + 8 * i + 2 * z, name_ref[3 * (from + i) + z]);
+    sh.push_back(block);
+    sh_type.push_back(1);
+  }
+
+  // column attributes: offset in the row, width, name flag, type
+  size_t const first_attr = sh.size();
+  uint32_t const attr_size = il + 8;
+  uint32_t const attrs_per_block = (max_subheader - il - 8 - trail) / attr_size;
+  for (uint32_t from = 0; from < k; from += attrs_per_block) {
+    uint32_t const count = std::min(attrs_per_block, k - from);
+    std::string block(il + 8 + attr_size * count + trail, '\0');
+    put<uint32_t>(block, 0, 0xFFFFFFFCU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put<uint16_t>(block, il, static_cast<uint16_t>(attr_size * count + 8));
+    for (uint32_t i = 0; i < count; ++i) {
+      size_t const at = il + 8 + attr_size * i;
+      if (bit32)
+        put<uint32_t>(block, at, static_cast<uint32_t>(col_offset[from + i]));
+      else
+        put<uint64_t>(block, at, col_offset[from + i]);
+      put<int32_t>(block, at + il, colwidth[static_cast<R_xlen_t>(from + i)]);
+      put<uint16_t>(block, at + il + 4, 1024);
+      put<uint8_t>(block, at + il + 6, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(from + i)]));
+    }
+    sh.push_back(block);
+    sh_type.push_back(1);
+  }
+
+  // column list, only used with more than one column
+  size_t const first_list = sh.size();
+  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(k) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(k);
+  if (k > 1 && list_len <= max_subheader) {
+    std::string block(list_len, '\0');
+    uint16_t const cols = static_cast<uint16_t>(k);
+    put<uint32_t>(block, 0, 0xFFFFFFFEU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put<uint16_t>(block, il, static_cast<uint16_t>(list_len - 4 - 2 * il));
+    put<uint16_t>(block, il + 8, static_cast<uint16_t>(list_len - 12 - 2 * il));
+    size_t const head = 2 * il + 8;
+    put<uint16_t>(block, head, cols);
+    put<uint16_t>(block, head + 2, cols);
+    put<uint16_t>(block, head + 4, 1);
+    put<uint16_t>(block, head + 6, cols);
+    size_t const entries = 2 * il + 22;
+    for (uint16_t i = 0; i < cols; ++i)
+      put<uint16_t>(block, entries + 2 * static_cast<size_t>(i), static_cast<uint16_t>(i + 1));
+    sh.push_back(block);
+    sh_type.push_back(1);
+  }
+
+  // format and label: widths, decimals and text references
+  size_t const first_format = sh.size();
+  for (uint32_t i = 0; i < k; ++i) {
+    std::string block(bit32 ? 52 : 64, '\0');
+    put<uint32_t>(block, 0, 0xFFFFFBFEU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
+    put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
+    for (uint32_t z = 0; z < 3; ++z) {
+      put<uint16_t>(block, block.size() - 18 + 2 * z, format_ref[3 * i + z]);
+      put<uint16_t>(block, block.size() - 12 + 2 * z, label_ref[3 * i + z]);
+    }
+    sh.push_back(block);
+    sh_type.push_back(0);
+  }
+
+  // in compressed files every row is a subheader following the metadata
+  size_t const meta_end = sh.size();
+  std::vector<uint8_t> sh_comp(meta_end, 0);
+  size_t meta_bytes = 0;
+  for (size_t i = 0; i < meta_end; ++i)
+    meta_bytes += sh[i].size();
+
+  if (compress) {
+    std::fill(sh_type.begin(), sh_type.end(), 1);
+    for (size_t r = 0; r < packed.size(); ++r) {
+      sh.push_back(std::move(packed[r]));
+      sh_type.push_back(1);
+      sh_comp.push_back(packed_comp[r]);
+    }
+  }
+
+  // distribute the subheaders over pages. each page ends with an empty pointer
+  std::vector<size_t> page_first(1, 0);
+  std::vector<uint32_t> sh_page(sh.size()), sh_pos(sh.size());
+  uint64_t used = page_header + pointer_size;
+  for (size_t i = 0; i < sh.size(); ++i) {
+    uint64_t const need = pointer_size + sh[i].size();
+    if (used + need > page_size || i - page_first.back() >= 65534) {
+      if (i == page_first.back())
+        Rcpp::stop("pagesize is too small");
+      page_first.push_back(i);
+      used = page_header + pointer_size;
+    }
+    used += need;
+    sh_page[i] = static_cast<uint32_t>(page_first.size());
+    sh_pos[i] = static_cast<uint32_t>(i - page_first.back() + 1);
+  }
+
+  // the first word of every page is mask ^ page number
+  uint32_t const page_mask = 2139483040;
+
+  // the observation index follows the metadata, further leaves end the file
+  std::vector<std::string> index;
+  uint32_t root_at = 0;
+  if (compress && n > 0) {
+    root_at = sh_page[meta_end - 1] + 1;
+    std::vector<uint64_t> last_obs;
+    std::vector<uint32_t> obs_page;
+    std::vector<uint16_t> obs_pos;
+    for (size_t i = meta_end; i < sh.size(); ++i) {
+      if (i + 1 < sh.size() && sh_page[i + 1] == sh_page[i])
+        continue;
+      last_obs.push_back(i - meta_end + 1);
+      obs_page.push_back(sh_page[i] + (sh_page[i] >= root_at ? 1 : 0));
+      obs_pos.push_back(static_cast<uint16_t>(sh_pos[i]));
+    }
+
+    uint32_t const data_total = static_cast<uint32_t>(page_first.size());
+    index = obs_index(last_obs, obs_page, obs_pos, root_at, data_total + 2, data_total + 1,
+                      page_size, il, page_mask);
+    if (!index.empty()) {
+      for (size_t i = 0; i < sh.size(); ++i)
+        if (sh_page[i] >= root_at)
+          ++sh_page[i];
+    }
+  }
+
+  // the last metadata page is filled up with rows
+  uint32_t const meta_pages = static_cast<uint32_t>(page_first.size());
+  uint32_t const mix_pointers = static_cast<uint32_t>(sh.size() - page_first.back() + 1);
+  uint64_t const pointer_end = page_header + mix_pointers * pointer_size;
+  // rows on the mix page start at an 8 byte boundary
+  uint64_t mix_pad = (8 - pointer_end % 8) % 8;
+  uint64_t const subheader_start = page_size - (used - page_header - mix_pointers * pointer_size);
+
+  uint64_t rows_on_mix = 0;
+  if (subheader_start > pointer_end + mix_pad)
+    rows_on_mix = 8 * (subheader_start - pointer_end - mix_pad) / (8 * rowlength + 1);
+  // block counts are 16 bit integers
+  rows_on_mix = std::min<uint64_t>(rows_on_mix, mix_pointers < 65535 ? 65535 - mix_pointers : 0);
+  uint64_t mix_capacity = rows_on_mix;
+  uint64_t const plain_rows = compress ? 0 : n;
+  rows_on_mix = std::min<uint64_t>(rows_on_mix, plain_rows);
+  if (rows_on_mix == 0)
+    mix_pad = 0;
+
+  uint64_t const rows_per_page = std::min<uint64_t>(
+    8 * static_cast<uint64_t>(page_size - page_header) / (8 * rowlength + 1), 65535);
+  uint64_t data_pages = 0, rows_on_last = 0;
+  if (rows_on_mix < plain_rows) {
+    data_pages = (n - rows_on_mix + rows_per_page - 1) / rows_per_page;
+    rows_on_last = n - rows_on_mix - (data_pages - 1) * rows_per_page;
+  }
+  uint64_t const pagecount = meta_pages + data_pages;
+  uint64_t const total_pages = pagecount + index.size();
+
+  if (compress) {
+    uint64_t const meta_used = page_header + (meta_end + 1) * pointer_size + meta_bytes;
+    mix_capacity = meta_used < page_size ? 8 * (page_size - meta_used) / (8 * rowlength + 1) : 0;
+  }
+  // SAS never writes zero here, random access fails otherwise
+  mix_capacity = std::max<uint64_t>(mix_capacity, 1);
+
+  // column counts: first and last position of the variable length subheaders
+  std::string &counts = sh[2];
+  put<uint32_t>(counts, 0, 0xFFFFFC00U);
+  if (!bit32) put<uint32_t>(counts, 4, 0xFFFFFFFFU);
+  put<uint32_t>(counts, il, max_block);
+  put<uint32_t>(counts, 2 * il, k > 1 ? 4 : 3);
+  put<uint16_t>(counts, 3 * il, 7);
+  put<uint32_t>(counts, bit32 ? 56 : 112, 1804);
+
+  int32_t const signatures[7] = {-4, -3, -1, -2, -5, -6, -7};
+  size_t const begin[4] = {first_attr, first_text, first_name, first_list};
+  size_t const end[4] = {first_list, first_name, first_attr, first_format};
+  size_t const entry_size = 5 * il;
+
+  for (uint32_t e = 0; e < 7; ++e) {
+    size_t const at = counts_len - 12 * entry_size + e * entry_size;
+    if (bit32)
+      put<int32_t>(counts, at, signatures[e]);
+    else
+      put<int64_t>(counts, at, signatures[e]);
+
+    if (e >= 4 || begin[e] == end[e])
+      continue;
+
+    put<uint32_t>(counts, at + il, sh_page[begin[e]]);
+    put<uint16_t>(counts, at + 2 * il, static_cast<uint16_t>(sh_pos[begin[e]]));
+    put<uint32_t>(counts, at + 3 * il, sh_page[end[e] - 1]);
+    put<uint16_t>(counts, at + 4 * il, static_cast<uint16_t>(sh_pos[end[e] - 1]));
+  }
+
+  // row size
+  std::string &rowsize = sh[0];
+  put<uint32_t>(rowsize, 0, 0xF7F7F7F7U);
+
+  uint32_t first_data_page = rows_on_mix > 0 || data_pages == 0 ? meta_pages : meta_pages + 1;
+  uint32_t first_data_pos = first_data_page == meta_pages ? mix_pointers + 1 : 1;
+  uint64_t last_blocks = data_pages > 0 ? rows_on_last : mix_pointers + rows_on_mix;
+  if (compress && n > 0) {
+    first_data_page = sh_page[meta_end];
+    first_data_pos = sh_pos[meta_end];
+    last_blocks = sh_pos.back();
+  }
+
+  uint64_t const positions[10] = {
+    sh_page[1], sh_pos[1],
+    sh_page[meta_end - 1], sh_pos[meta_end - 1],
+    first_data_page, first_data_pos,
+    compress && n > 0 ? sh_page.back() : pagecount, last_blocks,
+    sh_page[first_format], sh_pos[first_format] + (compress ? 65536U : 0U)
+  };
+
+  uint32_t formats_first = 0, formats_second = 0;
+  for (size_t i = first_format; i < meta_end; ++i) {
+    if (sh_page[i] == sh_page[first_format])
+      ++formats_first;
+    else if (sh_page[i] == sh_page[first_format] + 1)
+      ++formats_second;
+  }
+
+  // {64 bit offset, 32 bit offset, value}. From 672 / 344 five of six text
+  // references {block, offset, length}: encoding word (block 0, offset 8, length 4),
+  // data set label (set below), blanks, compression name, blanks, procedure.
+  // Block numbers are zero. The compression name moves the following text by
+  // 8 bytes. The constants 4 and 1 in front of the text block count are unknown
+  uint16_t const shift = compress ? 8 : 0;
+  uint16_t const constants[12][3] = {
+    {674, 346, 8}, {676, 348, 4},
+    {686, 358, static_cast<uint16_t>(20 + shift)}, {688, 360, 8},
+    {692, 364, static_cast<uint16_t>(compress ? 12 : 0)}, {694, 366, shift},
+    {698, 370, static_cast<uint16_t>(12 + shift)}, {700, 372, 8},
+    {704, 376, static_cast<uint16_t>(28 + shift)}, {706, 378, 8},
+    {744, 416, 4}, {746, 418, 1}
+  };
+  for (uint32_t c = 0; c < 12; ++c)
+    put<uint16_t>(rowsize, constants[c][bit32 ? 1 : 0], constants[c][2]);
+
+  if (!dataset_label.empty()) {
+    put<uint16_t>(rowsize, rowsize_len - 128, dataset_label_offset);
+    put<uint16_t>(rowsize, rowsize_len - 126, static_cast<uint16_t>(dataset_label.size()));
+  }
+
+  // {index in units of the integer length, value}
+  //  1: 240 uncompressed, 305 compressed        2: close to the subheader count
+  //  4: flags, bit 0x20 for the observation index. 32 bit files need bit
+  //     0x04000000, without it SAS cannot access rows by number
+  //  5: row length   6: rows   8: index root page
+  //  9, 10: format subheaders on their first and second page
+  // 12: sum of the name lengths   13: page size
+  // 15: row capacity of the mix page, zero breaks access by row number
+  uint32_t const indexed = bit32 ? 69349434U : 2240570U;
+  uint64_t const fields[13][2] = {
+    {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size()) + (compress ? 0 : meta_pages) + 2},
+    {4, index.empty() ? (compress ? 2240538U : 2240529U) : indexed}, {5, rowlength}, {6, n},
+    {8, index.empty() ? 0 : root_at},
+    {9, formats_first}, {10, formats_second}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
+    {16, UINT64_MAX}, {17, UINT64_MAX}
+  };
+  for (uint32_t f = 0; f < 13; ++f) {
+    if (bit32)
+      put<uint32_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, static_cast<uint32_t>(fields[f][1]));
+    else
+      put<uint64_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, fields[f][1]);
+  }
+  // positions: page and position on the page of the second subheader, the last
+  // metadata subheader, the first row, the last row and the first format
+  for (uint32_t z = 0; z < 10; ++z) {
+    if (bit32)
+      put<uint32_t>(rowsize, 264 + 4 * z, static_cast<uint32_t>(positions[z]));
+    else
+      put<uint64_t>(rowsize, 512 + 8 * z, positions[z]);
+  }
+  put<uint32_t>(rowsize, bit32 ? 448 : 776, static_cast<uint32_t>(n));
+
+  // number of text blocks, longest name and label, rows per data page,
+  // signature of the first page and (1 + padding of the mix page) * 256
+  put<uint16_t>(rowsize, rowsize_len - 60, static_cast<uint16_t>(text.size()));
+  put<uint16_t>(rowsize, rowsize_len - 58, max_name_len);
+  put<uint16_t>(rowsize, rowsize_len - 56, max_label_len);
+  if (!compress)
+    put<uint16_t>(rowsize, rowsize_len - 42, static_cast<uint16_t>(rows_per_page));
+  put<uint32_t>(rowsize, bit32 ? 220 : 440, page_mask ^ 1U);
+  put<uint16_t>(rowsize, rowsize_len - 14, static_cast<uint16_t>((1 + mix_pad) * 256));
+
+  if (debug) {
+    // #nocov start
+    Rcpp::Rcout << "pages: " << pagecount << " metadata pages: " << meta_pages << " rows on mix page: " << rows_on_mix << std::endl;
+    // #nocov end
+  }
+
+  std::fstream sas (filePath, std::ios::out | std::ios::binary);
+  if (!sas.is_open())
+    Rcpp::stop("could not open file for writing");
+
+  bool const swapit = 0;
+  int8_t const zero8 = 0;
+  int8_t ALIGN_2_VALUE = 0;
+  int8_t pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 0;
+  int8_t unk8 = 0;
+  int32_t unk32 = 0;
+  double unkdub = 0;
+  double created = dateval, created2 = 0;
+  double modified = dateval, modified2 = 0;
+  double thrdts = dateval;
+  uint32_t pageseqnum32 = page_mask;
+
+    int32_t
+    mn1 = 0, mn2 = 0, mn3 = 0, mn4 = 1619126978, mn5 = -820964173,
+      mn6 = 561853, mn7 = -1942894839, mn8 = 286269208;
+
+    // magic number
+    writebin(mn1, sas, 0);
+    writebin(mn2, sas, 0);
+    writebin(mn3, sas, 0);
+    writebin(mn4, sas, 0);
+    writebin(mn5, sas, 0);
+    writebin(mn6, sas, 0);
+    writebin(mn7, sas, 0);
+    writebin(mn8, sas, 0);
+
+    int8_t ALIGN_1_CHECKER_VALUE = 51;
+    if (bit32 == 1) ALIGN_1_CHECKER_VALUE = 34;
+    int8_t U64_BYTE_CHECKER_VALUE = 51;
+    if (bit32 == 1) U64_BYTE_CHECKER_VALUE = 50;
+    if (U64_BYTE_CHECKER_VALUE == 51) ALIGN_2_VALUE = 4;
+
+    pkt2 = 34, pkt3 = 0;
+
+    // '3' marks 8 byte integers (byte 32) and 4 byte padding of the header (byte 35)
+    writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(U64_BYTE_CHECKER_VALUE, sas, swapit);
+
+    // byte 37 endianness (1 little), byte 39 platform ('1' unix, '2' windows)
+    int8_t ENDIANNESS = 1;
+    uint8_t PLATFORM = 49;
+
+    pkt1 = 51, pkt3 = 2;
+    if (bit32 == 1) pkt1 = 34;
+    writebin(pkt1, sas, swapit);
+    writebin(ENDIANNESS, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(PLATFORM, sas, swapit);
+
+    pkt1 = bit32 ? 4 : 1, pkt2 = 0, pkt3 = 0, pkt4 = 0;
+    writebin(pkt1, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 20;
+    writebin(pkt1, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    pkt1 = 0, pkt2 = 0, pkt3 = 3, pkt4 = 1;
+    writebin(pkt1, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    pkt1 = 24, pkt2 = 31, pkt3 = 16, pkt4 = 17;
+    writebin(pkt1, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    int8_t U64_BYTE_CHECKER_VALUE2 = 51;
+    if (bit32 == 1) U64_BYTE_CHECKER_VALUE2 = 50;
+
+    pkt1 = 0, pkt2 = 34, pkt3 = 0, pkt4 = 0;
+
+    writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(U64_BYTE_CHECKER_VALUE2, sas, swapit);
+
+    pkt1 = 51, pkt2 = 0, pkt3 = 2, pkt4 = 0;
+    if (bit32 == 1) pkt1 = 34;
+    writebin(pkt1, sas, swapit);
+    writebin(ENDIANNESS, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(PLATFORM, sas, swapit);
+
+    pkt1 = 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
+    if (bit32 == 1) pkt1 = 4, pkt2 = 50, pkt4 = 34;
+    writebin(pkt1, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    pkt1 = 51, pkt2 = 0, pkt3 = 0, pkt4 = 20;
+    if (bit32 == 1) pkt1 = 34;
+    // byte 70: file encoding
+    writebin(pkt1, sas, swapit);
+    writebin(unk8, sas, swapit);
+    writebin(encoding, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    pkt1 = 0, pkt2 = bit32 ? 16 : 32, pkt3 = 3, pkt4 = 1;
+    writebin(pkt1, sas, swapit);
+    writebin(pkt2, sas, swapit);
+    writebin(pkt3, sas, swapit);
+    writebin(pkt4, sas, swapit);
+
+    writebin(unk32, sas, swapit);
+    writebin(unk32, sas, swapit);
+
+    std::string sasfile = "SAS FILE";
+    writestr(sasfile, static_cast<int32_t>(sasfile.size()), sas);
+
+    dataset.resize(64, ' ');
+    writestr(dataset, 64, sas);
+
+    std::string filetype = "DATA";
+    writestr(filetype, 8, sas);
+
+    // byte 84 "SAS FILE", 92 data set name, 156 file type, then four timestamps,
+    // header size, page size and page count
+    if (ALIGN_2_VALUE == 4) {
+      writebin(unk32, sas, swapit);
+    }
+
+    writebin(created, sas, swapit);
+    writebin(modified, sas, swapit);
+    writebin(created2, sas, swapit);
+    writebin(modified2, sas, swapit);
+
+    writebin(headersize, sas, swapit);
+    writebin(static_cast<int32_t>(page_size), sas, swapit);
+
+    if (bit32)
+      writebin(static_cast<int32_t>(total_pages), sas, swapit);
+    else
+      writebin(static_cast<int64_t>(total_pages), sas, swapit);
+
+    writebin(unkdub, sas, swapit);
+
+    std::string sasrel = "9.0401M7";
+    sasrel.resize(8);
+    sasrel[sasrel.size()] = '\0';
+
+    std::string sasserv = "Linux";
+    sasserv.resize(16);
+    sasserv[sasserv.size()] = '\0';
+
+    std::string osver = "5.6.15-arch1-1";
+    osver.resize(16);
+    osver[osver.size()] = '\0';
+
+    std::string osmaker = "";
+    osmaker.resize(16);
+    osmaker[osmaker.size()] = '\0';
+
+    std::string osname = "x86_64";
+    osname.resize(16);
+    osname[osname.size()] = '\0';
+
+    writestr(sasrel, 8, sas);
+    writestr(sasserv, 16, sas);
+    writestr(osver, 16, sas);
+    writestr(osmaker, 16, sas);
+    writestr(osname, 16, sas);
+
+    // password checksum: low 32 bits of the creation time, followed by the same
+    // value XORed with "LNoe" for each of the read, write and alter passwords
+    uint64_t created_bits = 0;
+    std::memcpy(&created_bits, &created, sizeof(created_bits));
+    uint32_t salt = static_cast<uint32_t>(created_bits);
+    uint32_t nopass = salt ^ 0x656F4E4CU;
+    writebin(salt, sas, swapit);
+    writebin(nopass, sas, swapit);
+    writebin(nopass, sas, swapit);
+    writebin(nopass, sas, swapit);
+
+    writebin(unkdub, sas, swapit);
+    writebin(unkdub, sas, swapit);
+
+    // page mask at 320 | 328
+    writebin(pageseqnum32, sas, swapit);
+    writebin(unk32, sas, swapit);
+
+    writebin(thrdts, sas, swapit);
+
+    if (headersize < static_cast<int32_t>(sas.tellg()))
+      Rcpp::stop("headersize to small");
+
+    uint64_t const num_zeros = static_cast<uint64_t>(headersize - sas.tellg());
+
+    for (uint64_t i = 0; i < num_zeros; ++i) {
+      writebin(zero8, sas, swapit);
+    }
+
+    // end of header -------------------------------------------------------- //
+
+  uint64_t row = 0;
+
+  for (uint64_t pg = 0; pg < pagecount; ++pg) {
+    Rcpp::checkUserInterrupt();
+
+    std::string page(page_size, '\0');
+    uint64_t const number = pg + 1 + (!index.empty() && pg + 1 >= root_at ? 1 : 0);
+    put<uint32_t>(page, 0, page_mask ^ static_cast<uint32_t>(number));
+
+    bool const is_meta = pg < meta_pages;
+    bool const is_mix = pg + 1 == meta_pages && rows_on_mix > 0;
+
+    uint16_t page_type = 256, blocks = 0, pointers = 0;
+    uint64_t rows = 0, data_at = page_header;
+
+    if (is_meta) {
+      size_t const from = page_first[static_cast<size_t>(pg)];
+      size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
+      page_type = is_mix ? 512 : 0;
+      // page header: mask ^ page, at 2 * il the observation number of the first
+      // row (zero if it is the first one), at 3 * il the free bytes
+      if (from > meta_end)
+        put<uint32_t>(page, 2 * il, static_cast<uint32_t>(from - meta_end + 1));
+      pointers = static_cast<uint16_t>(to - from + 1);
+
+      uint64_t at = page_size;
+      for (size_t i = from; i <= to; ++i) {
+        size_t const ptr = page_header + (i - from) * pointer_size;
+        bool const last = i == to;
+        uint64_t const len = last ? 0 : sh[i].size();
+        at -= len;
+        if (!last)
+          page.replace(static_cast<size_t>(at), static_cast<size_t>(len), sh[i]);
+        if (bit32) {
+          put<uint32_t>(page, ptr, static_cast<uint32_t>(at));
+          put<uint32_t>(page, ptr + 4, static_cast<uint32_t>(len));
+        } else {
+          put<uint64_t>(page, ptr, at);
+          put<uint64_t>(page, ptr + 8, len);
+        }
+        // pointer: offset, length, compression (4 compressed row, 1 closing
+        // pointer), type (1 column metadata and rows of compressed files)
+        put<uint8_t>(page, ptr + 2 * il, last ? 1 : sh_comp[i]);
+        put<uint8_t>(page, ptr + 2 * il + 1, last ? 0 : sh_type[i]);
+      }
+
+      if (is_mix) {
+        rows = rows_on_mix;
+        data_at = pointer_end + mix_pad;
+      }
+      blocks = static_cast<uint16_t>(pointers + rows);
+    } else {
+      rows = std::min<uint64_t>(rows_per_page, n - row);
+      blocks = static_cast<uint16_t>(rows);
+    }
+
+    uint64_t used_bytes = page_header + pointers * pointer_size + rows * rowlength + (rows + 7) / 8;
+    if (is_meta) {
+      size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
+      for (size_t i = page_first[static_cast<size_t>(pg)]; i < to; ++i)
+        used_bytes += sh[i].size();
+    }
+    put<uint32_t>(page, bit32 ? 12 : 24, static_cast<uint32_t>(page_size > used_bytes ? page_size - used_bytes : 0));
+    put<uint16_t>(page, page_header - 8, page_type);
+    put<uint16_t>(page, page_header - 6, blocks);
+    put<uint16_t>(page, page_header - 4, pointers);
+
+    for (uint64_t r = 0; r < rows; ++r, ++row) {
+      put_row(page, static_cast<size_t>(data_at), row);
+      data_at += rowlength;
+    }
+
+    sas.write(page.data(), static_cast<std::streamsize>(page.size()));
+    if (!index.empty() && pg + 2 == root_at)
+      sas.write(index[0].data(), static_cast<std::streamsize>(page_size));
+  }
+
+  for (size_t i = 1; i < index.size(); ++i)
+    sas.write(index[i].data(), static_cast<std::streamsize>(page_size));
+
+  // closing flushes the buffer, which can fail as well
+  sas.close();
+  if (!sas)
+    Rcpp::stop("could not write file");
+}

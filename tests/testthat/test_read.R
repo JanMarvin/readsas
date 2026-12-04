@@ -119,6 +119,13 @@ test_that("convert time and date", {
   got <- convert_to_datetime(64381305600)
   expect_equal(exp, got)
 
+  ## 28FEB8000 and 01MAR8000
+  got <- format(convert_to_date(c(2206122, 2206123)))
+  expect_equal(got, c("8000-02-28", "8000-03-01"))
+
+  got <- format(convert_to_datetime(c(2206122, 2206123) * 86400), "%Y-%m-%d")
+  expect_equal(got, c("8000-02-28", "8000-03-01"))
+
 })
 
 test_that("compression works", {
@@ -205,4 +212,118 @@ test_that("files written by SAS are read", {
     expect_equal(attr(got, "formats"), c("BEST", "BEST", "", "", "", "DATE", "DATETIME"))
     expect_equal(attr(got, "fmt32"), c(32, 32, 0, 0, 0, 9, 22.3))
   }
+})
+
+test_that("input is checked", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+
+  expect_message(read.sas("~/does_not_exist.sas7bdat"), "File not found")
+  expect_message(read.sas(fl, select.rows = "a"), "select.rows must be of type numeric")
+  expect_message(read.sas(fl, select.cols = 1), "select.cols must be of type character")
+  expect_error(read.sas(fl, select.rows = -1), "select.rows must be >= 0")
+  expect_warning(got <- read.sas(fl, select.rows = 49:60), "Reducing select.rows")
+  expect_equal(got$speed, c(24, 25))
+
+})
+
+test_that("encoding byte is translated", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  raw <- readBin(fl, "raw", file.size(fl))
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  encoding <- function(code) {
+    raw[71] <- as.raw(code)
+    writeBin(raw, tmp)
+    attr(read.sas(tmp, recode = FALSE), "encoding")
+  }
+
+  got <- vapply(0:255, encoding, character(1))
+  expect_equal(got[c(20, 62, 126, 248) + 1], c("UTF-8", "windows-1252", "windows-936", "Shift_JIS"))
+  expect_gt(length(unique(got)), 60)
+
+  # no ICU converter exists for this one
+  raw[71] <- as.raw(245)
+  writeBin(raw, tmp)
+  expect_warning(got <- read.sas(tmp), "cannot convert from")
+  expect_equal(got$speed, cars$speed)
+
+})
+
+test_that("broken files are rejected", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  raw <- readBin(fl, "raw", file.size(fl))
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  writeBin(raw[seq_len(100)], tmp)
+  expect_error(read.sas(tmp), "binary read error")
+
+  writeBin(raw[seq_len(length(raw) - 66000)], tmp)
+  expect_error(suppressWarnings(read.sas(tmp)))
+
+})
+
+test_that("rows and columns of compressed files can be selected", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(a = 1:5000, b = rep(c("", "text"), 2500), c = 5000:1, d = strrep("d", 20))
+
+  for (compress in 0:2) {
+    write.sas(x, fl, compress = compress)
+
+    got <- read.sas(fl, select.rows = c(2, 4000), select.cols = "c")
+    expect_equal(got$c, x$c[c(2, 4000)])
+
+    got <- read.sas(fl, empty_to_na = TRUE)
+    expect_equal(got$b[1:2], c(NA, "text"))
+  }
+
+})
+
+test_that("big endian files with truncated numerics", {
+
+  skip_on_cran()
+
+  url <- "https://github.com/epam/parso/raw/master/src/test/resources/bugs/54-class.sas7bdat"
+  fl <- tempfile(fileext = ".sas7bdat")
+  download.file(url, fl, quiet = TRUE, mode = "wb")
+
+  exp <- read.sas(fl)
+
+  # shorten the last numeric column from 8 to 5 bytes
+  raw <- readBin(fl, "raw", file.size(fl))
+  widths <- attr(exp, "colwidth")
+  num <- which(attr(exp, "vartyps") == 1)
+  offset <- sum(widths[num[-length(num)]])
+  be <- function(x) writeBin(as.integer(x), raw(), endian = "big")
+  hit <- grepRaw(c(be(offset), be(8)), raw, fixed = TRUE)
+  raw[hit + 4:7] <- be(5)
+  writeBin(raw, fl)
+
+  # the other columns stay where they are, their offsets are unchanged
+  got <- read.sas(fl)
+  expect_equal(got, exp, ignore_attr = TRUE)
+
+})
+
+test_that("updated and deleted rows in compressed files", {
+
+  skip_on_cran()
+
+  for (fl in c("0x02", "0x06", "0x09", "0x0d")) {
+    url <- sprintf("https://github.com/WizardMac/ReadStat/raw/dev/resources/compression_type_%s.sas7bdat", fl)
+    tmp <- tempfile(fileext = ".sas7bdat")
+    download.file(url, tmp, quiet = TRUE, mode = "wb")
+
+    # these files trigger warnings about unknown header fields
+    got <- suppressWarnings(read.sas(tmp))
+
+    # the third row was updated in the first two files and deleted in the others
+    exp <- if (fl %in% c("0x02", "0x06")) 1:5 else c(1:2, 4:5)
+    expect_equal(got$id, exp, ignore_attr = TRUE)
+    expect_equal(got$category, paste0("CATEGORY_", exp))
+  }
+
 })

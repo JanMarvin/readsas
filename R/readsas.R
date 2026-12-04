@@ -85,7 +85,12 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   row_names <- attr(data, "rvec") + 1
 
   # only if a row was returned
-  if (nrow(data)) row.names(data) <- row_names
+  # row.names<- checks for duplicates, this takes long for large data
+  if (is.null(select.rows)) {
+    attr(data, "row.names") <- .set_row_names(length(row_names))
+  } else if (nrow(data)) {
+    row.names(data) <- row_names
+  }
 
   if (rownames) {
     rownames(data) <- data[[1]]
@@ -112,6 +117,15 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (encoding == "")
     recode <- FALSE
 
+  # ICU lacks a few encodings, for example most of the old Mac ones
+  if (recode) {
+    recode <- tryCatch({
+      stringi::stri_encode("a", from = encoding)
+      TRUE
+    }, error = function(e) FALSE)
+    if (!recode) warning("cannot convert from ", encoding, ", strings are returned as stored")
+  }
+
   if (convert_dates) {
     # TODO formula to create possible date formats?
     dates <- c(
@@ -124,9 +138,10 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       "yymmddb", "yymmddc", "yymmddd", "yymmddn", "yymmddp", "yymmdds",
       "yymon", "yyq", "yyqc", "yyqd", "yyqp", "yyqs", "yyqn", "yyqr",
       "yyqrc", "yyqrd", "yyqrp", "yyqrs", "yyqrn", "year",
-      "mmddyy", "mmddyyc", "mmddyyd", "mmddyyn", "mmddyyp",
+      "mmddyy", "mmddyyb", "mmddyyc", "mmddyyd", "mmddyyn", "mmddyyp",
       "mmddyys", "mmyy", "mmyyc", "mmyyd", "mmyyn", "mmyyp", "mmyys",
-      "monname", "month", "monyy", "qtr", "qtrr"
+      "monname", "month", "monyy", "qtr", "qtrr", "minguo", "is8601da",
+      "nldate", "weeku", "weekv", "weekw"
     )
 
     vars <- which(toupper(formats) %in% toupper(dates))
@@ -138,7 +153,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     datetime <- c(
       "e8601dn", "e8601dt", "e8601dx", "e8601dz", "e8601lx", "b8601dn",
       "b8601dt", "b8601dx", "b8601dz", "b8601lx", "dateampm", "datetime",
-      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm"
+      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm", "is8601dn",
+      "is8601dt", "is8601dz", "nldatm", "eurdfdt"
     )
 
     vars <- which(toupper(formats) %in% toupper(datetime))
@@ -148,7 +164,9 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     }
 
     time <- c(
-      "time", "timeampm", "tod", "hhmm", "hour", "mmss", "systime"
+      "time", "timeampm", "tod", "hhmm", "hour", "mmss", "systime",
+      "b8601tm", "b8601tx", "b8601tz", "b8601lz", "e8601tm", "e8601tx",
+      "e8601tz", "e8601lz", "is8601tm", "is8601tz", "is8601lz", "nltime"
     )
 
     vars <- which(toupper(formats) %in% toupper(time))
@@ -163,7 +181,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (recode) {
 
-    vars <- which(sapply(data, is.character))
+    vars <- which(vapply(data, is.character, logical(1)))
 
     data[vars] <- mapply(stringi::stri_encode, data[vars], MoreArgs = list(from = encoding),
                          SIMPLIFY = FALSE)
@@ -253,9 +271,9 @@ convert_to_date <- function(x) {
   feb29_4k <- 745154
   feb29_8k <- 2206123
   late <- which(x >= feb29_4k)
+  later <- which(x >= feb29_8k)
   x[late] <- x[late] + 1
-  late <- which(x >= feb29_8k)
-  x[late] <- x[late] + 1
+  x[later] <- x[later] + 1
 
   as.Date(
     as.POSIXct(x * 24 * 60 * 60,
@@ -274,9 +292,9 @@ convert_to_datetime <- function(x) {
   feb29_4k <- 64381305600
   feb29_8k <- 190609027200
   late <- which(x >= feb29_4k)
+  later <- which(x >= feb29_8k)
   x[late] <- x[late] + 24 * 60 * 60
-  late <- which(x >= feb29_8k)
-  x[late] <- x[late] + 24 * 60 * 60
+  x[later] <- x[later] + 24 * 60 * 60
 
   as.POSIXct(x,
              origin = "1960-01-01",
@@ -299,4 +317,30 @@ convert_to_time <- function(x) {
   out[negative] <- paste0("-", out[negative])
   out[is.na(secs)] <- NA_character_
   out
+}
+
+
+as_date <- function(x) {
+  days <- as.vector(
+    julian(x, as.Date("1960-1-1", tz = "UTC"))
+  )
+
+  # reverse of the leap year correction in convert_to_date()
+  late <- which(days > 745154)
+  later <- which(days > 2206124)
+  days[late] <- days[late] - 1
+  days[later] <- days[later] - 1
+  days
+}
+
+as_datetime <- function(x) {
+  # From SAS blog: Number of seconds between 01JAN1960 and 01JAN1970: 315619200
+  secs <- as.numeric(x) + 315619200
+
+  # reverse of the leap year correction in convert_to_datetime()
+  late <- which(secs >= 745155 * 24 * 60 * 60)
+  later <- which(secs >= 2206125 * 24 * 60 * 60)
+  secs[late] <- secs[late] - 24 * 60 * 60
+  secs[later] <- secs[later] - 24 * 60 * 60
+  secs
 }

@@ -1,0 +1,495 @@
+test_that("basic write sas works", {
+
+  # this x64 file works fine in SAS studio
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  write.sas(mtcars, tmp)
+  df <- read.sas(tmp)
+  expect_equal(df, mtcars, ignore_attr = TRUE)
+
+  # # 32 bit
+  # write.sas(mtcars, tmp, bit32 = TRUE)
+  # df <- read.sas(tmp)
+  # expect_equal(df, mtcars, ignore_attr = TRUE)
+
+})
+
+test_that("basic write sas works", {
+
+  # this x64 file works fine in SAS studio
+  data <- iris
+  data$Species <- as.character(data$Species)
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  write.sas(data, tmp)
+  df <- read.sas(tmp)
+  expect_equal(df, data, ignore_attr = TRUE)
+
+  # # 32 bit
+  # write.sas(data, tmp)
+  # df <- read.sas(tmp)
+  # expect_equal(df, data, ignore_attr = TRUE)
+
+})
+
+test_that("formats work", {
+
+  dd <- data.frame(
+    datetime = as.POSIXct("1950-01-02 23:45:43 12:23:45"),
+    date = as.Date(Sys.time()),
+    num = 1,
+    char = "a"
+  )
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  write.sas(dd, tmp, bit32 = FALSE)
+
+  attributes(df)$formats
+
+
+  df <- read.sas(tmp)
+  expect_equal(dd, df, ignore_attr = TRUE)
+
+  exp <- c("DATETIME", "DATE", "BEST", "")
+  got <- attributes(df)$formats
+  expect_equal(exp, got)
+
+})
+
+test_that("missing and non-ascii strings can be written", {
+
+  dd <- data.frame(a = c("\u00e4\u00f6\u00fc", NA, ""), b = c(1, 2, 3))
+  exp <- data.frame(a = c("\u00e4\u00f6\u00fc", "", ""), b = c(1, 2, 3))
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  write.sas(dd, tmp)
+
+  expect_equal(read.sas(tmp), exp, ignore_attr = TRUE)
+
+})
+
+test_that("32 bit files can be written", {
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  dd <- mtcars
+  dd$mpg[2] <- NA
+  write.sas(dd, tmp, bit32 = TRUE)
+
+  expect_equal(read.sas(tmp), dd, ignore_attr = TRUE)
+
+})
+
+test_that("metadata can span multiple pages", {
+
+  k <- 5000
+  dd <- as.data.frame(matrix(rep(c("a", "b"), k), 2, k))
+  names(dd) <- sprintf("a_rather_long_name_%d", seq_len(k))
+  labs <- sprintf("label of column %d", seq_len(k))
+
+  for (bit32 in c(FALSE, TRUE)) {
+    tmp <- tempfile(fileext = ".sas7bdat")
+    write.sas(dd, tmp, bit32 = bit32, varlabels = labs)
+    got <- read.sas(tmp)
+
+    expect_equal(got, dd, ignore_attr = TRUE)
+    expect_identical(names(got), names(dd))
+    expect_identical(attr(got, "labels"), labs)
+    expect_identical(attr(got, "formats"), rep("", k))
+  }
+
+})
+
+test_that("SAS limits on names and strings are enforced", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1, A = 2)
+  expect_error(write.sas(d, fl), "unique")
+  names(d) <- paste0(strrep("x", 32), c("a", "b"))
+  expect_error(write.sas(d, fl), "unique")
+  expect_error(write.sas(data.frame(a = strrep("x", 32768)), fl), "32767")
+})
+
+test_that("labels of up to 256 bytes are kept", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  lab <- c(strrep("a", 256), strrep("b", 255))
+  d <- data.frame(a = 1, b = 2)
+  write.sas(d, fl, varlabels = lab)
+  expect_equal(unname(attr(read.sas(fl), "labels")), lab)
+  expect_warning(write.sas(d, fl, varlabels = c(strrep("a", 257), "")), "256")
+  write.sas(d, fl, bit32 = TRUE, varlabels = lab)
+  expect_equal(unname(attr(read.sas(fl), "labels")), lab)
+})
+
+test_that("multiple data pages with missing datetimes read back silently", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(i = seq_len(20000) + 0, s = "abc")
+  d$t <- as.POSIXct("2020-01-01", tz = "UTC") + d$i
+  d$t[c(1, 2, 20000)] <- NA
+  for (bit32 in c(FALSE, TRUE)) {
+    expect_silent(write.sas(d, fl, bit32 = bit32))
+    expect_silent(g <- read.sas(fl))
+    expect_equal(g, d, ignore_attr = TRUE)
+  }
+})
+
+test_that("format decimals are written", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(x = 1.5, t = as.POSIXct("2020-01-01", tz = "UTC"))
+  write.sas(d, fl)
+  expect_equal(unname(attr(read.sas(fl), "fmt32")), c(32, 22.3))
+})
+
+test_that("infinite values are written as special missing values", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(x = c(1, NA, NaN, Inf, -Inf))
+  for (bit32 in c(FALSE, TRUE)) {
+    write.sas(d, fl, bit32 = bit32)
+    expect_identical(read.sas(fl)$x, c(1, NA, NA, NA, NA))
+    expect_identical(read.sas(fl, convert = TRUE)$x, c(1, NA, NA, Inf, -Inf))
+  }
+})
+
+test_that("invalid input is rejected", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  expect_error(write.sas(data.frame(a = 1, b = 2), fl, varlabels = "x"), "varlabels")
+  expect_error(write.sas(data.frame(a = 1i), fl), "unsupported")
+  expect_error(write.sas(data.frame(a = I(matrix(1:4, 2))), fl), "unsupported")
+  expect_error(write.sas(data.frame(a = 1), fl, encoding = 29), "encoding")
+  expect_error(write.sas(setNames(data.frame(1), ""), fl), "empty")
+  d <- setNames(data.frame(1), paste0("a", strrep("\u00e4", 20)))
+  expect_warning(write.sas(d, fl), "32 bytes")
+  expect_identical(names(read.sas(fl)), paste0("a", strrep("\u00e4", 15)))
+})
+
+test_that("formats and durations are written", {
+  df <- data.frame(
+    d = as.Date("2026-12-03") + 0:1,
+    x = c(1.5, NA),
+    s = c("a", "b"),
+    h = as.difftime(c(90061, NA), units = "secs"),
+    m = as.difftime(c(2, 3), units = "mins"),
+    w = as.difftime(c(5, 6), units = "days")
+  )
+  for (bit32 in c(FALSE, TRUE)) {
+    fl <- tempfile(fileext = ".sas7bdat")
+    write.sas(df, fl, bit32 = bit32, formats = c(d = "yymmn6.", x = "8.2", s = "$char10."),
+              dataset_label = "some label")
+    got <- read.sas(fl)
+
+    expect_equal(attr(got, "formats"), c("YYMMN", "", "$CHAR", "TIME", "TIME", ""))
+    expect_equal(attr(got, "fmt32"), c(6, 8.2, 10, 8, 8, 0))
+    expect_equal(got$d, df$d, ignore_attr = TRUE)
+    if (isNamespaceLoaded("hms")) {
+      expect_s3_class(got$h, "hms")
+      expect_equal(as.numeric(got$h), c(90061, NA))
+      expect_equal(as.numeric(got$m), c(120, 180))
+    } else {
+      expect_equal(got$h, c("25:01:01", NA))
+      expect_equal(got$m, c("00:02:00", "00:03:00"))
+    }
+    expect_equal(got$w, c(5, 6))
+  }
+
+  expect_equal(attr(got, "dataset"), toupper(sub(".sas7bdat", "", basename(fl), fixed = TRUE)))
+})
+
+test_that("invalid formats are rejected", {
+  df <- data.frame(x = 1, s = "a")
+  fl <- tempfile()
+  expect_error(write.sas(df, fl, formats = "8.2"), "named")
+  expect_error(write.sas(df, fl, formats = c(y = "8.2")), "unknown")
+  expect_error(write.sas(df, fl, formats = c(x = "date9")), "period")
+  expect_error(write.sas(df, fl, formats = c(x = "$8.")), "starting with")
+  expect_error(write.sas(df, fl, formats = c(s = "8.")), "starting with")
+  expect_error(write.sas(df, fl, formats = c(x = "8.x")), "invalid")
+})
+
+test_that("compressed files are written", {
+  n <- 3000
+  df <- data.frame(
+    x = c(seq_len(n - 3), NA, Inf, -Inf),
+    s = rep_len(c("", "a", strrep("b", 5000), strrep(" ", 30), strrep("@", 40), "abc  def"), n),
+    t = paste0(strrep("xyz", 30), seq_len(n))
+  )
+  cases <- expand.grid(bit32 = c(FALSE, TRUE), compress = 1:2)
+  for (i in seq_len(nrow(cases))) {
+    bit32 <- cases$bit32[i]
+    fl <- tempfile()
+    plain <- tempfile()
+    write.sas(df, fl, compress = cases$compress[i], bit32 = bit32)
+    write.sas(df, plain, bit32 = bit32)
+    got <- read.sas(fl, convert = TRUE)
+
+    expect_equal(attr(got, "compression"), c("SASYZCRL", "SASYZCR2")[cases$compress[i]])
+    expect_equal(got, read.sas(plain, convert = TRUE), ignore_attr = TRUE)
+    expect_equal(got$x, df$x)
+    expect_equal(got$t, df$t)
+    expect_lt(file.size(fl), file.size(plain))
+
+    write.sas(df[0, ], fl, compress = cases$compress[i], bit32 = bit32)
+    expect_equal(dim(read.sas(fl)), c(0L, 3L))
+  }
+  expect_error(write.sas(df, tempfile(), compress = 3), "compress")
+})
+
+test_that("the page size is increased to hold a row", {
+  df <- data.frame(i = seq_len(20), s = strrep("x", 6000))
+  fl <- tempfile()
+  for (compress in 0:1) {
+    write.sas(df, fl, compress = compress, bit32 = TRUE, size = c(1024, 4096))
+    expect_equal(readBin(fl, "integer", 51)[51], 6144L)
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+  }
+})
+
+test_that("compression is detected if the column text is not on page one", {
+  df <- data.frame(i = seq_len(20), s = strrep("x", 600))
+  fl <- tempfile()
+  write.sas(df, fl, compress = 1, size = c(1024, 1024))
+  got <- read.sas(fl)
+  expect_equal(attr(got, "compression"), "SASYZCRL")
+  expect_equal(got, df, ignore_attr = TRUE)
+})
+
+test_that("metadata as long as a row is not read as data", {
+  set.seed(1)
+  x <- replicate(100, paste(sample(c(letters, 0:9), 40, TRUE), collapse = ""))
+  df <- data.frame(i = seq_len(100), x = rnorm(100), s = x)
+  fl <- tempfile()
+  for (bit32 in c(FALSE, TRUE)) {
+    write.sas(df, fl, compress = 1, bit32 = bit32)
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+  }
+})
+
+test_that("compressed files have an observation index", {
+  set.seed(1)
+  s <- replicate(500, paste(sample(c(letters, 0:9), 600, TRUE), collapse = ""))
+  df <- data.frame(i = seq_len(500), s = s)
+  fl <- tempfile()
+  for (bit32 in c(FALSE, TRUE)) {
+    write.sas(df, fl, compress = 1, bit32 = bit32, size = c(1024, 1024))
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+    bytes <- readBin(fl, "raw", file.size(fl))
+    pages <- matrix(bytes[-seq_len(1024)], nrow = 1024)
+    offset <- if (bit32) 17 else 33
+    index <- pages[offset + 1, ] %in% as.raw(c(0x80, 0x90))
+    # one root and several leaves
+    expect_gt(sum(index), 2)
+
+    # one row per page, all but the first one store the observation number
+    at <- if (bit32) 9 else 17
+    first <- as.integer(pages[at, !index]) + 256L * as.integer(pages[at + 1, !index])
+    expect_equal(sort(first[first > 0]), 2:500)
+  }
+})
+
+test_that("raw columns are written with a hex format", {
+  df <- data.frame(r = as.raw(c(0, 10, 255)))
+  fl <- tempfile()
+  write.sas(df, fl)
+  got <- read.sas(fl)
+  expect_equal(attr(got, "formats"), "HEX")
+  expect_equal(attr(got, "fmt32"), 2)
+  expect_equal(got$r, c(0, 10, 255))
+})
+
+test_that("times are formatted without the hms package", {
+  skip_if(isNamespaceLoaded("hms"))
+  expect_equal(convert_to_time(c(14686, 90061.5, -61, NA)), c("04:04:46", "25:01:01", "-00:01:01", NA))
+})
+
+test_that("dates after the years 4000 and 8000 round trip", {
+
+  d <- as.Date(c("2024-02-29", "4000-02-28", "4000-03-01", "6000-02-29",
+                 "8000-02-28", "8000-03-01", "9999-12-31", NA))
+  x <- data.frame(d = d, t = as.POSIXct(as.numeric(d) * 86400 + 86399, origin = "1970-01-01", tz = "UTC"))
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(x, fl)
+
+  got <- read.sas(fl)
+  expect_equal(format(got$d), format(x$d))
+  expect_equal(format(got$t), format(x$t))
+
+  got <- read.sas(fl, convert_dates = FALSE)
+  expect_equal(got$d[c(2, 3, 5, 6)], c(745153, 745154, 2206122, 2206123))
+
+})
+
+test_that("write.sas checks its input", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  expect_error(write.sas(mtcars, fl, compress = 3), "compress must be")
+  expect_error(write.sas(mtcars, fl, encoding = 1), "encoding must be")
+  expect_error(write.sas(mtcars, fl, formats = c(mpg = "8")), "exactly one period")
+  expect_error(write.sas(mtcars, fl, formats = c(mpg = "8.a")), "invalid format")
+  expect_error(write.sas(mtcars, fl, formats = c(mpg = "8.99")), "invalid format")
+  expect_error(write.sas(mtcars, fl, dataset_label = strrep("a", 257)), "256 bytes")
+  expect_error(write.sas(mtcars[0], fl), "number of columns")
+  expect_error(write.sas(mtcars, fl, size = c(100, 65536)), "headersize")
+  expect_error(write.sas(mtcars, fl, size = c(65536, 100)), "pagesize")
+  expect_error(write.sas(mtcars, file.path(fl, "no", "dir")), "could not open")
+
+  x <- "a\xff"
+  Encoding(x) <- "UTF-8"
+  expect_error(write.sas(data.frame(x = x), fl), "cannot be represented")
+
+})
+
+test_that("write.sas accepts a matrix, a single size and windows encoding", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  m <- matrix(1:6, 3, dimnames = list(NULL, c("a", "b")))
+  write.sas(m, fl, size = 65536)
+  expect_equal(read.sas(fl), as.data.frame(m), ignore_attr = TRUE)
+
+  x <- data.frame(x = c("\u00e4\u00f6\u00fc", NA))
+  write.sas(x, fl, encoding = 62)
+  got <- read.sas(fl)
+  expect_equal(got$x, c("\u00e4\u00f6\u00fc", ""))
+  expect_equal(attr(got, "encoding"), "windows-1252")
+
+  invisible(capture.output(suppressMessages(expect_message(write.sas(x, fl, debug = TRUE), "vartypes"))))
+
+})
+
+test_that("compressed files with rows as long as metadata are read", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  # row lengths of 304 and 600 bytes
+  for (w in c(304, 600)) {
+    x <- data.frame(s = strrep(c("a", "b", "c"), w))
+    for (compress in 1:2) {
+      write.sas(x, fl, compress = compress)
+      expect_equal(read.sas(fl), x, ignore_attr = TRUE)
+    }
+  }
+
+})
+
+test_that("compressed files stay readable if rows are not compressed", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  # rows shorter than a subheader pointer
+  x <- data.frame(s = rep(c("a", "b"), 5000))
+  for (bit32 in c(FALSE, TRUE)) {
+    expect_warning(write.sas(x, fl, compress = 1, bit32 = bit32), "too short")
+    expect_equal(read.sas(fl), x, ignore_attr = TRUE)
+  }
+
+  # an incompressible row starting like a metadata signature
+  v <- readBin(as.raw(c(0xfe, 0xfb, 0xff, 0xff, 0x12, 0x34, 0xf0, 0x3f)), "double", endian = "little")
+  x <- data.frame(a = c(1.5, v), b = c(pi, exp(1)))
+  expect_warning(write.sas(x, fl, compress = 1, bit32 = TRUE), "metadata")
+  expect_equal(read.sas(fl), x, ignore_attr = TRUE, tolerance = 0)
+
+})
+
+test_that("a failed write does not damage an existing file", {
+
+  d <- tempfile()
+  dir.create(d)
+  fl <- file.path(d, "a.sas7bdat")
+
+  write.sas(mtcars, fl)
+  expect_error(write.sas(mtcars, fl, size = c(100, 4096)), "headersize")
+  expect_equal(nrow(read.sas(fl)), nrow(mtcars))
+
+  write.sas(iris, fl)
+  expect_equal(nrow(read.sas(fl)), nrow(iris))
+  expect_equal(list.files(d, all.files = TRUE, no.. = TRUE), "a.sas7bdat")
+
+  expect_error(suppressWarnings(write.sas(mtcars, d)), "could not write")
+  expect_error(write.sas(mtcars, file.path(d, "no", "a.sas7bdat")), "could not open")
+
+})
+
+test_that("values that would be lost are rejected", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  x <- data.frame(x = structure(0, class = "integer64"))
+  expect_error(write.sas(x, fl), "unsupported column type")
+  expect_error(write.sas(data.frame(a = 1), fl, varlabels = "中", encoding = 62), "represented")
+  expect_error(write.sas(setNames(data.frame(1), "中"), fl, encoding = 62), "represented")
+  expect_false(file.exists(fl))
+
+})
+
+test_that("pages with more than 32767 rows are written and read", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(s = rep(c("a", "b"), 1e5))
+  write.sas(x, fl, size = c(65536, 1048576))
+  expect_equal(read.sas(fl), x, ignore_attr = TRUE)
+
+})
+
+test_that("the file can be written in place", {
+
+  d <- tempfile()
+  dir.create(d)
+  fl <- file.path(d, "a.sas7bdat")
+
+  write.sas(mtcars, fl, in_place = TRUE)
+  write.sas(iris, fl, in_place = TRUE)
+  expect_equal(nrow(read.sas(fl)), nrow(iris))
+  expect_equal(list.files(d, all.files = TRUE, no.. = TRUE), "a.sas7bdat")
+
+})
+
+test_that("existing files are only replaced if overwrite is TRUE", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  write.sas(mtcars, fl, overwrite = FALSE)
+  for (in_place in c(FALSE, TRUE)) {
+    expect_error(write.sas(iris, fl, overwrite = FALSE, in_place = in_place), "already exists")
+  }
+  expect_equal(nrow(read.sas(fl)), nrow(mtcars))
+
+})
+
+test_that("preferred formats can be set as options", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(d = Sys.Date(), e = Sys.Date(), n = 1, s = "a", p = Sys.time(),
+                  t = as.difftime(1, units = "secs"), r = as.raw(1))
+
+  op <- options(readsas.date_format = "yymmddn8.", readsas.numeric_format = "8.2",
+                readsas.character_format = "$char12.", readsas.datetime_format = "e8601dt19.",
+                readsas.time_format = "hhmm5.", readsas.raw_format = "hex4.")
+  on.exit(options(op))
+
+  write.sas(x, fl, formats = c(e = "date9."))
+  got <- read.sas(fl, convert_dates = FALSE)
+  expect_equal(attr(got, "formats"), c("YYMMDDN", "DATE", "", "$CHAR", "E8601DT", "HHMM", "HEX"))
+  expect_equal(attr(got, "fmt32"), c(8, 9, 8.2, 12, 19, 5, 4))
+
+  options(readsas.date_format = 9)
+  expect_error(write.sas(x, fl), "character strings")
+
+})
+
+test_that("unknown formats are written with a warning", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(d = Sys.Date(), s = "a")
+
+  expect_warning(write.sas(x, fl, formats = c(d = "yyddn6.")), "unknown SAS format.*YYDDN")
+  expect_equal(attr(read.sas(fl, convert_dates = FALSE), "formats"), c("YYDDN", ""))
+
+  expect_warning(write.sas(x, fl, formats = c(s = "$mine.")), "[$]MINE")
+
+  op <- options(readsas.date_format = "mine8.")
+  on.exit(options(op))
+  expect_warning(write.sas(x, fl), "MINE")
+
+  options(readsas.date_format = "deudfdd10.")
+  expect_silent(write.sas(x, fl, formats = c(s = "$utf8x10.")))
+
+})
