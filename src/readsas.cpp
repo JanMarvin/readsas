@@ -485,7 +485,6 @@ Rcpp::List readsas(const char * filePath,
       }
 
       int64_t unk1 = 0, unk2 = 0;
-      int32_t c5typ = 0; /* check if variable name, format or label */
       int64_t PAGE_DELETED_POINTER_LENGTH = 0;
 
       // Page Offset Table
@@ -605,20 +604,8 @@ Rcpp::List readsas(const char * filePath,
 
           // not sure yet, whats the right thing to do here
           bool page0not = 0;
-          if ((pg == 0) && (sc != 3))
+          if ((pg == 0) && (sc != 3) && (compr == 0))
             page0not = (PAGE_TYPE == 0) &&  (potabs[sc].SH_LEN == rowlength);
-
-          // there can be uncompressed rows in the data
-          if (potabs[sc].COMPRESSION == 0 && potabs[sc].SH_TYPE == 1 && potabs[sc].SH_LEN == rowlength && compr > 0) {
-
-            if (debug)
-              Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
-
-            std::string ustr(rowlength, '\0');
-            ustr = readstring(ustr, sas);
-            writestr(ustr, ustr.size(), out);
-            continue;
-          }
 
           int64_t sas_offset = alignval;
           if (! ((potabs[sc].COMPRESSION == 4) |
@@ -669,6 +656,19 @@ Rcpp::List readsas(const char * filePath,
           if (page0not)
             sas_offset_table = 10;
 
+          // there can be uncompressed rows in the data. metadata of the same length has a known signature
+          if (sas_offset_table == 0 && potabs[sc].COMPRESSION == 0 && potabs[sc].SH_TYPE == 1 &&
+              potabs[sc].SH_LEN == rowlength && compr > 0) {
+
+            if (debug)
+              Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
+
+            sas.seekg(pagepos, sas.beg);
+            std::string ustr(rowlength, '\0');
+            ustr = readstring(ustr, sas);
+            writestr(ustr, ustr.size(), out);
+            continue;
+          }
 
           switch(sas_offset_table)
           {
@@ -1386,7 +1386,7 @@ Rcpp::List readsas(const char * filePath,
                 // Rcout << unk16 << std::endl;
               }
 
-              if ((c5typ == 0) && (pg == 0)) {
+              if (varname_pos.size() == 1) {
 
                 uint64_t pos_beg = sas.tellg();
                 int8_t tmp = 16; // always 16?
@@ -1452,8 +1452,6 @@ Rcpp::List readsas(const char * filePath,
               if (debug)
                 Rcpp::Rcout << "SH_LEN " << potabs[sc].SH_LEN
                             << "; len " << len << std::endl;
-
-              ++c5typ;
 
               break;
             }
@@ -1565,7 +1563,7 @@ Rcpp::List readsas(const char * filePath,
 
                 if ((capois[i].CN_TYP >= 1) && (capois[i].CN_TYP <= 2) &&
                     (capois[i].CN_WID >= 0) && // just > ?
-                    ((uint32_t)capois[i].CN_WID <= pagesize)) {
+                    ((uint32_t)capois[i].CN_WID <= std::max(pagesize, 32767U))) {
                   if (debug)
                     Rcpp::Rcout << "OFF " << capois[i].CN_OFF
                                 << "; WID: " << capois[i].CN_WID
