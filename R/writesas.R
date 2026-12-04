@@ -5,7 +5,8 @@
 #'@param dat data frame to save
 #'@param filepath path to save file to
 #'@param compress 0 writes an uncompressed file, 1 uses run length encoding (SAS `compress=char`),
-#' 2 uses Ross data compression (SAS `compress=binary`)
+#' 2 uses Ross data compression (SAS `compress=binary`).
+#' Like SAS, the file is not compressed if the rows are too short to benefit from it.
 #'@param debug print debug information
 #'@param bit32 write 32bit file
 #'@param varlabels optional variable labels
@@ -60,8 +61,8 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   is_chr <- vapply(dat, is.character, logical(1))
   supported <- vapply(dat, function(x) {
-    is.null(dim(x)) && (is.numeric(x) || is.character(x) || is.logical(x) || is.raw(x) ||
-                          inherits(x, c("Date", "POSIXt", "difftime")))
+    is.null(dim(x)) && !inherits(x, "integer64") &&
+      (is.numeric(x) || is.character(x) || is.logical(x) || is.raw(x) || inherits(x, c("Date", "POSIXt", "difftime")))
   }, logical(1))
   if (!all(supported)) stop("unsupported column type: ", paste(names(dat)[!supported], collapse = ", "))
   to <- if (encoding == 62) "windows-1252" else "UTF-8"
@@ -115,6 +116,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (anyDuplicated(short)) stop("variable names must be unique in the first 32 bytes, ignoring case")
   names(dat) <- iconv(enc2utf8(names(dat)), from = "UTF-8", to = to)
   varlabels <- iconv(enc2utf8(varlabels), from = "UTF-8", to = to)
+  if (anyNA(names(dat)) || anyNA(varlabels)) stop("variable names or labels cannot be represented in ", to)
 
   vartypes <- vapply(dat, is.character, logical(1)) + 1
   colwidth <- vapply(dat, function(x) {
@@ -192,7 +194,21 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
 
-  writesas(filepath, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
+  # write next to the target and rename, a failed write must not damage an existing file
+  replace <- file.exists(filepath)
+  if (replace) {
+    if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
+    # replace the file a symlink points to, not the link
+    filepath <- normalizePath(filepath)
+  }
+  tmp <- tempfile(".readsas", tmpdir = dirname(filepath))
+  on.exit(unlink(tmp))
+
+  writesas(tmp, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding)
+
+  if (replace) Sys.chmod(tmp, file.mode(filepath), use_umask = FALSE)
+  if (!file.rename(tmp, filepath)) stop("could not write ", filepath)
+  invisible()
 }

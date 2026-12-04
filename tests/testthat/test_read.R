@@ -268,7 +268,7 @@ test_that("broken files are rejected", {
 test_that("rows and columns of compressed files can be selected", {
 
   fl <- tempfile(fileext = ".sas7bdat")
-  x <- data.frame(a = 1:5000, b = rep(c("", "text"), 2500), c = 5000:1)
+  x <- data.frame(a = 1:5000, b = rep(c("", "text"), 2500), c = 5000:1, d = strrep("d", 20))
 
   for (compress in 0:2) {
     write.sas(x, fl, compress = compress)

@@ -24,7 +24,8 @@ write.sas(
 \item{filepath}{path to save file to}
 
 \item{compress}{0 writes an uncompressed file, 1 uses run length encoding (SAS \code{compress=char}),
-2 uses Ross data compression (SAS \code{compress=binary})}
+2 uses Ross data compression (SAS \code{compress=binary})}.
+Like SAS, the file is not compressed if the rows are too short to benefit from it.
 
 \item{debug}{print debug information}
 

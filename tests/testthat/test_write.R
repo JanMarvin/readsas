@@ -359,13 +359,72 @@ test_that("compressed files with rows as long as metadata are read", {
 
   fl <- tempfile(fileext = ".sas7bdat")
 
-  # row lengths of 24 and 600 bytes
-  for (w in c(24, 600)) {
+  # row lengths of 304 and 600 bytes
+  for (w in c(304, 600)) {
     x <- data.frame(s = strrep(c("a", "b", "c"), w))
     for (compress in 1:2) {
       write.sas(x, fl, compress = compress)
       expect_equal(read.sas(fl), x, ignore_attr = TRUE)
     }
   }
+
+})
+
+test_that("compressed files stay readable if rows are not compressed", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  # rows shorter than a subheader pointer
+  x <- data.frame(s = rep(c("a", "b"), 5000))
+  for (bit32 in c(FALSE, TRUE)) {
+    expect_warning(write.sas(x, fl, compress = 1, bit32 = bit32), "too short")
+    expect_equal(read.sas(fl), x, ignore_attr = TRUE)
+  }
+
+  # an incompressible row starting like a metadata signature
+  v <- readBin(as.raw(c(0xfe, 0xfb, 0xff, 0xff, 0x12, 0x34, 0xf0, 0x3f)), "double", endian = "little")
+  x <- data.frame(a = c(1.5, v), b = c(pi, exp(1)))
+  expect_warning(write.sas(x, fl, compress = 1, bit32 = TRUE), "metadata")
+  expect_equal(read.sas(fl), x, ignore_attr = TRUE, tolerance = 0)
+
+})
+
+test_that("a failed write does not damage an existing file", {
+
+  d <- tempfile()
+  dir.create(d)
+  fl <- file.path(d, "a.sas7bdat")
+
+  write.sas(mtcars, fl)
+  expect_error(write.sas(mtcars, fl, size = c(100, 4096)), "headersize")
+  expect_equal(nrow(read.sas(fl)), nrow(mtcars))
+
+  write.sas(iris, fl)
+  expect_equal(nrow(read.sas(fl)), nrow(iris))
+  expect_equal(list.files(d, all.files = TRUE, no.. = TRUE), "a.sas7bdat")
+
+  expect_error(suppressWarnings(write.sas(mtcars, d)), "could not write")
+  expect_error(write.sas(mtcars, file.path(d, "no", "a.sas7bdat")), "could not open")
+
+})
+
+test_that("values that would be lost are rejected", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  x <- data.frame(x = structure(0, class = "integer64"))
+  expect_error(write.sas(x, fl), "unsupported column type")
+  expect_error(write.sas(data.frame(a = 1), fl, varlabels = "中", encoding = 62), "represented")
+  expect_error(write.sas(setNames(data.frame(1), "中"), fl, encoding = 62), "represented")
+  expect_false(file.exists(fl))
+
+})
+
+test_that("pages with more than 32767 rows are written and read", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(s = rep(c("a", "b"), 1e5))
+  write.sas(x, fl, size = c(65536, 1048576))
+  expect_equal(read.sas(fl), x, ignore_attr = TRUE)
 
 })
