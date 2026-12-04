@@ -28,7 +28,7 @@ information are available with attributes()."><!-- mathjax --><script src="https
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.2</span>
       </span>
     </div>
 
@@ -83,7 +83,8 @@ information are available with <code><a href="https://rdrr.io/r/base/attributes.
 <span>  rownames <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  empty_to_na <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  convert <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  catalog <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  catalog <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  password <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -138,6 +139,11 @@ allows to convert <code>""</code> to <code>NA_character_</code> when importing.<
 result of <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code>. Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.</p></dd>
+
+
+<dt id="arg-password">password<a class="anchor" aria-label="anchor" href="#arg-password"></a></dt>
+<dd><p>a password of a protected data set. A message is printed if it matches neither
+the read, write nor alter password. The data is read either way, as it is not encrypted.</p></dd>
 
 </dl></div>
     <div id="see-also">

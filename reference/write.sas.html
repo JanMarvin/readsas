@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.2</span>
       </span>
     </div>
 
@@ -63,7 +63,8 @@
 <span>  <span class="va">dataset_name</span>,</span>
 <span>  dataset_label <span class="op">=</span> <span class="st">""</span>,</span>
 <span>  overwrite <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  in_place <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  in_place <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  password <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -130,6 +131,15 @@ Formats not built into SAS are written with a warning.</p></dd>
 <dd><p>by default a temporary file is written next to <code>filepath</code> and renamed once it
 is complete, a failed or interrupted write leaves an existing file as it was. If <code>TRUE</code> the
 file is written directly, which needs less disk space and keeps its owner and permissions.</p></dd>
+
+
+<dt id="arg-password">password<a class="anchor" aria-label="anchor" href="#arg-password"></a></dt>
+<dd><p>optional passwords of the data set. A single unnamed value is used to read,
+write and alter it (like SAS <code>pw=</code>), otherwise name them, e.g. <code>c(read = "abc", write = "def")</code>.
+A password has up to 8 letters, digits or underscores, does not start with a digit and is not
+case sensitive. The data is not encrypted: SAS asks for the password, other software, including
+<code><a href="read.sas.html">read.sas()</a></code>, can read the file without it. An existing file with a password is only replaced
+if the new passwords match its own or if the new file has none.</p></dd>
 
 </dl></div>
     <div id="author">
