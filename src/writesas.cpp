@@ -284,12 +284,12 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   bool any_numeric = false;
   for (uint32_t pass = 0; pass < 2; ++pass) {
     for (uint32_t i = 0; i < k; ++i) {
-      bool const numeric = vartypes[i] == 1;
+      bool const numeric = vartypes[static_cast<R_xlen_t>(i)] == 1;
       if (numeric != (pass == 0))
         continue;
       any_numeric = any_numeric || numeric;
       col_offset[i] = rowlength;
-      rowlength += static_cast<uint64_t>(colwidth[i]);
+      rowlength += static_cast<uint64_t>(colwidth[static_cast<R_xlen_t>(i)]);
     }
   }
   if (any_numeric)
@@ -322,9 +322,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   uint16_t max_name_len = 0, max_label_len = 0;
 
   for (uint32_t i = 0; i < k; ++i) {
-    std::string name = as<std::string>(nvarnames[i]);
-    std::string label = as<std::string>(nvarlabels[i]);
-    std::string format = as<std::string>(nformats[i]);
+    std::string name = as<std::string>(nvarnames[static_cast<R_xlen_t>(i)]);
+    std::string label = as<std::string>(nvarlabels[static_cast<R_xlen_t>(i)]);
+    std::string format = as<std::string>(nformats[static_cast<R_xlen_t>(i)]);
 
     if (name.size() > 32) {
       warning("varname was shortened to 32 bytes");
@@ -427,9 +427,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         put<uint32_t>(block, at, static_cast<uint32_t>(col_offset[from + i]));
       else
         put<uint64_t>(block, at, col_offset[from + i]);
-      put<int32_t>(block, at + il, colwidth[from + i]);
+      put<int32_t>(block, at + il, colwidth[static_cast<R_xlen_t>(from + i)]);
       put<uint16_t>(block, at + il + 4, 1024);
-      put<uint8_t>(block, at + il + 6, static_cast<uint8_t>(vartypes[from + i]));
+      put<uint8_t>(block, at + il + 6, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(from + i)]));
     }
     sh.push_back(block);
     sh_type.push_back(1);
@@ -462,8 +462,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string block(bit32 ? 52 : 64, '\0');
     put<uint32_t>(block, 0, 0xFFFFFBFEU);
     if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
-    put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[i]));
-    put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[i]));
+    put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
+    put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
     for (uint32_t z = 0; z < 3; ++z) {
       put<uint16_t>(block, block.size() - 18 + 2 * z, format_ref[3 * i + z]);
       put<uint16_t>(block, block.size() - 12 + 2 * z, label_ref[3 * i + z]);
@@ -475,10 +475,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   std::vector<NumericVector> numbers(k);
   std::vector<CharacterVector> strings(k);
   for (uint32_t j = 0; j < k; ++j) {
-    if (vartypes[j] == 1)
-      numbers[j] = as<NumericVector>(dat[j]);
+    if (vartypes[static_cast<R_xlen_t>(j)] == 1)
+      numbers[j] = as<NumericVector>(dat[static_cast<R_xlen_t>(j)]);
     else
-      strings[j] = as<CharacterVector>(dat[j]);
+      strings[j] = as<CharacterVector>(dat[static_cast<R_xlen_t>(j)]);
   }
 
   // SAS missing values: . for NA and NaN, .I for Inf and .M for -Inf
@@ -487,9 +487,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
   auto put_row = [&](std::string &buf, size_t data_at, uint64_t row) {
     for (uint32_t j = 0; j < k; ++j) {
-      size_t const wid = static_cast<size_t>(colwidth[j]);
-      size_t const at = data_at + col_offset[j];
-      if (vartypes[j] == 1) {
+      size_t const wid = static_cast<size_t>(colwidth[static_cast<R_xlen_t>(j)]);
+      size_t const at = data_at + static_cast<size_t>(col_offset[j]);
+      if (vartypes[static_cast<R_xlen_t>(j)] == 1) {
         double const val = numbers[j][static_cast<R_xlen_t>(row)];
         if (std::isfinite(val)) {
           put<double>(buf, at, val);
@@ -518,7 +518,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     for (uint32_t r = 0; r < n; ++r) {
       if (r % 10000 == 0)
         checkUserInterrupt();
-      std::string row(rowlength, '\0');
+      std::string row(static_cast<size_t>(rowlength), '\0');
       put_row(row, 0, r);
       std::string const packed = compress == 2 ? compress_rdc(row) : compress_rle(row);
       bool const smaller = packed.size() < row.size();
@@ -700,9 +700,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   };
   for (uint32_t f = 0; f < 13; ++f) {
     if (bit32)
-      put<uint32_t>(rowsize, fields[f][0] * il, static_cast<uint32_t>(fields[f][1]));
+      put<uint32_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, static_cast<uint32_t>(fields[f][1]));
     else
-      put<uint64_t>(rowsize, fields[f][0] * il, fields[f][1]);
+      put<uint64_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, fields[f][1]);
   }
   for (uint32_t z = 0; z < 10; ++z) {
     if (bit32)
@@ -942,8 +942,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     uint64_t rows = 0, data_at = page_header;
 
     if (is_meta) {
-      size_t const from = page_first[pg];
-      size_t const to = pg + 1 < meta_pages ? page_first[pg + 1] : sh.size();
+      size_t const from = page_first[static_cast<size_t>(pg)];
+      size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
       page_type = is_mix ? 512 : 0;
       // observation number of the first row, zero if it is the first one
       if (from > meta_end)
@@ -957,7 +957,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         uint64_t const len = last ? 0 : sh[i].size();
         at -= len;
         if (!last)
-          page.replace(at, len, sh[i]);
+          page.replace(static_cast<size_t>(at), static_cast<size_t>(len), sh[i]);
         if (bit32) {
           put<uint32_t>(page, ptr, static_cast<uint32_t>(at));
           put<uint32_t>(page, ptr + 4, static_cast<uint32_t>(len));
@@ -981,8 +981,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
     uint64_t used_bytes = page_header + pointers * pointer_size + rows * rowlength + (rows + 7) / 8;
     if (is_meta) {
-      size_t const to = pg + 1 < meta_pages ? page_first[pg + 1] : sh.size();
-      for (size_t i = page_first[pg]; i < to; ++i)
+      size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
+      for (size_t i = page_first[static_cast<size_t>(pg)]; i < to; ++i)
         used_bytes += sh[i].size();
     }
     put<uint32_t>(page, bit32 ? 12 : 24, static_cast<uint32_t>(page_size > used_bytes ? page_size - used_bytes : 0));
@@ -991,7 +991,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     put<uint16_t>(page, page_header - 4, pointers);
 
     for (uint64_t r = 0; r < rows; ++r, ++row) {
-      put_row(page, data_at, row);
+      put_row(page, static_cast<size_t>(data_at), row);
       data_at += rowlength;
     }
 

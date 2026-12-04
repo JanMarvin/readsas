@@ -7,16 +7,14 @@
  *
  */
 
-#include <math.h>
 #include "sas.h"
-#include "uncompress.h"
 
-std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr, bool debug) {
+std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
     std::string res;
-    res.reserve(reslen);
+    res.reserve(static_cast<size_t>(reslen));
 
     const uint8_t* row = reinterpret_cast<const uint8_t*>(rowstr.data());
-    uint32_t rowoff = 0;
+    size_t rowoff = 0;
 
     while (rowoff < rowlen) {
         uint8_t control = row[rowoff];
@@ -28,7 +26,7 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
         switch (cbyte) {
             case 0x00: case 0x10: case 0x20: case 0x30: { // Large Literal Copy
                 if (rowoff < rowlen) {
-                    int32_t len = (row[rowoff] & 0xFF) + 64 + (control << 8);
+                    size_t len = static_cast<size_t>((row[rowoff] & 0xFF) + 64 + (control << 8));
                     rowoff++;
                     if (rowoff + len <= rowlen) {
                         res.append(rowstr, rowoff, len);
@@ -39,7 +37,7 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
             }
             case 0x40: { // RLE: Repeat row[rowoff+1]
                 if (rowoff < rowlen) {
-                    int32_t count = (ebyte << 8) + (row[rowoff] & 0xFF) + 18;
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 18);
                     rowoff++;
                     if (rowoff < rowlen) {
                         res.append(count, (char)row[rowoff]);
@@ -49,19 +47,19 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
                 break;
             }
             case 0x60: { // Repeat Space (0x20)
-                int32_t count = (ebyte << 8) + (row[rowoff] & 0xFF) + 17;
+                size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
                 res.append(count, ' ');
                 rowoff++;
                 break;
             }
             case 0x70: { // Repeat Zero (0x00)
-                int32_t count = (ebyte << 8) + (row[rowoff] & 0xFF) + 17;
+                size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
                 res.append(count, '\0');
                 rowoff++;
                 break;
             }
             case 0x80: case 0x90: case 0xA0: case 0xB0: { // Small Literal Copy
-                int32_t len = (control - 0x7F);
+                size_t len = static_cast<size_t>(control - 0x7F);
                 if (rowoff + len <= rowlen) {
                     res.append(rowstr, rowoff, len);
                     rowoff += len;
@@ -69,7 +67,7 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
                 break;
             }
             case 0xC0: { // Short RLE
-                int32_t count = ebyte + 3;
+                size_t count = static_cast<size_t>(ebyte + 3);
                 if (rowoff < rowlen) {
                     res.append(count, (char)row[rowoff]);
                     rowoff++;
@@ -77,15 +75,15 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
                 break;
             }
             case 0xD0: { // Short Repeat '@' (0x40)
-                res.append(ebyte + 2, '@');
+                res.append(static_cast<size_t>(ebyte + 2), '@');
                 break;
             }
             case 0xE0: { // Short Repeat Space (0x20)
-                res.append(ebyte + 2, ' ');
+                res.append(static_cast<size_t>(ebyte + 2), ' ');
                 break;
             }
             case 0xF0: { // Short Repeat Zero (0x00)
-                res.append(ebyte + 2, '\0');
+                res.append(static_cast<size_t>(ebyte + 2), '\0');
                 break;
             }
             default:
@@ -94,17 +92,17 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
     }
 
     if (res.size() != reslen)
-        Rcpp::warning("SASYZCRL: string size %zu != %zu\n", res.size(), reslen);
+        Rcpp::warning("SASYZCRL: string size %d != %d\n", res.size(), reslen);
 
     return res;
 }
 
-std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr, bool debug) {
+std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
     std::string res;
-    res.reserve(reslen);
+    res.reserve(static_cast<size_t>(reslen));
 
     const uint8_t* row = reinterpret_cast<const uint8_t*>(rowstr.data());
-    uint32_t rowoff = 0;
+    size_t rowoff = 0;
     uint32_t cbit = 0, cmsk = 0;
 
     while (rowoff < rowlen && res.size() < reslen) {
@@ -112,7 +110,7 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
         if (cmsk == 0) {
             if (rowoff + 1 >= rowlen) break;
             // Read 16-bit control mask
-            cbit = (static_cast<uint16_t>(row[rowoff]) << 8) | row[rowoff + 1];
+            cbit = (static_cast<uint32_t>(row[rowoff]) << 8) | row[rowoff + 1];
             rowoff += 2;
             cmsk = 0x8000;
         }
@@ -132,20 +130,20 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
 
         switch (cmd) {
             case 0: { // Short RLE
-                uint16_t count = len_nibble + 3;
+                size_t count = static_cast<size_t>(len_nibble + 3);
                 if (rowoff < rowlen) {
                     char b = static_cast<char>(row[rowoff++]);
-                    uint32_t can_add = std::min<uint32_t>(count, reslen - res.size());
+                    size_t can_add = std::min(count, static_cast<size_t>(reslen) - res.size());
                     res.append(can_add, b);
                 }
                 break;
             }
             case 1: { // Long RLE
                 if (rowoff < rowlen) {
-                    uint16_t count = (static_cast<uint16_t>(row[rowoff++]) << 4) + len_nibble + 19;
+                    size_t count = (static_cast<size_t>(row[rowoff++]) << 4) + len_nibble + 19;
                     if (rowoff < rowlen) {
                         char b = static_cast<char>(row[rowoff++]);
-                        uint32_t can_add = std::min<uint32_t>(count, reslen - res.size());
+                        size_t can_add = std::min(count, static_cast<size_t>(reslen) - res.size());
                         res.append(can_add, b);
                     }
                 }
@@ -153,13 +151,13 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
             }
             case 2: { // Long LZ77 (Pattern)
                 if (rowoff + 1 < rowlen) {
-                    uint32_t ofs = len_nibble + 3 + (static_cast<uint32_t>(row[rowoff++]) << 4);
-                    uint16_t count = static_cast<uint16_t>(row[rowoff++]) + 16;
+                    size_t ofs = len_nibble + 3 + (static_cast<size_t>(row[rowoff++]) << 4);
+                    size_t count = static_cast<size_t>(row[rowoff++]) + 16;
 
                     if (ofs <= res.size()) {
-                        uint32_t pos = res.size() - ofs;
-                        uint32_t max_copy = std::min<uint32_t>(count, reslen - res.size());
-                        for (uint32_t i = 0; i < max_copy; ++i)
+                        size_t pos = res.size() - ofs;
+                        size_t max_copy = std::min(count, static_cast<size_t>(reslen) - res.size());
+                        for (size_t i = 0; i < max_copy; ++i)
                             res += res[pos + i];
                     }
                 }
@@ -167,13 +165,13 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
             }
             default: { // Short LZ77 (cmd >= 3)
                 if (rowoff < rowlen) {
-                    uint32_t ofs = len_nibble + 3 + (static_cast<uint32_t>(row[rowoff++]) << 4);
-                    uint16_t count = cmd;
+                    size_t ofs = len_nibble + 3 + (static_cast<size_t>(row[rowoff++]) << 4);
+                    size_t count = cmd;
 
                     if (ofs <= res.size()) {
-                        uint32_t pos = res.size() - ofs;
-                        uint32_t max_copy = std::min<uint32_t>(count, reslen - res.size());
-                        for (uint32_t i = 0; i < max_copy; ++i)
+                        size_t pos = res.size() - ofs;
+                        size_t max_copy = std::min(count, static_cast<size_t>(reslen) - res.size());
+                        for (size_t i = 0; i < max_copy; ++i)
                             res += res[pos + i];
                     }
                 }
@@ -183,9 +181,8 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
     }
 
     if (res.size() != reslen) {
-        Rcpp::warning("SASYZCR2 mismatch: %zu != %zu", res.size(), reslen);
-        if (res.size() < reslen) res.append(reslen - res.size(), '\0');
-        else if (res.size() > reslen) res.resize(reslen);
+        Rcpp::warning("SASYZCR2 mismatch: %d != %d", res.size(), reslen);
+        res.resize(static_cast<size_t>(reslen), '\0');
     }
 
     return res;

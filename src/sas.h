@@ -8,13 +8,16 @@
 #include <Rcpp.h>
 #endif
 
+#include <algorithm>
+#include <cstring>
 #include <fstream>
-#include <string>
+#include <iomanip>
+#include <numeric>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #include "swap_endian.h"
-
-// #define NA_DOUBLE 00 00 00 00 00 FE FF FF
 
 template <typename T>
 inline void writebin(T t, std::fstream& sas, bool swapit)
@@ -35,40 +38,8 @@ inline void writestr(std::string val_s, int32_t len, std::fstream& sas)
   val_stream << std::left << std::setw(len) << std::setfill(' ') << val_s;
   std::string val_strl = val_stream.str();
 
-  sas.write(val_strl.c_str(), val_strl.length());
+  sas.write(val_strl.c_str(), static_cast<std::streamsize>(val_strl.length()));
 
-}
-
-// return only the matched positions. Either Rcpps in() can't handle Character-
-// Vectors or I could not make it work. Wanted to select the selected varname
-// position from the varnames vector.
-inline Rcpp::IntegerVector choose(Rcpp::CharacterVector x,
-                                  std::vector<std::string> y_)
-{
-
-  Rcpp::CharacterVector y = Rcpp::wrap(y_);
-
-  Rcpp::IntegerVector mm = Rcpp::match(x, y);
-
-  if (Rcpp::any(Rcpp::is_na(mm))) {
-    Rcpp::LogicalVector ll = !Rcpp::is_na(mm);
-
-    Rcpp::CharacterVector ms = x[ll==0];
-
-    // does not work if ms contains multiple names: Rcpp::as<std::string>(ms)
-    Rcpp::Rcout << "Variable " << ms <<
-      " was not found in sas-file." << std::endl;
-  }
-
-  // report position for found cases
-  mm = Rcpp::match(y, x);
-
-  return(mm);
-}
-
-inline Rcpp::IntegerVector order(Rcpp::IntegerVector x) {
-  Rcpp::IntegerVector sorted = Rcpp::clone(x).sort();
-  return match(sorted, x) -1;
 }
 
 template <typename T>
@@ -112,7 +83,7 @@ template <typename T>
 inline std::string readstring(std::string &mystring, T& sas)
 {
 
-  if (!sas.read(&mystring[0], mystring.size()))
+  if (!sas.read(&mystring[0], static_cast<std::streamsize>(mystring.size())))
     Rcpp::stop("char: a binary read error occurred");
 
   return(mystring);
@@ -146,7 +117,7 @@ struct CN_Att {
 struct SCV {
   int64_t SIG = 0;
   int64_t FIRST = 0;
-  int16_t F_POS = 0; // why is this pos not int64_?
+  int16_t F_POS = 0;
   int64_t LAST = 0;
   int16_t L_POS = 0;
 };
@@ -510,45 +481,19 @@ inline std::string SASEncoding(uint8_t encval) {
   return enc;
 }
 
-inline std::vector<int64_t> vec_order(const std::vector<int64_t> &v) {
+// column indices sorted by their offset in the row
+inline std::vector<int64_t> order_(const std::vector<int64_t> &v) {
   std::vector<int64_t> idx(v.size());
-  iota(idx.begin(), idx.end(), 0);
-  stable_sort(idx.begin(), idx.end(),
-              [&v](size_t i1, size_t i2) {return v[i1] < v[i2];});
-
+  std::iota(idx.begin(), idx.end(), 0);
+  std::stable_sort(idx.begin(), idx.end(),
+                   [&v](int64_t i1, int64_t i2) {
+                     return v[static_cast<size_t>(i1)] < v[static_cast<size_t>(i2)];
+                   });
   return idx;
 }
 
-// order only the valid options
-inline std::vector<int64_t> order_(std::vector<int64_t> v) {
-  // if (std::count(v.begin(), v.end(), -1)) {
-  //   std::vector<int64_t> idx(v.size());
-  //   iota(idx.begin(), idx.end(), -1);
-  //
-  //   // fetch and sort
-  //   std::vector<int64_t> tmp;
-  //   for(std::size_t i = 0; i < v.size(); ++i) {
-  //     if(v[i] >= 0)  tmp.push_back(v[i]);
-  //   }
-  //   tmp = vec_order(tmp);
-  //
-  //   auto j = 0;
-  //   for (size_t i = 0; i < v.size(); ++i) {
-  //     if (v[i] >= 0) {
-  //       v[i] = tmp[j];
-  //       ++j;
-  //     }
-  //   }
-  //
-  //   return v;
-  //
-  // } else {
-    return vec_order(v);
-  // }
-}
-
-inline bool any_keepr(Rcpp::IntegerVector rvec, uint64_t idx) {
-  return std::binary_search(rvec.begin(), rvec.end(), static_cast<int64_t>(idx));
+inline bool any_keepr(Rcpp::IntegerVector rvec, int64_t idx) {
+  return std::binary_search(rvec.begin(), rvec.end(), idx);
 }
 
 inline double check_na(double value, bool convert, bool debug) {
