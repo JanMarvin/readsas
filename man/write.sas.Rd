@@ -17,7 +17,8 @@ write.sas(
   dataset_name,
   dataset_label = "",
   overwrite = TRUE,
-  in_place = FALSE
+  in_place = FALSE,
+  password = NULL
 )
 }
 \arguments{
@@ -55,6 +56,13 @@ Formats not built into SAS are written with a warning.}
 \item{in_place}{by default a temporary file is written next to \code{filepath} and renamed once it
 is complete, a failed or interrupted write leaves an existing file as it was. If \code{TRUE} the
 file is written directly, which needs less disk space and keeps its owner and permissions.}
+
+\item{password}{optional passwords of the data set. A single unnamed value is used to read,
+write and alter it (like SAS \verb{pw=}), otherwise name them, e.g. \code{c(read = "abc", write = "def")}.
+A password has up to 8 letters, digits or underscores, does not start with a digit and is not
+case sensitive. The data is not encrypted: SAS asks for the password, other software, including
+\code{\link[=read.sas]{read.sas()}}, can read the file without it. An existing file with a password is only replaced
+if the new passwords match its own or if the new file has none.}
 }
 \description{
 write.sas

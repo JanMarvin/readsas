@@ -49,9 +49,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// password_hash
+uint32_t password_hash(const std::string& pw);
+RcppExport SEXP _readsas_password_hash(SEXP pwSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type pw(pwSEXP);
+    rcpp_result_gen = Rcpp::wrap(password_hash(pw));
+    return rcpp_result_gen;
+END_RCPP
+}
 // writesas
-void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress, bool debug, bool bit32, int32_t headersize, int32_t pagesize, double dateval, int32_t encoding32);
-RcppExport SEXP _readsas_writesas(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP bit32SEXP, SEXP headersizeSEXP, SEXP pagesizeSEXP, SEXP datevalSEXP, SEXP encoding32SEXP) {
+void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress, bool debug, bool bit32, int32_t headersize, int32_t pagesize, double dateval, int32_t encoding32, Rcpp::CharacterVector passwords);
+RcppExport SEXP _readsas_writesas(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP bit32SEXP, SEXP headersizeSEXP, SEXP pagesizeSEXP, SEXP datevalSEXP, SEXP encoding32SEXP, SEXP passwordsSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
@@ -63,7 +74,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int32_t >::type pagesize(pagesizeSEXP);
     Rcpp::traits::input_parameter< double >::type dateval(datevalSEXP);
     Rcpp::traits::input_parameter< int32_t >::type encoding32(encoding32SEXP);
-    writesas(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type passwords(passwordsSEXP);
+    writesas(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords);
     return R_NilValue;
 END_RCPP
 }
@@ -85,7 +97,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
     {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 7},
     {"_readsas_readsas7bcat", (DL_FUNC) &_readsas_readsas7bcat, 1},
-    {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 9},
+    {"_readsas_password_hash", (DL_FUNC) &_readsas_password_hash, 1},
+    {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 10},
     {"_readsas_writesas7bcat", (DL_FUNC) &_readsas_writesas7bcat, 3},
     {NULL, NULL, 0}
 };

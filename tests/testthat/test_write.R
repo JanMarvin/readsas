@@ -493,3 +493,63 @@ test_that("unknown formats are written with a warning", {
   expect_silent(write.sas(x, fl, formats = c(s = "$utf8x10.")))
 
 })
+
+test_that("passwords are written like SAS stores them", {
+  df <- data.frame(x = 1:3)
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  # read, write and alter, stored in the header XORed with the 4 bytes before them
+  stored <- function(...) {
+    unlink(tmp)
+    write.sas(df, tmp, ...)
+    b <- readBin(tmp, "raw", 312)
+    vapply(0:2, function(i) paste(xor(b[301:304 + 4 * i], b[297:300]), collapse = ""), "")
+  }
+
+  # values taken from files created with SAS
+  none <- "4c4e6f65" # "LNoe"
+  expect_equal(stored(), rep(none, 3))
+  expect_equal(stored(password = "secret"), rep("ba2c1705", 3))
+  expect_equal(stored(password = c(read = "A", write = "_", alter = "ABCDEFGH")),
+               c("b20b28af", "99f4864d", "2335b2c3"))
+  expect_equal(stored(password = c(write = "a09g")), c(none, "9babc269", none))
+  expect_equal(read.sas(tmp)$x, 1:3)
+
+  err <- "passwords must have"
+  expect_error(write.sas(df, tmp, password = "toolongpw"), err)
+  expect_error(write.sas(df, tmp, password = "1abc"), err)
+  expect_error(write.sas(df, tmp, password = "a b"), err)
+  expect_error(write.sas(df, tmp, password = "\u00e4"), err)
+  expect_error(write.sas(df, tmp, password = ""), err)
+  expect_error(write.sas(df, tmp, password = c("a", "b")), "single value or named")
+  expect_error(write.sas(df, tmp, password = c(pw = "a")), "single value or named")
+})
+
+test_that("passwords are checked", {
+  df <- data.frame(x = 1:3)
+  tmp <- tempfile(fileext = ".sas7bdat")
+  write.sas(df, tmp, password = c(read = "abc", write = "def"))
+
+  wrong <- "wrong password"
+  expect_message(read.sas(tmp, password = "abd"), wrong)
+  expect_message(read.sas(tmp, password = "not valid!"), wrong)
+  expect_no_message(read.sas(tmp, password = "ABC"))
+  expect_no_message(read.sas(tmp, password = "def"))
+  expect_no_message(read.sas(tmp))
+  expect_error(read.sas(tmp, password = c("a", "b")), "single string")
+
+  err <- "protected with another password"
+  before <- readBin(tmp, "raw", file.size(tmp))
+  expect_error(write.sas(df, tmp, password = "abc"), err)
+  expect_error(write.sas(df, tmp, password = c(read = "x")), err)
+  expect_error(write.sas(df, tmp, password = c(alter = "x")), err)
+  expect_identical(readBin(tmp, "raw", file.size(tmp)), before)
+
+  # matching passwords, further ones can be added
+  expect_silent(write.sas(df, tmp, password = c(read = "Abc", write = "def", alter = "g")))
+  expect_silent(write.sas(df, tmp, password = c(read = "abc")))
+  # and the protection can be removed
+  expect_silent(write.sas(df, tmp))
+  expect_no_message(read.sas(tmp, password = "anything"))
+  expect_silent(write.sas(df, tmp, password = "new"))
+})

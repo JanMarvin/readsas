@@ -239,6 +239,47 @@ static std::string compress_rle(const std::string &row) {
   return ahead > static_cast<int64_t>(len) - static_cast<int64_t>(out.size()) + 2 ? row : out;
 }
 
+// The password is converted to upper case EBCDIC and padded with blanks to 8 bytes.
+// Both halves are read as signed big endian integers and multiplied by a constant, the
+// halves of the products are XORed. The result is stored big endian, XORed with "LNoe".
+// pw must be empty or contain up to 8 of A-Z, 0-9 and _
+//' @keywords internal
+//' @noRd
+// [[Rcpp::export]]
+uint32_t password_hash(const std::string& pw) {
+
+  uint32_t const nopass = 0x656F4E4CU; // "LNoe"
+  if (pw.empty()) return nopass;
+
+  uint8_t ebcdic[8];
+  for (size_t i = 0; i < 8; ++i) {
+    char const c = i < pw.size() ? pw[i] : ' ';
+    int32_t code = 0x40; // blank
+    if (c >= 'A' && c <= 'I') code = 0xC1 + (c - 'A');
+    if (c >= 'J' && c <= 'R') code = 0xD1 + (c - 'J');
+    if (c >= 'S' && c <= 'Z') code = 0xE2 + (c - 'S');
+    if (c >= '0' && c <= '9') code = 0xF0 + (c - '0');
+    if (c == '_') code = 0x6D;
+    ebcdic[i] = static_cast<uint8_t>(code);
+  }
+
+  int64_t const multiplier[2] = {66343, 58333};
+  uint32_t hash = 0;
+  for (size_t half = 0; half < 2; ++half) {
+    int64_t word = 0;
+    for (size_t i = 0; i < 4; ++i)
+      word = word * 256 + ebcdic[4 * half + i];
+    if (word > INT32_MAX) word -= INT64_C(0x100000000);
+
+    uint64_t const product = static_cast<uint64_t>(word * multiplier[half]);
+    hash ^= static_cast<uint32_t>(product ^ (product >> 32));
+  }
+
+  uint32_t const big_endian = (hash >> 24) | ((hash >> 8) & 0xFF00U) |
+    ((hash << 8) & 0xFF0000U) | (hash << 24);
+  return big_endian ^ nopass;
+}
+
 //' Writes the binary SAS file
 //'
 //' @param filePath The full systempath to the sas7bdat file you want to export.
@@ -253,7 +294,7 @@ static std::string compress_rle(const std::string &row) {
 // [[Rcpp::export]]
 void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
-              double dateval, int32_t encoding32) {
+              double dateval, int32_t encoding32, Rcpp::CharacterVector passwords) {
 
   int8_t const encoding = static_cast<int8_t>(encoding32);
   uint32_t const k = static_cast<uint32_t>(dat.size());
@@ -949,16 +990,16 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writestr(osmaker, 16, sas);
     writestr(osname, 16, sas);
 
-    // password checksum: low 32 bits of the creation time, followed by the same
-    // value XORed with "LNoe" for each of the read, write and alter passwords
+    // passwords: low 32 bits of the creation time, followed by the same value XORed
+    // with the hash of the read, write and alter password ("LNoe" if there is none)
     uint64_t created_bits = 0;
     std::memcpy(&created_bits, &created, sizeof(created_bits));
     uint32_t salt = static_cast<uint32_t>(created_bits);
-    uint32_t nopass = salt ^ 0x656F4E4CU;
     writebin(salt, sas, swapit);
-    writebin(nopass, sas, swapit);
-    writebin(nopass, sas, swapit);
-    writebin(nopass, sas, swapit);
+    for (R_xlen_t i = 0; i < 3; ++i) {
+      uint32_t const stored = salt ^ password_hash(Rcpp::as<std::string>(passwords[i]));
+      writebin(stored, sas, swapit);
+    }
 
     writebin(unkdub, sas, swapit);
     writebin(unkdub, sas, swapit);
