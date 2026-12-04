@@ -1666,6 +1666,8 @@ Rcpp::List readsas(const char * filePath,
 
 
               uint64_t const clen = potabs[sc].SH_LEN;
+              if (clen > pagesize)
+                stop("compressed row is longer than a page");
               std::string cstr(static_cast<size_t>(clen), '\0');
               std::string ustr(static_cast<size_t>(rowlength), '\0');
               cstr = readstring(cstr, sas);
@@ -1802,6 +1804,10 @@ Rcpp::List readsas(const char * filePath,
       select_cols = Rcpp::as<std::vector<std::string>>(selectcols);
     }
 
+    // every column needs a name and attributes
+    if (k < 0 || static_cast<size_t>(k) > cnpois.size() || cnpois.size() > vartyps.size())
+      stop("inconsistent column metadata");
+
     std::vector<int64_t> cvec, select;
 
     int64_t selected = 0;
@@ -1912,9 +1918,11 @@ Rcpp::List readsas(const char * filePath,
           if (i < c8vec.size()) c8vec_kk.push_back(c8vec[i]);
           vartyps_kk.push_back(vartyps[i]);
           colwidth_kk.push_back(colwidth[i]);
-          fmt32s_kk.push_back(fmt32s[i]);
-          ifmt32s_kk.push_back(ifmt32s[i]);
-          fmtkeys_kk.push_back(fmtkeys[i]);
+          if (i < fmtkeys.size()) {
+            fmt32s_kk.push_back(fmt32s[i]);
+            ifmt32s_kk.push_back(ifmt32s[i]);
+            fmtkeys_kk.push_back(fmtkeys[i]);
+          }
         }
       }
       c8vec  = std::move(c8vec_kk);
@@ -2051,6 +2059,9 @@ Rcpp::List readsas(const char * filePath,
               break;
           }
 
+          if (page >= npages)
+            stop("file has fewer rows than expected");
+
           if (debug && i == 0)
             Rcout << "page: " << page << std::endl;
 
@@ -2080,6 +2091,9 @@ Rcpp::List readsas(const char * filePath,
             firstpage = 1;
           }
         }
+
+        if (page >= npages)
+          stop("file has fewer rows than expected");
 
         uint64_t pp = data_pos[page];
         uint64_t pos = pp + rowlength * ii;
