@@ -297,3 +297,21 @@ test_that("times are formatted without the hms package", {
   skip_if(isNamespaceLoaded("hms"))
   expect_equal(convert_to_time(c(14686, 90061.5, -61, NA)), c("04:04:46", "25:01:01", "-00:01:01", NA))
 })
+
+test_that("dates after the years 4000 and 8000 round trip", {
+
+  d <- as.Date(c("2024-02-29", "4000-02-28", "4000-03-01", "6000-02-29",
+                 "8000-02-28", "8000-03-01", "9999-12-31", NA))
+  x <- data.frame(d = d, t = as.POSIXct(as.numeric(d) * 86400 + 86399, origin = "1970-01-01", tz = "UTC"))
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(x, fl)
+
+  got <- read.sas(fl)
+  expect_equal(format(got$d), format(x$d))
+  expect_equal(format(got$t), format(x$t))
+
+  got <- read.sas(fl, convert_dates = FALSE)
+  expect_equal(got$d[c(2, 3, 5, 6)], c(745153, 745154, 2206122, 2206123))
+
+})

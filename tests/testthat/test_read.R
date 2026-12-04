@@ -119,6 +119,13 @@ test_that("convert time and date", {
   got <- convert_to_datetime(64381305600)
   expect_equal(exp, got)
 
+  ## 28FEB8000 and 01MAR8000
+  got <- format(convert_to_date(c(2206122, 2206123)))
+  expect_equal(got, c("8000-02-28", "8000-03-01"))
+
+  got <- format(convert_to_datetime(c(2206122, 2206123) * 86400), "%Y-%m-%d")
+  expect_equal(got, c("8000-02-28", "8000-03-01"))
+
 })
 
 test_that("compression works", {

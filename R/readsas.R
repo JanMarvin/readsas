@@ -266,9 +266,9 @@ convert_to_date <- function(x) {
   feb29_4k <- 745154
   feb29_8k <- 2206123
   late <- which(x >= feb29_4k)
+  later <- which(x >= feb29_8k)
   x[late] <- x[late] + 1
-  late <- which(x >= feb29_8k)
-  x[late] <- x[late] + 1
+  x[later] <- x[later] + 1
 
   as.Date(
     as.POSIXct(x * 24 * 60 * 60,
@@ -287,9 +287,9 @@ convert_to_datetime <- function(x) {
   feb29_4k <- 64381305600
   feb29_8k <- 190609027200
   late <- which(x >= feb29_4k)
+  later <- which(x >= feb29_8k)
   x[late] <- x[late] + 24 * 60 * 60
-  late <- which(x >= feb29_8k)
-  x[late] <- x[late] + 24 * 60 * 60
+  x[later] <- x[later] + 24 * 60 * 60
 
   as.POSIXct(x,
              origin = "1960-01-01",
@@ -316,12 +316,26 @@ convert_to_time <- function(x) {
 
 
 as_date <- function(x) {
-  as.vector(
+  days <- as.vector(
     julian(x, as.Date("1960-1-1", tz = "UTC"))
   )
+
+  # reverse of the leap year correction in convert_to_date()
+  late <- which(days > 745154)
+  later <- which(days > 2206124)
+  days[late] <- days[late] - 1
+  days[later] <- days[later] - 1
+  days
 }
 
 as_datetime <- function(x) {
   # From SAS blog: Number of seconds between 01JAN1960 and 01JAN1970: 315619200
-  as.numeric(x) + 315619200
+  secs <- as.numeric(x) + 315619200
+
+  # reverse of the leap year correction in convert_to_datetime()
+  late <- which(secs >= 745155 * 24 * 60 * 60)
+  later <- which(secs >= 2206125 * 24 * 60 * 60)
+  secs[late] <- secs[late] - 24 * 60 * 60
+  secs[later] <- secs[later] - 24 * 60 * 60
+  secs
 }
