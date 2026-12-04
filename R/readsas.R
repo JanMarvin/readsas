@@ -26,6 +26,10 @@
 #' @param empty_to_na logical. In SAS empty characters are missing. this option
 #' allows to convert `""` to `NA_character_` when importing.
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
+#' @param catalog a SAS format catalog, either the path to a sas7bcat file or the
+#' result of [read.sas7bcat()]. Variables using one of its formats are returned
+#' as factors of the labels. Values without a label are kept, missing values stay
+#' missing.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
@@ -40,7 +44,8 @@
 #' @export
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
-                     rownames = FALSE, empty_to_na = FALSE, convert = FALSE) {
+                     rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
+                     catalog = NULL) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -253,6 +258,67 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (!debug) {
     attr(data, "cvec") <- attr(data, "rvec") <- NULL
+  }
+
+  if (!is.null(catalog)) {
+
+    # catalogs without an encoding use the one of the data file
+    if (is.character(catalog))
+      catalog <- read.sas7bcat(catalog, encoding = if (recode) encoding)
+
+    formats <- toupper(attr(data, "formats"))
+
+    for (var in which(formats %in% names(catalog))) {
+
+      fmt <- catalog[[formats[var]]]
+      x <- data[[var]]
+      values <- unique(x[!is.na(x)])
+
+      # SAS uses the first matching row of the format
+      single <- which(!fmt$other & is.na(fmt$missing) & fmt$start == fmt$end &
+                        !fmt$start_excl & !fmt$end_excl)
+      single <- single[!duplicated(fmt$start[single])]
+      fuzz <- 0
+
+      lo <- fmt$start
+      hi <- fmt$end
+      val <- values
+      if (is.character(values)) {
+        row <- single[match(values, fmt$start[single])]
+
+        # character ranges are compared bytewise as in SAS, not locale dependent
+        sorted <- sort(unique(c(values, lo, hi)), method = "radix")
+        val <- match(values, sorted)
+        lo <- match(lo, sorted)
+        hi <- match(hi, sorted)
+        lo[is.na(lo)] <- 0L
+        hi[is.na(hi)] <- length(sorted) + 1L
+      } else {
+        if (!is.null(attr(fmt, "fuzz"))) fuzz <- attr(fmt, "fuzz")
+
+        # the closest single value not larger than value plus fuzz
+        single <- single[order(fmt$start[single])]
+        found <- findInterval(values + fuzz, fmt$start[single])
+        found[found == 0L] <- NA_integer_
+        row <- single[found]
+        row[which(abs(values - fmt$start[row]) > fuzz)] <- NA_integer_
+      }
+
+      for (i in setdiff(which(!fmt$other & is.na(fmt$missing)), single)) {
+        above <- if (fmt$start_excl[i]) val > lo[i] else val >= lo[i] - fuzz
+        below <- if (fmt$end_excl[i]) val < hi[i] else val <= hi[i] + fuzz
+        row[above & below & (is.na(row) | row > i)] <- i
+      }
+
+      row[is.na(row)] <- which(fmt$other)[1]
+
+      label <- fmt$label[row]
+      label[is.na(label)] <- as.character(values)[is.na(label)]
+
+      label <- label[match(x, values)]
+      data[[var]] <- factor(label, levels = unique(label[order(x, method = "radix")]))
+    }
+
   }
 
   data

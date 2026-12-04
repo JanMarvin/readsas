@@ -97,6 +97,11 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
   }
 }
 
+// [[Rcpp::export]]
+std::string sas_encoding(uint8_t encval) {
+  return SASEncoding(encval);
+}
+
 //' Reads SAS data files
 //'
 //' @param filePath The full systempath to the sas7bdat file you want to import.

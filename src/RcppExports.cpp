@@ -10,6 +10,17 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// sas_encoding
+std::string sas_encoding(uint8_t encval);
+RcppExport SEXP _readsas_sas_encoding(SEXP encvalSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< uint8_t >::type encval(encvalSEXP);
+    rcpp_result_gen = Rcpp::wrap(sas_encoding(encval));
+    return rcpp_result_gen;
+END_RCPP
+}
 // readsas
 Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert);
 RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP) {
@@ -24,6 +35,17 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type tempstr(tempstrSEXP);
     Rcpp::traits::input_parameter< const bool >::type convert(convertSEXP);
     rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert));
+    return rcpp_result_gen;
+END_RCPP
+}
+// readsas7bcat
+Rcpp::List readsas7bcat(const std::string filePath);
+RcppExport SEXP _readsas_readsas7bcat(SEXP filePathSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string >::type filePath(filePathSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsas7bcat(filePath));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -45,10 +67,26 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
+// writesas7bcat
+Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platform, const double created);
+RcppExport SEXP _readsas_writesas7bcat(SEXP formatsSEXP, SEXP platformSEXP, SEXP createdSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List >::type formats(formatsSEXP);
+    Rcpp::traits::input_parameter< const std::string >::type platform(platformSEXP);
+    Rcpp::traits::input_parameter< const double >::type created(createdSEXP);
+    rcpp_result_gen = Rcpp::wrap(writesas7bcat(formats, platform, created));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
     {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 7},
+    {"_readsas_readsas7bcat", (DL_FUNC) &_readsas_readsas7bcat, 1},
     {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 9},
+    {"_readsas_writesas7bcat", (DL_FUNC) &_readsas_writesas7bcat, 3},
     {NULL, NULL, 0}
 };
 
