@@ -674,8 +674,63 @@ Rcpp::List readsas(const char * filePath,
           uint64_t pagepos = pagenumx + potabs[sc].SH_OFF;
 
           // 2 files, where this is a problem
-          if(potabs[sc].SH_OFF == 0 || potabs[sc].SH_LEN == 0)
+          if(potabs[sc].SH_OFF == 0)
             break;
+
+          // a deleted row leaves an empty pointer behind, further rows may follow
+          if(potabs[sc].SH_LEN == 0)
+            continue;
+
+          /* Rows of compressed files updated in place. COMPRESSION 3: the row moved,
+           * SH_OFF is the page and SH_LEN the pointer on this page (both start at 1).
+           * 2 and 6: moved row (uncompressed / compressed), read via the reference.
+           * 5: deleted row, 9 and 13: moved rows that were deleted afterwards.
+           */
+          uint8_t const sh_compr = potabs[sc].COMPRESSION;
+
+          // truncated or closing pointer, the area can hold leftovers of older metadata
+          if (sh_compr == 1)
+            continue;
+
+          if (compr > 0 && sh_compr == 3) {
+
+            uint64_t const mpage = potabs[sc].SH_OFF, midx = potabs[sc].SH_LEN;
+            uint64_t const plen = static_cast<uint64_t>(SUBHEADER_POINTER_LENGTH);
+
+            if (mpage > static_cast<uint64_t>(pagecount) || midx > pagesize / plen)
+              Rcpp::stop("invalid reference to a moved row");
+
+            uint64_t const mstart = headersize + (mpage - 1) * pagesize;
+            uint64_t const mpointer = mstart + static_cast<uint64_t>(PAGE_BIT_OFFSET + 8) + (midx - 1) * plen;
+            sas.seekg(static_cast<std::streamoff>(mpointer), sas.beg);
+
+            uint64_t moff = 0, mlen = 0;
+            if (u64 == 4) {
+              moff = readbin(moff, sas, swapit);
+              mlen = readbin(mlen, sas, swapit);
+            } else {
+              moff = readbin(static_cast<uint32_t>(moff), sas, swapit);
+              mlen = readbin(static_cast<uint32_t>(mlen), sas, swapit);
+            }
+            uint8_t const mcompr = readbin(sh_compr, sas, swapit);
+
+            if ((mcompr != 2 && mcompr != 6) || moff > pagesize || mlen > pagesize ||
+                (mcompr == 2 && mlen != rowlength))
+              Rcpp::stop("invalid reference to a moved row");
+
+            std::string row(static_cast<size_t>(mlen), '\0');
+            sas.seekg(static_cast<std::streamoff>(mstart + moff), sas.beg);
+            row = readstring(row, sas);
+
+            if (mcompr == 6)
+              row = compr == 1 ? SASYZCRL(mlen, rowlength, row) : SASYZCR2(mlen, rowlength, row);
+
+            out.write(row.data(), static_cast<std::streamsize>(row.size()));
+            continue;
+          }
+
+          if (compr > 0 && (sh_compr == 2 || sh_compr == 5 || sh_compr == 6 || sh_compr == 9 || sh_compr == 13))
+            continue;
 
           // rows of compressed files are read from a copy of the page, because
           // every seek in the file discards its buffer
@@ -2264,12 +2319,23 @@ Rcpp::List readsas(const char * filePath,
 
           if (iii > nmax) break;
 
+          // rows may be padded beyond the last column
+          uint64_t const pos = static_cast<uint64_t>(iii) * rowlength;
+
+          // deleted rows are not stored, the remaining ones stay invalid and missing
+          if (rowlength > 0 && pos >= static_cast<uint64_t>(unc_size)) {
+            if (keepr) {
+              for (uint32_t col = 0; col < kk; ++col) {
+                if (TYPEOF(VECTOR_ELT(df, static_cast<R_xlen_t>(col))) == REALSXP)
+                  REAL(VECTOR_ELT(df, static_cast<R_xlen_t>(col)))[i] = NA_REAL;
+              }
+            }
+            continue;
+          }
+
           // for completeness
           valid[static_cast<size_t>(iii)] = true;
           deleted[static_cast<size_t>(iii)] = false;
-
-          // rows may be padded beyond the last column
-          uint64_t const pos = static_cast<uint64_t>(iii) * rowlength;
 
           if (keepr && readwidth > 0) {
             if (pos > filepos && pos - filepos < 65536)
@@ -2281,11 +2347,6 @@ Rcpp::List readsas(const char * filePath,
             filepos = pos + readwidth;
 
             parse_row(rowbuf, df, i, ordered, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
-          }
-
-          // check if eof is reached unc.eof() did not work
-          if (pos + rowlength == static_cast<uint64_t>(unc_size)) {
-            break;
           }
 
         }

@@ -307,3 +307,23 @@ test_that("big endian files with truncated numerics", {
   expect_equal(got[[1]], exp[[num[length(num)]]])
 
 })
+
+test_that("updated and deleted rows in compressed files", {
+
+  skip_on_cran()
+
+  for (fl in c("0x02", "0x06", "0x09", "0x0d")) {
+    url <- sprintf("https://github.com/WizardMac/ReadStat/raw/dev/resources/compression_type_%s.sas7bdat", fl)
+    tmp <- tempfile(fileext = ".sas7bdat")
+    download.file(url, tmp, quiet = TRUE, mode = "wb")
+
+    # these files trigger warnings about unknown header fields
+    got <- suppressWarnings(read.sas(tmp))
+
+    # the third row was updated in the first two files and deleted in the others
+    exp <- if (fl %in% c("0x02", "0x06")) 1:5 else c(1:2, 4:5)
+    expect_equal(got$id, exp, ignore_attr = TRUE)
+    expect_equal(got$category, paste0("CATEGORY_", exp))
+  }
+
+})
