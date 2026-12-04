@@ -48,8 +48,10 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
     R_xlen_t const col = static_cast<R_xlen_t>(cvec.at(ord));
     size_t const len = static_cast<size_t>(column_bytes(wid, typ));
 
+    // #nocov start
     if (debug && i == 0)
       Rcpp::Rcout << "ord/col/wid/typ: " << ord << " : " << col << " : " << wid << " : " << typ << std::endl;
+    // #nocov end
 
     if (col >= 0 && typ == 1 && wid <= 8) {
 
@@ -66,8 +68,10 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
         std::memcpy(&val_d, bytes, sizeof(val_d));
       }
 
+      // #nocov start
       if (debug && i == 0)
         Rcpp::Rcout << val_d << std::endl;
+      // #nocov end
 
       if (std::isnan(val_d))
         REAL(VECTOR_ELT(df, col))[i] = check_na(val_d, convert, debug);
@@ -80,8 +84,10 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
       std::string val_s = row.substr(pos, len);
       val_s.erase(val_s.find_last_not_of(' ') + 1);
 
+      // #nocov start
       if (debug && i == 0)
         Rcpp::Rcout << val_s << std::endl;
+      // #nocov end
 
       if (empty_to_na && val_s.empty())
         SET_STRING_ELT(VECTOR_ELT(df, col), i, NA_STRING);
@@ -200,9 +206,11 @@ Rcpp::List readsas(const char * filePath,
     mn7 = readbin(mn7, sas, 0);
     mn8 = readbin(mn8, sas, 0);
 
+    // #nocov start
     if (debug)
       Rprintf("Magicnumber: %d, %d, %d, %d, %d, %d, %d, %d  \n",
               mn1, mn2, mn3, mn4, mn5, mn6, mn7, mn8);
+    // #nocov end
 
     if (mn1 != 0)
       Rcpp::warning("mn1 != 0");
@@ -406,8 +414,10 @@ Rcpp::List readsas(const char * filePath,
     } else {
       pagecount = readbin((int32_t)pagecount, sas, swapit);
     }
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "pagecount: " << pagecount << std::endl;
+    // #nocov end
 
     /*
      * theoretically every page contains data and/or varnames. practically
@@ -562,8 +572,10 @@ Rcpp::List readsas(const char * filePath,
       pageseqnum[pg] = pageseqnum32;
 
       if (debug) {
+        // #nocov start
         Rcpp::Rcout << "pageseqnum: " << pageseqnum32 << std::endl;
         Rcpp::Rcout << unk1 << " " << unk2 << " " << PAGE_DELETED_POINTER_LENGTH << std::endl;
+        // #nocov end
       }
 
       PAGE_TYPE       = readbin(PAGE_TYPE, sas, swapit);
@@ -583,9 +595,11 @@ Rcpp::List readsas(const char * filePath,
       totalrows += rowsperpage[pg];
       totalrowsvec[pg] = static_cast<uint32_t>(totalrows);
 
+      // #nocov start
       if (debug)
         Rprintf("PAGE_TYPE: %d ; BC: %d ; SC: %d ; unk16: %d ---- \n",
                 PAGE_TYPE, BLOCK_COUNT, SUBHEADER_COUNT, unk16);
+      // #nocov end
 
       int16_t zero = 0;
       std::vector<PO_Tab> potabs(static_cast<size_t>(SUBHEADER_COUNT));
@@ -625,11 +639,13 @@ Rcpp::List readsas(const char * filePath,
             zero = readbin(zero, sas, swapit);
           }
 
+          // #nocov start
           if (debug)
             Rcpp::Rcout << "SH_OFF: " << potabs[i].SH_OFF
                         << "SH_LEN: " << potabs[i].SH_LEN
                         << "COMPR.: " << potabs[i].COMPRESSION
                         << "SH_TYPE: " << potabs[i].SH_TYPE << std::endl;
+          // #nocov end
         }
 
         uint64_t sh_end_pos = 0;
@@ -638,8 +654,10 @@ Rcpp::List readsas(const char * filePath,
 
         data_pos[pg] = sh_end_pos;
 
+        // #nocov start
         if (debug)
           Rcpp::Rcout << "sh_end_pos: " << sh_end_pos << std::endl;
+        // #nocov end
 
         std::istringstream page;
         bool haspage = 0;
@@ -648,8 +666,10 @@ Rcpp::List readsas(const char * filePath,
         for (size_t sc = 0; sc < potabs.size(); ++sc)
         {
 
+          // #nocov start
           if (debug)
             Rcpp::Rcout << "Subheader Count: " << sc << std::endl;
+          // #nocov end
 
           uint64_t pagepos = pagenumx + potabs[sc].SH_OFF;
 
@@ -693,8 +713,10 @@ Rcpp::List readsas(const char * filePath,
 
           std::string sas_hex = int_to_hex(sas_offset);
 
+          // #nocov start
           if (debug)
             Rcpp::Rcout << "SAS Hex: " << sas_hex << std::endl;
+          // #nocov end
 
           auto sas_offset_table = 0;
           if (sas_hex.compare("f7f7f7f7") == 0 ||
@@ -735,8 +757,10 @@ Rcpp::List readsas(const char * filePath,
           if (sas_offset_table == 0 && potabs[sc].COMPRESSION == 0 && potabs[sc].SH_TYPE == 1 &&
               potabs[sc].SH_LEN == rowlength && compr > 0) {
 
+            // #nocov start
             if (debug)
               Rcpp::Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
+            // #nocov end
 
             src.seekg(srcpos, src.beg);
             std::string ustr(static_cast<size_t>(rowlength), '\0');
@@ -766,8 +790,10 @@ Rcpp::List readsas(const char * filePath,
               int32_t pgidx = 0;
               int64_t pgsize = 0, pgc = 0, rcmix = 0, pgwsh = 0, pgwsh2 = 0;
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 1 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               if (u64 == 4) {
 
@@ -814,8 +840,10 @@ Rcpp::List readsas(const char * filePath,
                 //      by SAS, access by row number fails if it is
                 // f16, f17: -1
                 rcmix =  readbin(rcmix, sas, swapit);
+                // #nocov start
                 if (debug)
                   Rcpp::Rcout << "rcmix " << rcmix << std::endl;
+                // #nocov end
 
                 unk64 = readbin(unk64, sas, swapit);
                 if (debug) Rcpp::Rcout << unk64 << std::endl;
@@ -1042,8 +1070,10 @@ Rcpp::List readsas(const char * filePath,
                 //      by SAS, access by row number fails if it is
                 // f16, f17: -1
                 rcmix =  readbin((int32_t)rcmix, sas, swapit);
+                // #nocov start
                 if (debug)
                   Rcpp::Rcout << "rcmix " << rcmix << std::endl;
+                // #nocov end
                 uunk32 = readbin(uunk32, sas, swapit);
                 if (debug) Rcpp::Rcout << uunk32 << std::endl;
                 uunk32 = readbin(uunk32, sas, swapit);
@@ -1232,9 +1262,11 @@ Rcpp::List readsas(const char * filePath,
                 if (unk16 != 0) Rcpp::stop("unk16 20. expected 0 is %d", unk16);
               }
 
+              // #nocov start
               if (debug)
                 Rprintf("swlen = %d, todata %d, textoff %d\n",
                         swlen, todata, textoff);
+              // #nocov end
 
               if (!((dataoffset == 1) ||(dataoffset == 256) || (dataoffset == 1280)))
                 Rcpp::warning("debug: dataoffset is unexpectedly %d\n",
@@ -1249,8 +1281,10 @@ Rcpp::List readsas(const char * filePath,
                of each variable length kind (-4 attributes, -3 text, -1 names,
                -2 column list) */
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 2 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               int64_t off = 0;
 
@@ -1308,6 +1342,7 @@ Rcpp::List readsas(const char * filePath,
                   unk16 = readbin(unk16, sas, swapit);
                 }
 
+                // #nocov start
                 if (debug)
                   Rcpp::Rcout << "Sig: " << scv[i].SIG
                               << "FIRST " << scv[i].FIRST
@@ -1315,6 +1350,7 @@ Rcpp::List readsas(const char * filePath,
                               << "LAST " << scv[i].LAST
                               << "L_POS " << scv[i].L_POS
                               << std::endl;
+                // #nocov end
 
               }
 
@@ -1325,8 +1361,10 @@ Rcpp::List readsas(const char * filePath,
             {
               /* Format and label: widths, decimals and text references */
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 3 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               hasattributes = 1;
 
@@ -1363,9 +1401,11 @@ Rcpp::List readsas(const char * filePath,
               fmts.OFF = readbin(fmts.OFF, sas, swapit);
               fmts.LEN = readbin(fmts.LEN, sas, swapit);
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << fmts.IDX << ", " << fmts.OFF <<
                   ", " << fmts.LEN << std::endl;
+              // #nocov end
 
               fmt.push_back(fmts);
 
@@ -1373,9 +1413,11 @@ Rcpp::List readsas(const char * filePath,
               lbls.OFF = readbin(lbls.OFF, sas, swapit);
               lbls.LEN = readbin(lbls.LEN, sas, swapit);
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << lbls.IDX << ", " << lbls.OFF <<
                   ", " << lbls.LEN << std::endl;
+              // #nocov end
 
               lbl.push_back(lbls);
 
@@ -1397,8 +1439,10 @@ Rcpp::List readsas(const char * filePath,
             {
               /* Column Size */
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 4 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               uint64_t uunk64 = 0;
 
@@ -1410,8 +1454,10 @@ Rcpp::List readsas(const char * filePath,
                 uunk64 = readbin(static_cast<uint32_t>(uunk64), sas, swapit);
               }
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "k " << k << "; uunk64 " << uunk64 << std::endl;
+              // #nocov end
 
               break;
             }
@@ -1420,8 +1466,10 @@ Rcpp::List readsas(const char * filePath,
             {
               /* Column Text */
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 5 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               int16_t len = 0;
 
@@ -1443,6 +1491,7 @@ Rcpp::List readsas(const char * filePath,
                 int8_t tmp = 16; // always 16?
                 if (!hasproc) tmp = 0;
 
+                // #nocov start
                 if (debug)
                   Rcpp::Rcout << comprlen << ", "
                               << tmp << ", "
@@ -1450,6 +1499,7 @@ Rcpp::List readsas(const char * filePath,
                               << swlen << "; "
                               << varname_pos[0]
                               << std::endl;
+                // #nocov end
 
                 uint64_t txtpos = varname_pos[0] + 12;
 
@@ -1488,19 +1538,23 @@ Rcpp::List readsas(const char * filePath,
                   sw = readstring(sw, sas);
                 }
 
+                // #nocov start
                 if (debug)
                   Rcpp::Rcout << "here we go!\n" <<
                     compression << "\n" <<
                       empty << "\n" <<
                         proc << "\n" <<
                           sw << std::endl;
+                // #nocov end
 
                 sas.seekg(pos_beg, sas.beg);
               }
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "SH_LEN " << potabs[sc].SH_LEN
                             << "; len " << len << std::endl;
+              // #nocov end
 
               break;
             }
@@ -1509,8 +1563,10 @@ Rcpp::List readsas(const char * filePath,
             {
               /* Column Name: a text reference and two zero bytes per column */
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 6 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               int16_t lenremain = 0;
 
@@ -1547,12 +1603,14 @@ Rcpp::List readsas(const char * filePath,
                 cnzer.push_back( cnpoi.zeros );
 
                 if (debug) {
+                  // #nocov start
                   Rcpp::Rcout << "CN_IDX " << cnpoi.CN_IDX
                               << "; CN_OFF " << cnpoi.CN_OFF
                               << "; CN_LEN " << cnpoi.CN_LEN
                               << "; zeros " << cnpoi.zeros
                               << "; len " << cn
                               << std::endl;
+                  // #nocov end
                 }
 
               }
@@ -1564,8 +1622,10 @@ Rcpp::List readsas(const char * filePath,
             {
               /* Column Attributes */
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 7 "<< sas.tellg()  << std::endl;
+              // #nocov end
 
               int16_t lenremain = 0;
               lenremain = readbin(lenremain, sas, swapit);
@@ -1602,6 +1662,7 @@ Rcpp::List readsas(const char * filePath,
                 if ((capois[i].CN_TYP >= 1) && (capois[i].CN_TYP <= 2) &&
                     (capois[i].CN_WID >= 0) && // just > ?
                     ((uint32_t)capois[i].CN_WID <= std::max(pagesize, 32767U))) {
+                  // #nocov start
                   if (debug)
                     Rcpp::Rcout << "OFF " << capois[i].CN_OFF
                                 << "; WID: " << capois[i].CN_WID
@@ -1609,6 +1670,7 @@ Rcpp::List readsas(const char * filePath,
                                 << "; TYP " << capois[i].CN_TYP
                                 << "; UNK8 " << capois[i].UNK8
                                 << std::endl;
+                  // #nocov end
 
                   coloffset.push_back( capois[i].CN_OFF );
                   colwidth.push_back( capois[i].CN_WID );
@@ -1625,8 +1687,10 @@ Rcpp::List readsas(const char * filePath,
 
               // Column List, purpose unknown. Written for more than one column
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 8 "<< sas.tellg() << std::endl;
+              // #nocov end
 
               int16_t cls = 0;
               int64_t lenremain = 0;
@@ -1641,8 +1705,10 @@ Rcpp::List readsas(const char * filePath,
                 lenremain = readbin((int32_t)lenremain, sas, swapit);
               }
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "lenremain "<< lenremain << std::endl; // 92
+              // #nocov end
 
               unk16 = readbin(unk16, sas, swapit);
               cls = readbin(cls, sas, swapit);
@@ -1673,8 +1739,10 @@ Rcpp::List readsas(const char * filePath,
           case 9:
             {
 
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 9 "<< sas.tellg()  << std::endl;
+              // #nocov end
 
               uint64_t const clen = potabs[sc].SH_LEN;
               if (clen > pagesize)
@@ -1696,8 +1764,10 @@ Rcpp::List readsas(const char * filePath,
 
           case 10:
             {
+              // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 10 "<< sas.tellg()  << std::endl;
+              // #nocov end
 
               if ((potabs[sc].SH_LEN > alignval) &&
                   (potabs[sc].SH_LEN < pagesize))
@@ -1717,6 +1787,7 @@ Rcpp::List readsas(const char * filePath,
             {
 
               if (debug) {
+                // #nocov start
               Rcpp::Rcout << "---- unimplemented "<< sas.tellg() << std::endl;
               Rcpp::Rcout << "SAS HEX STRING: "  << sas_hex << std::endl;
               Rcpp::Rcout << "rowlength is " << rowlength << std::endl;
@@ -1727,6 +1798,7 @@ Rcpp::List readsas(const char * filePath,
                           << "; SH_TYPE: " << (int32_t)potabs[sc].SH_TYPE
                           << std::endl;
 
+                // #nocov end
             }
 
               break;
@@ -1751,8 +1823,10 @@ Rcpp::List readsas(const char * filePath,
           int64_t const alignCorrection =
             (PAGE_BIT_OFFSET + 8 + SUBHEADER_POINTERS_OFFSET + pointer_bytes) % 8;
 
+          // #nocov start
           if (debug)
             Rcpp::Rcout << "alignCorrection: " << alignCorrection << std::endl;
+          // #nocov end
 
           int64_t const deletedMapOffset = (PAGE_BIT_OFFSET + 8) +
             PAGE_DELETED_POINTER_LENGTH +
@@ -1763,10 +1837,12 @@ Rcpp::List readsas(const char * filePath,
           int64_t const dmo_pos = static_cast<int64_t>(pagenumx) + deletedMapOffset;
 
           if (debug) {
+            // #nocov start
             Rcpp::Rcout << "SUBHEADER_COUNT " << SUBHEADER_COUNT << std::endl;
             Rcpp::Rcout << "rowlength " << rowlength << std::endl;
             Rcpp::Rcout << "dMO " << deletedMapOffset << std::endl;
             Rcpp::Rcout << "read from: " << dmo_pos << std::endl;
+            // #nocov end
           }
 
           sas.seekg(static_cast<std::streamoff>(dmo_pos), sas.beg);
@@ -1795,8 +1871,10 @@ Rcpp::List readsas(const char * filePath,
 
     out.close();
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "varnames ----------------------------" << std::endl;
+    // #nocov end
 
     // check if vars are selected
     bool selectvars = selectcols_.isNotNull();
@@ -1820,12 +1898,14 @@ Rcpp::List readsas(const char * filePath,
     int64_t selected = 0;
     for (size_t i = 0; i < cnpois.size(); ++i) {
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << "CN_IDX " << cnpois[i].CN_IDX
                     << "; CN_OFF " << cnpois[i].CN_OFF
                     << "; CN_LEN " << cnpois[i].CN_LEN
                     << "; zeros " << cnpois[i].zeros
                     << std::endl;
+      // #nocov end
 
       uint64_t vpos = varname_pos.at(static_cast<size_t>(cnpois[i].CN_IDX)) + static_cast<uint64_t>(cnpois[i].CN_OFF);
       sas.seekg(static_cast<std::streamoff>(vpos), sas.beg);
@@ -1854,8 +1934,10 @@ Rcpp::List readsas(const char * filePath,
       if (keepc && (int16_t)varname.size() == cnpois[i].CN_LEN)
         varnames.push_back(varname);
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << keepc << " : " << i << " : " << vpos << " : " << varname << std::endl;
+      // #nocov end
 
     }
 
@@ -1897,8 +1979,10 @@ Rcpp::List readsas(const char * filePath,
     // otherwise if n == 0 nn would be 1
     if (rvec.size() > 0) nn = static_cast<uint64_t>(rvec.size());
 
+    // #nocov start
     if (debug)
       Rcpp::Rcout << "reading n/nn/nmin/nmax: " << n << "/" << nn << "/" << nmin << "/" << nmax << std::endl;
+    // #nocov end
 
     uint32_t kk = static_cast<uint32_t>(select.size());
 
@@ -1958,8 +2042,10 @@ Rcpp::List readsas(const char * filePath,
             label = readstring(label, sas);
           }
 
+          // #nocov start
           if (debug)
             Rcpp::Rcout << format << " : " << label << std::endl;
+          // #nocov end
 
           formats.push_back( format );
           labels.push_back( label );
@@ -1991,6 +2077,7 @@ Rcpp::List readsas(const char * filePath,
 
     if (debug)
     {
+      // #nocov start
       Rcpp::Rcout << "vartyps " << std::endl;
       Rf_PrintValue(Rcpp::wrap(vartyps));
       Rcpp::Rcout << "vartyps_kk " << std::endl;
@@ -2001,6 +2088,7 @@ Rcpp::List readsas(const char * filePath,
       Rf_PrintValue(Rcpp::wrap(ordered));
       Rcpp::Rcout << "cvec " << std::endl;
       Rf_PrintValue(Rcpp::wrap(cvec));
+      // #nocov end
     }
 
     uint64_t rowwidth = 0, readwidth = 0;
@@ -2023,8 +2111,10 @@ Rcpp::List readsas(const char * filePath,
     // available in compressed data. BUT THIS IS A GUESS.
     if (compr == 0) {
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << "no compression" << std::endl;
+      // #nocov end
 
       size_t page = 0;
       if (nn == 0) readwidth = 0;
@@ -2052,8 +2142,10 @@ Rcpp::List readsas(const char * filePath,
 
         if (iii > nmax) break;
 
+        // #nocov start
         if (debug && i == 0)
           Rcpp::Rcout << "row i / ii / iii / keepr: " << i << " " << ii << " " << iii <<" " << keepr << std::endl;
+        // #nocov end
 
         if (pagecount > 0) {
 
@@ -2068,8 +2160,10 @@ Rcpp::List readsas(const char * filePath,
           if (page >= npages)
             Rcpp::stop("file has fewer rows than expected");
 
+          // #nocov start
           if (debug && i == 0)
             Rcpp::Rcout << "page: " << page << std::endl;
+          // #nocov end
 
           // beg handle delmarker
           std::string page_pagedelmarker = pagedelmarker[page];
@@ -2131,8 +2225,10 @@ Rcpp::List readsas(const char * filePath,
 
     if ((compr == 1) || (compr == 2)) {
 
+      // #nocov start
       if (debug)
         Rcpp::Rcout << "compression" << std::endl;
+      // #nocov end
 
       std::ifstream unc(tempstr, std::ios::in | std::ios::binary | std::ios::ate);
 
@@ -2150,8 +2246,10 @@ Rcpp::List readsas(const char * filePath,
         auto i = -1;
         for (int64_t iii = 0; iii < n; ++iii) {
 
+          // #nocov start
           if (debug && i == 0)
             Rcpp::Rcout << "row: " << i << " --------------------" <<std::endl;
+          // #nocov end
 
           /* nmin is not a c vector starting at 0. i is initialized at -1 so will
            * be 0 once its bigger than nmin. This allows to import only the
@@ -2207,7 +2305,9 @@ Rcpp::List readsas(const char * filePath,
     }
 
     if (debug) {
+      // #nocov start
       Rcpp::Rcout << nn << " " << kk << std::endl;
+      // #nocov end
     }
 
     // 3. Create a data.frame
@@ -2262,10 +2362,12 @@ Rcpp::List readsas(const char * filePath,
     df.attr("valid") = valid;
 
     if (debug) {
+      // #nocov start
       df.attr("cnidx") = cnidx;
       df.attr("cnoff") = cnoff;
       df.attr("cnlen") = cnlen;
       df.attr("cnzer") = cnzer;
+      // #nocov end
     }
 
     return(df);

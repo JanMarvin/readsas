@@ -55,7 +55,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   varlabels[is.na(varlabels)] <- ""
 
   # convert from factor
-  ff <- sapply(dat, is.factor)
+  ff <- vapply(dat, is.factor, logical(1))
   dat[ff] <- lapply(dat[ff], as.character)
 
   is_chr <- vapply(dat, is.character, logical(1))
@@ -116,7 +116,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   names(dat) <- iconv(enc2utf8(names(dat)), from = "UTF-8", to = to)
   varlabels <- iconv(enc2utf8(varlabels), from = "UTF-8", to = to)
 
-  vartypes <- sapply(dat, is.character) + 1
+  vartypes <- vapply(dat, is.character, logical(1)) + 1
   colwidth <- vapply(dat, function(x) {
     if (is.character(x)) max(1L, nchar(x, type = "bytes")) else 8L
   }, integer(1))
@@ -125,7 +125,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   labels <- "testlab"
 
-  vartypen <- sapply(dat, is.numeric)
+  vartypen <- vapply(dat, is.numeric, logical(1))
 
   column_formats <- NA
   column_formats[vartypen] <- "BEST"
@@ -140,12 +140,12 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   is.Date <- function(x) inherits(x, "Date")
   is.POSIX <- function(x) inherits(x, "POSIXt")
 
-  vartypen <- sapply(dat, is.Date)
+  vartypen <- vapply(dat, is.Date, logical(1))
   dat[vartypen] <- lapply(dat[vartypen], as_date)
   column_formats[vartypen] <- "DATE"
   width[vartypen] <- 9
 
-  vartypen <- sapply(dat, is.POSIX)
+  vartypen <- vapply(dat, is.POSIX, logical(1))
   dat[vartypen] <- lapply(dat[vartypen], as_datetime)
   column_formats[vartypen] <- "DATETIME"
   width[vartypen] <- 22
@@ -166,6 +166,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   decim[user_pos] <- user_decim
 
   if (debug) {
+    # nocov start
     message("vartypes")
     print(vartypes)
     message("colwidth")
@@ -178,6 +179,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     print(decim)
     message("labels")
     print(labels)
+    # nocov end
   }
 
   attr(dat, "vartypes")  <- as.integer(vartypes)

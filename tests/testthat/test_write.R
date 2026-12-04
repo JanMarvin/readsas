@@ -316,6 +316,45 @@ test_that("dates after the years 4000 and 8000 round trip", {
 
 })
 
+test_that("write.sas checks its input", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  expect_error(write.sas(mtcars, fl, compress = 3), "compress must be")
+  expect_error(write.sas(mtcars, fl, encoding = 1), "encoding must be")
+  expect_error(write.sas(mtcars, fl, formats = c(mpg = "8")), "exactly one period")
+  expect_error(write.sas(mtcars, fl, formats = c(mpg = "8.a")), "invalid format")
+  expect_error(write.sas(mtcars, fl, formats = c(mpg = "8.99")), "invalid format")
+  expect_error(write.sas(mtcars, fl, dataset_label = strrep("a", 257)), "256 bytes")
+  expect_error(write.sas(mtcars[0], fl), "number of columns")
+  expect_error(write.sas(mtcars, fl, size = c(100, 65536)), "headersize")
+  expect_error(write.sas(mtcars, fl, size = c(65536, 100)), "pagesize")
+  expect_error(write.sas(mtcars, file.path(fl, "no", "dir")), "could not open")
+
+  x <- "a\xff"
+  Encoding(x) <- "UTF-8"
+  expect_error(write.sas(data.frame(x = x), fl), "cannot be represented")
+
+})
+
+test_that("write.sas accepts a matrix, a single size and windows encoding", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  m <- matrix(1:6, 3, dimnames = list(NULL, c("a", "b")))
+  write.sas(m, fl, size = 65536)
+  expect_equal(read.sas(fl), as.data.frame(m), ignore_attr = TRUE)
+
+  x <- data.frame(x = c("\u00e4\u00f6\u00fc", NA))
+  write.sas(x, fl, encoding = 62)
+  got <- read.sas(fl)
+  expect_equal(got$x, c("\u00e4\u00f6\u00fc", ""))
+  expect_equal(attr(got, "encoding"), "windows-1252")
+
+  invisible(capture.output(expect_message(write.sas(x, fl, debug = TRUE), "vartypes")))
+
+})
+
 test_that("compressed files with rows as long as metadata are read", {
 
   fl <- tempfile(fileext = ".sas7bdat")
