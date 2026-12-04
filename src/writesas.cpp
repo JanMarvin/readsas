@@ -31,6 +31,80 @@ static void put(std::string &buffer, size_t offset, T value) {
   std::memcpy(&buffer[offset], &value, sizeof(T));
 }
 
+// Observation index of compressed files: a page per leaf, with a root page in
+// front if there are several leaves. A leaf holds {last observation, page,
+// pointer} for every page with rows, the root {last observation, leaf page}.
+// Observation numbers are big endian. Entries are stored back to front.
+static std::vector<std::string> obs_index(const std::vector<uint64_t> &last_obs, const std::vector<uint32_t> &obs_page,
+                                          const std::vector<uint16_t> &obs_pos, uint32_t root_at, uint32_t first_leaf,
+                                          uint32_t pages, uint32_t page_size, uint32_t il, uint32_t page_mask) {
+  uint32_t const page_header = il == 4 ? 24 : 40;
+  uint32_t const po = page_header - 8;
+  size_t const reserved = il == 4 ? 28 : 48;
+  size_t const end = std::min<uint32_t>(page_size, 32767);
+  size_t const leaf_size = 8 + il + 2, root_size = 8 + il;
+  size_t const per_leaf = (end - reserved) / leaf_size - 1;
+  size_t const count = last_obs.size();
+  size_t const leaves = (count + per_leaf - 1) / per_leaf;
+
+  // deeper trees are not written
+  if (leaves > (end - reserved) / (root_size + 2))
+    return std::vector<std::string>();
+
+  size_t const first = leaves > 1 ? 1 : 0;
+  std::vector<std::string> out(leaves + first, std::string(page_size, '\0'));
+
+  auto put_key = [](std::string &buf, size_t at, uint64_t value) {
+    for (uint32_t b = 0; b < 8; ++b)
+      buf[at + b] = static_cast<char>((value >> (56 - 8 * b)) & 0xFF);
+  };
+  auto put_page = [il](std::string &buf, size_t at, uint32_t value) {
+    if (il == 4)
+      put<uint32_t>(buf, at, value);
+    else
+      put<uint64_t>(buf, at, value);
+  };
+  auto put_header = [&](std::string &buf, uint32_t number, uint16_t type, size_t entries, size_t used, uint32_t next) {
+    put<uint32_t>(buf, 0, page_mask ^ number);
+    put<uint32_t>(buf, po - 2 * il, next);
+    put<uint32_t>(buf, po - il, 1);
+    put<uint16_t>(buf, po, type);
+    put<uint16_t>(buf, po + 2, static_cast<uint16_t>(std::min<uint32_t>(pages, 65535)));
+    put<uint16_t>(buf, po + 4, static_cast<uint16_t>(entries));
+    put<uint16_t>(buf, po + 6, static_cast<uint16_t>(end - reserved - used));
+  };
+
+  for (size_t leaf = 0; leaf < leaves; ++leaf) {
+    std::string &buf = out[first + leaf];
+    size_t const from = leaf * per_leaf;
+    size_t const entries = std::min<size_t>(per_leaf, count - from);
+    bool const last = leaf + 1 == leaves;
+    uint32_t const number = leaves > 1 ? first_leaf + static_cast<uint32_t>(leaf) : root_at;
+    put_header(buf, number, last ? 0x9000 : 0x8000, entries, entries * leaf_size, last ? 0 : number + 1);
+    for (size_t i = 0; i < entries; ++i) {
+      size_t const at = end - (i + 1) * leaf_size;
+      put_key(buf, at, last_obs[from + i]);
+      put_page(buf, at + 8, obs_page[from + i]);
+      put<uint16_t>(buf, at + 8 + il, obs_pos[from + i]);
+    }
+  }
+
+  if (leaves > 1) {
+    std::string &root = out[0];
+    put_header(root, root_at, 0x9000, leaves, leaves * (root_size + 2), 0);
+    put<uint32_t>(root, po + 8, 1); // tree depth
+    for (size_t leaf = 0; leaf < leaves; ++leaf) {
+      size_t const at = end - (leaf + 1) * root_size;
+      bool const last = leaf + 1 == leaves;
+      put_key(root, at, last ? UINT64_MAX : last_obs[(leaf + 1) * per_leaf - 1]);
+      put_page(root, at + 8, first_leaf + static_cast<uint32_t>(leaf));
+      put<uint16_t>(root, reserved + 2 * leaf, static_cast<uint16_t>(at));
+    }
+  }
+
+  return out;
+}
+
 // Ross data compression as used by SASYZCR2 compressed files. A 16 bit mask
 // announces for each of the following 16 items if it is a byte or a command.
 static std::string compress_rdc(const std::string &row) {
@@ -207,7 +281,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   uint32_t const page_size = static_cast<uint32_t>(pagesize);
   // text offsets are signed 16 bit integers
   uint32_t const max_subheader = std::min<uint32_t>(32676, page_size - page_header - 2 * pointer_size);
-
   // rows hold the numeric columns first and are padded to 8 bytes
   uint64_t rowlength = 0;
   std::vector<uint64_t> col_offset(k);
@@ -468,6 +541,34 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_pos[i] = static_cast<uint32_t>(i - page_first.back() + 1);
   }
 
+  uint32_t const page_mask = 2139483040;
+
+  // the observation index follows the metadata, further leaves end the file
+  std::vector<std::string> index;
+  uint32_t root_at = 0;
+  if (compress && n > 0) {
+    root_at = sh_page[meta_end - 1] + 1;
+    std::vector<uint64_t> last_obs;
+    std::vector<uint32_t> obs_page;
+    std::vector<uint16_t> obs_pos;
+    for (size_t i = meta_end; i < sh.size(); ++i) {
+      if (i + 1 < sh.size() && sh_page[i + 1] == sh_page[i])
+        continue;
+      last_obs.push_back(i - meta_end + 1);
+      obs_page.push_back(sh_page[i] + (sh_page[i] >= root_at ? 1 : 0));
+      obs_pos.push_back(static_cast<uint16_t>(sh_pos[i]));
+    }
+
+    uint32_t const data_total = static_cast<uint32_t>(page_first.size());
+    index = obs_index(last_obs, obs_page, obs_pos, root_at, data_total + 2, data_total + 1,
+                      page_size, il, page_mask);
+    if (!index.empty()) {
+      for (size_t i = 0; i < sh.size(); ++i)
+        if (sh_page[i] >= root_at)
+          ++sh_page[i];
+    }
+  }
+
   // the last metadata page is filled up with rows
   uint32_t const meta_pages = static_cast<uint32_t>(page_first.size());
   uint32_t const mix_pointers = static_cast<uint32_t>(sh.size() - page_first.back() + 1);
@@ -495,6 +596,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     rows_on_last = n - rows_on_mix - (data_pages - 1) * rows_per_page;
   }
   uint64_t const pagecount = meta_pages + data_pages;
+  uint64_t const total_pages = pagecount + index.size();
 
   if (compress) {
     uint64_t const meta_used = page_header + (meta_end + 1) * pointer_size + meta_bytes;
@@ -552,11 +654,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_page[1], sh_pos[1],
     sh_page[meta_end - 1], sh_pos[meta_end - 1],
     first_data_page, first_data_pos,
-    pagecount, last_blocks,
+    compress && n > 0 ? sh_page.back() : pagecount, last_blocks,
     sh_page[first_format], sh_pos[first_format] + (compress ? 65536U : 0U)
   };
-
-  uint32_t const page_mask = 2139483040;
 
   uint32_t formats_first = 0, formats_second = 0;
   for (size_t i = first_format; i < meta_end; ++i) {
@@ -586,13 +686,14 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
 
   // {index in units of the integer length, value}
-  uint64_t const fields[12][2] = {
+  uint64_t const fields[13][2] = {
     {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size()) + (compress ? 0 : meta_pages) + 2},
-    {4, compress ? 2240538U : 2240529U}, {5, rowlength}, {6, n},
+    {4, index.empty() ? (compress ? 2240538U : 2240529U) : 2240570U}, {5, rowlength}, {6, n},
+    {8, index.empty() ? 0 : root_at},
     {9, formats_first}, {10, formats_second}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
     {16, UINT64_MAX}, {17, UINT64_MAX}
   };
-  for (uint32_t f = 0; f < 12; ++f) {
+  for (uint32_t f = 0; f < 13; ++f) {
     if (bit32)
       put<uint32_t>(rowsize, fields[f][0] * il, static_cast<uint32_t>(fields[f][1]));
     else
@@ -758,9 +859,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(pagesize, sas, swapit);
 
     if (bit32)
-      writebin(static_cast<int32_t>(pagecount), sas, swapit);
+      writebin(static_cast<int32_t>(total_pages), sas, swapit);
     else
-      writebin(static_cast<int64_t>(pagecount), sas, swapit);
+      writebin(static_cast<int64_t>(total_pages), sas, swapit);
 
     writebin(unkdub, sas, swapit);
 
@@ -826,7 +927,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     checkUserInterrupt();
 
     std::string page(page_size, '\0');
-    put<uint32_t>(page, 0, page_mask ^ static_cast<uint32_t>(pg + 1));
+    uint64_t const number = pg + 1 + (!index.empty() && pg + 1 >= root_at ? 1 : 0);
+    put<uint32_t>(page, 0, page_mask ^ static_cast<uint32_t>(number));
 
     bool const is_meta = pg < meta_pages;
     bool const is_mix = pg + 1 == meta_pages && rows_on_mix > 0;
@@ -838,6 +940,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       size_t const from = page_first[pg];
       size_t const to = pg + 1 < meta_pages ? page_first[pg + 1] : sh.size();
       page_type = is_mix ? 512 : 0;
+      // observation number of the first row, zero if it is the first one
+      if (from > meta_end)
+        put<uint32_t>(page, 2 * il, static_cast<uint32_t>(from - meta_end + 1));
       pointers = static_cast<uint16_t>(to - from + 1);
 
       uint64_t at = page_size;
@@ -886,7 +991,12 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     }
 
     sas.write(page.data(), static_cast<std::streamsize>(page.size()));
+    if (!index.empty() && pg + 2 == root_at)
+      sas.write(index[0].data(), static_cast<std::streamsize>(page_size));
   }
+
+  for (size_t i = 1; i < index.size(); ++i)
+    sas.write(index[i].data(), static_cast<std::streamsize>(page_size));
 
   if (!sas)
     stop("could not write file");

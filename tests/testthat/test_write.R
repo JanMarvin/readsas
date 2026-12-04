@@ -236,6 +236,48 @@ test_that("rows wider than a page are rejected", {
   expect_error(write.sas(df, tempfile(), compress = 1, bit32 = TRUE), "wider than a page")
 })
 
+test_that("compression is detected if the column text is not on page one", {
+  df <- data.frame(i = seq_len(20), s = strrep("x", 600))
+  fl <- tempfile()
+  write.sas(df, fl, compress = 1, size = c(1024, 1024))
+  got <- read.sas(fl)
+  expect_equal(attr(got, "compression"), "SASYZCRL")
+  expect_equal(got, df, ignore_attr = TRUE)
+})
+
+test_that("metadata as long as a row is not read as data", {
+  set.seed(1)
+  x <- replicate(100, paste(sample(c(letters, 0:9), 40, TRUE), collapse = ""))
+  df <- data.frame(i = seq_len(100), x = rnorm(100), s = x)
+  fl <- tempfile()
+  for (bit32 in c(FALSE, TRUE)) {
+    write.sas(df, fl, compress = 1, bit32 = bit32)
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+  }
+})
+
+test_that("compressed files have an observation index", {
+  set.seed(1)
+  s <- replicate(500, paste(sample(c(letters, 0:9), 600, TRUE), collapse = ""))
+  df <- data.frame(i = seq_len(500), s = s)
+  fl <- tempfile()
+  for (bit32 in c(FALSE, TRUE)) {
+    write.sas(df, fl, compress = 1, bit32 = bit32, size = c(1024, 1024))
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+    bytes <- readBin(fl, "raw", file.size(fl))
+    pages <- matrix(bytes[-seq_len(1024)], nrow = 1024)
+    offset <- if (bit32) 17 else 33
+    index <- pages[offset + 1, ] %in% as.raw(c(0x80, 0x90))
+    # one root and several leaves
+    expect_gt(sum(index), 2)
+
+    # one row per page, all but the first one store the observation number
+    at <- if (bit32) 9 else 17
+    first <- as.integer(pages[at, !index]) + 256L * as.integer(pages[at + 1, !index])
+    expect_equal(sort(first[first > 0]), 2:500)
+  }
+})
+
 test_that("raw columns are written with a hex format", {
   df <- data.frame(r = as.raw(c(0, 10, 255)))
   fl <- tempfile()
