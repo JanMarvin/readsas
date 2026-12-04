@@ -428,3 +428,48 @@ test_that("pages with more than 32767 rows are written and read", {
   expect_equal(read.sas(fl), x, ignore_attr = TRUE)
 
 })
+
+test_that("the file can be written in place", {
+
+  d <- tempfile()
+  dir.create(d)
+  fl <- file.path(d, "a.sas7bdat")
+
+  write.sas(mtcars, fl, in_place = TRUE)
+  write.sas(iris, fl, in_place = TRUE)
+  expect_equal(nrow(read.sas(fl)), nrow(iris))
+  expect_equal(list.files(d, all.files = TRUE, no.. = TRUE), "a.sas7bdat")
+
+})
+
+test_that("existing files are only replaced if overwrite is TRUE", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  write.sas(mtcars, fl, overwrite = FALSE)
+  for (in_place in c(FALSE, TRUE))
+    expect_error(write.sas(iris, fl, overwrite = FALSE, in_place = in_place), "already exists")
+  expect_equal(nrow(read.sas(fl)), nrow(mtcars))
+
+})
+
+test_that("preferred formats can be set as options", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(d = Sys.Date(), e = Sys.Date(), n = 1, s = "a", p = Sys.time(),
+                  t = as.difftime(1, units = "secs"), r = as.raw(1))
+
+  op <- options(readsas.date_format = "yymmddn8.", readsas.numeric_format = "8.2",
+                readsas.character_format = "$char12.", readsas.datetime_format = "e8601dt19.",
+                readsas.time_format = "hhmm5.", readsas.raw_format = "hex4.")
+  on.exit(options(op))
+
+  write.sas(x, fl, formats = c(e = "date9."))
+  got <- read.sas(fl, convert_dates = FALSE)
+  expect_equal(attr(got, "formats"), c("YYMMDDN", "DATE", "", "$CHAR", "E8601DT", "HHMM", "HEX"))
+  expect_equal(attr(got, "fmt32"), c(8, 9, 8.2, 12, 19, 5, 4))
+
+  options(readsas.date_format = 9)
+  expect_error(write.sas(x, fl), "character strings")
+
+})

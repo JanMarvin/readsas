@@ -13,18 +13,26 @@
 #'@param size optional header/pagesize
 #'@param encoding encoding 62 = windows, 20 = utf
 #'@param formats optional named character vector of SAS formats, e.g.
-#' `c(d = "date9.", x = "8.2")`. Columns not named use a default format.
+#' `c(d = "date9.", x = "8.2")`. Only the columns to change have to be named. The other columns use
+#' the format of their type, which can be set with the options `readsas.numeric_format`,
+#' `readsas.character_format`, `readsas.date_format`, `readsas.datetime_format`,
+#' `readsas.time_format` and `readsas.raw_format`, e.g. `options(readsas.date_format = "yymmddn8.")`.
 #'@param dataset_name name stored in the file, defaults to the file name
 #'@param dataset_label optional label of the data set
+#'@param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
+#'@param in_place by default a temporary file is written next to `filepath` and renamed once it
+#' is complete, a failed or interrupted write leaves an existing file as it was. If `TRUE` the
+#' file is written directly, which needs less disk space and keeps its owner and permissions.
 #'
 #'@useDynLib readsas, .registration=TRUE
 #'
 #'@export
 write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
-                      dataset_name, dataset_label = "") {
+                      dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE) {
 
   filepath <- path.expand(filepath)
+  if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
   if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
 
   if (missing(varlabels)) {
@@ -67,12 +75,29 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!all(supported)) stop("unsupported column type: ", paste(names(dat)[!supported], collapse = ", "))
   to <- if (encoding == 62) "windows-1252" else "UTF-8"
 
+  if (missing(formats)) formats <- character()
+  if (length(formats) > 0 && (!is.character(formats) || is.null(names(formats))))
+    stop("formats must be a named character vector")
+
+  # preferred formats per column type, formats takes precedence
+  type <- vapply(dat, function(x) {
+    if (inherits(x, "Date")) "date"
+    else if (inherits(x, "POSIXt")) "datetime"
+    else if (inherits(x, "difftime") && units(x) %in% c("secs", "mins", "hours")) "time"
+    else if (is.character(x)) "character"
+    else if (is.raw(x)) "raw"
+    else "numeric"
+  }, "")
+  preferred <- lapply(type, function(x) getOption(paste0("readsas.", x, "_format")))
+  valid <- vapply(preferred, function(x) is.null(x) || (is.character(x) && length(x) == 1), logical(1))
+  if (!all(valid)) stop("the format options must be character strings")
+  preferred <- unlist(preferred)
+  formats <- c(formats, preferred[!names(preferred) %in% names(formats)])
+
   user_pos <- integer()
   user_name <- character()
   user_width <- user_decim <- integer()
-  if (!missing(formats) && length(formats) > 0) {
-    if (!is.character(formats) || is.null(names(formats)))
-      stop("formats must be a named character vector")
+  if (length(formats) > 0) {
     user_pos <- match(names(formats), names(dat))
     if (anyNA(user_pos)) stop("formats refers to unknown columns: ", paste(names(formats)[is.na(user_pos)], collapse = ", "))
 
@@ -194,21 +219,24 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
 
-  # write next to the target and rename, a failed write must not damage an existing file
-  replace <- file.exists(filepath)
+  target <- filepath
+  replace <- !in_place && file.exists(filepath)
   if (replace) {
     if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
     # replace the file a symlink points to, not the link
     filepath <- normalizePath(filepath)
   }
-  tmp <- tempfile(".readsas", tmpdir = dirname(filepath))
-  on.exit(unlink(tmp))
+  if (!in_place) {
+    # a failed write must not damage an existing file
+    target <- tempfile(".readsas", tmpdir = dirname(filepath))
+    on.exit(unlink(target))
+  }
 
-  writesas(tmp, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
+  writesas(target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding)
 
-  if (replace) Sys.chmod(tmp, file.mode(filepath), use_umask = FALSE)
-  if (!file.rename(tmp, filepath)) stop("could not write ", filepath)
+  if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
+  if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
   invisible()
 }

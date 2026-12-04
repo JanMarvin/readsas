@@ -15,7 +15,9 @@ write.sas(
   encoding = 20,
   formats,
   dataset_name,
-  dataset_label = ""
+  dataset_label = "",
+  overwrite = TRUE,
+  in_place = FALSE
 )
 }
 \arguments{
@@ -24,8 +26,8 @@ write.sas(
 \item{filepath}{path to save file to}
 
 \item{compress}{0 writes an uncompressed file, 1 uses run length encoding (SAS \code{compress=char}),
-2 uses Ross data compression (SAS \code{compress=binary})}.
-Like SAS, the file is not compressed if the rows are too short to benefit from it.
+2 uses Ross data compression (SAS \code{compress=binary}).
+Like SAS, the file is not compressed if the rows are too short to benefit from it.}
 
 \item{debug}{print debug information}
 
@@ -38,11 +40,20 @@ Like SAS, the file is not compressed if the rows are too short to benefit from i
 \item{encoding}{encoding 62 = windows, 20 = utf}
 
 \item{formats}{optional named character vector of SAS formats, e.g.
-\code{c(d = "date9.", x = "8.2")}. Columns not named use a default format.}
+\code{c(d = "date9.", x = "8.2")}. Only the columns to change have to be named. The other columns use
+the format of their type, which can be set with the options \code{readsas.numeric_format},
+\code{readsas.character_format}, \code{readsas.date_format}, \code{readsas.datetime_format},
+\code{readsas.time_format} and \code{readsas.raw_format}, e.g. \code{options(readsas.date_format = "yymmddn8.")}.}
 
 \item{dataset_name}{name stored in the file, defaults to the file name}
 
 \item{dataset_label}{optional label of the data set}
+
+\item{overwrite}{if \code{TRUE} an existing file is replaced, otherwise it is an error}
+
+\item{in_place}{by default a temporary file is written next to \code{filepath} and renamed once it
+is complete, a failed or interrupted write leaves an existing file as it was. If \code{TRUE} the
+file is written directly, which needs less disk space and keeps its owner and permissions.}
 }
 \description{
 write.sas
