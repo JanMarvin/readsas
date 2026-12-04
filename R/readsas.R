@@ -26,8 +26,9 @@
 #' @param empty_to_na logical. In SAS empty characters are missing. this option
 #' allows to convert `""` to `NA_character_` when importing.
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
-#' @param catalog a SAS format catalog, either the path to a sas7bcat file or the
-#' result of [read.sas7bcat()]. Variables using one of its formats are returned
+#' @param catalog a SAS format catalog, either the path to a sas7bcat file, the
+#' result of [read.sas7bcat()] or `TRUE` for the file with the name of the data set
+#' and the extension `.sas7bcat`. Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
 #' @param password a password of a protected data set. A message is printed if it matches neither
@@ -274,7 +275,12 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     attr(data, "cvec") <- attr(data, "rvec") <- NULL
   }
 
-  if (!is.null(catalog)) {
+  if (isTRUE(catalog)) {
+    catalog <- if (endsWith(tolower(file), ".sas7bdat")) substr(file, 1, nchar(file) - 9) else file
+    catalog <- paste0(catalog, ".sas7bcat")
+  }
+
+  if (!is.null(catalog) && !isFALSE(catalog)) {
 
     # catalogs without an encoding use the one of the data file
     if (is.character(catalog))

@@ -30,6 +30,12 @@
 #' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
 #' [read.sas()], can read the file without it. An existing file with a password is only replaced
 #' if the new passwords match its own or if the new file has none.
+#' @param catalog if `TRUE`, factors are written as their integer codes and columns with a `labels`
+#' attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
+#' The labels are written into a format catalog next to the data set, with the extension
+#' `.sas7bcat`. Columns named in `formats` are not changed. The catalog is not password protected.
+#' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
+#' @param platform the platform the catalog is written for, see [write.sas7bcat()]
 #'
 #'@useDynLib readsas, .registration=TRUE
 #'
@@ -37,10 +43,14 @@
 write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
-                      password = NULL) {
+                      password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32")) {
 
   filepath <- path.expand(filepath)
+  platform <- match.arg(platform)
+  catalog_path <- if (endsWith(tolower(filepath), ".sas7bdat")) substr(filepath, 1, nchar(filepath) - 9) else filepath
+  catalog_path <- paste0(catalog_path, ".sas7bcat")
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
+  if (!overwrite && catalog && file.exists(catalog_path)) stop("file already exists: ", catalog_path)
   if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
 
   passwords <- c(read = "", write = "", alter = "")
@@ -98,6 +108,54 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (length(varlabels) != ncol(dat)) stop("varlabels must have one entry per column")
   varlabels[is.na(varlabels)] <- ""
 
+  if (missing(formats)) formats <- character()
+  if (length(formats) > 0 && (!is.character(formats) || is.null(names(formats))))
+    stop("formats must be a named character vector")
+
+  # factors and labelled columns are written as values with a format of the catalog
+  value_labels <- list()
+  if (catalog) {
+    for (i in which(!names(dat) %in% names(formats))) {
+      x <- dat[[i]]
+      if (is.factor(x)) {
+        start <- seq_along(levels(x))
+        label <- levels(x)
+        x <- as.integer(x)
+      } else if (!is.null(attr(x, "labels")) && (is.numeric(x) || is.character(x)) &&
+                   !inherits(x, c("Date", "POSIXt", "difftime"))) {
+        start <- unname(unclass(attr(x, "labels")))
+        label <- names(attr(x, "labels"))
+        x <- unclass(x)
+        attributes(x) <- NULL
+      } else {
+        next
+      }
+      dat[[i]] <- x
+      if (length(start) == 0) next
+
+      # format names consist of letters, digits and underscores and do not start or end with a digit
+      chars <- strsplit(toupper(names(dat)[i]), "")[[1]]
+      chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
+      if (chars[1] %in% 0:9) chars <- c("_", chars)
+      if (chars[min(length(chars), 24)] %in% 0:9) chars <- append(chars, "_", min(length(chars), 24))
+      name <- paste0(if (is.character(x)) "$", paste(chars[seq_len(min(length(chars), 25))], collapse = ""))
+      while (name %in% c(names(value_labels), sas_formats)) name <- paste0(name, "_")
+
+      rows <- data.frame(start = start, label = label, stringsAsFactors = FALSE)
+      if (!is.character(x)) {
+        rows$start <- as.double(rows$start)
+        rows$end <- rows$start
+        rows$missing <- ifelse(is.na(rows$start), ".", NA_character_)
+      }
+      value_labels[[name]] <- rows[!duplicated(rows$start), ]
+      formats[names(dat)[i]] <- paste0(name, ".")
+    }
+    # fail before anything is written
+    check <- tempfile()
+    write.sas7bcat(value_labels, check, platform)
+    unlink(check)
+  }
+
   # convert from factor
   ff <- vapply(dat, is.factor, logical(1))
   dat[ff] <- lapply(dat[ff], as.character)
@@ -109,10 +167,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }, logical(1))
   if (!all(supported)) stop("unsupported column type: ", paste(names(dat)[!supported], collapse = ", "))
   to <- if (encoding == 62) "windows-1252" else "UTF-8"
-
-  if (missing(formats)) formats <- character()
-  if (length(formats) > 0 && (!is.character(formats) || is.null(names(formats))))
-    stop("formats must be a named character vector")
 
   # preferred formats per column type, formats takes precedence
   type <- vapply(dat, function(x) {
@@ -158,7 +212,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }
 
   # SAS cannot read a file with a format it does not know, unless a format catalog provides it
-  unknown <- !user_name %in% sas_formats
+  unknown <- !user_name %in% c(sas_formats, names(value_labels))
   if (any(unknown))
     warning("unknown SAS format, SAS needs a format catalog to read the file: ",
             paste0(unique(user_name[unknown]), collapse = ", "))
@@ -279,5 +333,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
+  if (catalog) write.sas7bcat(value_labels, catalog_path, platform, in_place = in_place)
   invisible()
 }
