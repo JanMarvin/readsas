@@ -306,6 +306,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
   // column text: names, labels and formats, split over as many blocks as needed
   std::vector<std::string> text(1);
+  // starts with the encoding word, followed by the compression name, blanks and
+  // the creating procedure, see the text references below
   uint16_t const text_flag = 5120;
   text[0].assign(4, '\0');
   put<uint16_t>(text[0], 2, text_flag);
@@ -375,6 +377,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   sh.emplace_back(rowsize_len, '\0');
   sh_type.push_back(0);
 
+  // column size
   sh.emplace_back(3 * il, '\0');
   sh_type.push_back(0);
   put<uint32_t>(sh.back(), 0, 0xF6F6F6F6U);
@@ -397,6 +400,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
+  // column names: a text reference and two zero bytes per column
   size_t const first_name = sh.size();
   uint32_t const names_per_block = (max_subheader - il - 8 - trail) / 8;
   for (uint32_t from = 0; from < k; from += names_per_block) {
@@ -412,6 +416,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
+  // column attributes: offset in the row, width, name flag, type
   size_t const first_attr = sh.size();
   uint32_t const attr_size = il + 8;
   uint32_t const attrs_per_block = (max_subheader - il - 8 - trail) / attr_size;
@@ -457,6 +462,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
+  // format and label: widths, decimals and text references
   size_t const first_format = sh.size();
   for (uint32_t i = 0; i < k; ++i) {
     std::string block(bit32 ? 52 : 64, '\0');
@@ -545,6 +551,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_pos[i] = static_cast<uint32_t>(i - page_first.back() + 1);
   }
 
+  // the first word of every page is mask ^ page number
   uint32_t const page_mask = 2139483040;
 
   // the observation index follows the metadata, further leaves end the file
@@ -669,8 +676,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       ++formats_second;
   }
 
-  // offsets of the 16 bit constants: {64 bit, 32 bit, value}
-  // the compression name moves the following text by 8 bytes
+  // {64 bit offset, 32 bit offset, value}. From 672 / 344 five of six text
+  // references {block, offset, length}: encoding word (block 0, offset 8, length 4),
+  // data set label (set below), blanks, compression name, blanks, procedure.
+  // Block numbers are zero. The compression name moves the following text by
+  // 8 bytes. The constants 4 and 1 in front of the text block count are unknown
   uint16_t const shift = compress ? 8 : 0;
   uint16_t const constants[12][3] = {
     {674, 346, 8}, {676, 348, 4},
@@ -689,7 +699,13 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
 
   // {index in units of the integer length, value}
-  // 32 bit files need an additional bit for random access
+  //  1: 240 uncompressed, 305 compressed        2: close to the subheader count
+  //  4: flags, bit 0x20 for the observation index. 32 bit files need bit
+  //     0x04000000, without it SAS cannot access rows by number
+  //  5: row length   6: rows   8: index root page
+  //  9, 10: format subheaders on their first and second page
+  // 12: sum of the name lengths   13: page size
+  // 15: row capacity of the mix page, zero breaks access by row number
   uint32_t const indexed = bit32 ? 69349434U : 2240570U;
   uint64_t const fields[13][2] = {
     {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size()) + (compress ? 0 : meta_pages) + 2},
@@ -704,6 +720,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     else
       put<uint64_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, fields[f][1]);
   }
+  // positions: page and position on the page of the second subheader, the last
+  // metadata subheader, the first row, the last row and the first format
   for (uint32_t z = 0; z < 10; ++z) {
     if (bit32)
       put<uint32_t>(rowsize, 264 + 4 * z, static_cast<uint32_t>(positions[z]));
@@ -712,6 +730,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
   put<uint32_t>(rowsize, bit32 ? 448 : 776, static_cast<uint32_t>(n));
 
+  // number of text blocks, longest name and label, rows per data page,
+  // signature of the first page and (1 + padding of the mix page) * 256
   put<uint16_t>(rowsize, rowsize_len - 60, static_cast<uint16_t>(text.size()));
   put<uint16_t>(rowsize, rowsize_len - 58, max_name_len);
   put<uint16_t>(rowsize, rowsize_len - 56, max_label_len);
@@ -746,6 +766,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     mn1 = 0, mn2 = 0, mn3 = 0, mn4 = 1619126978, mn5 = -820964173,
       mn6 = 561853, mn7 = -1942894839, mn8 = 286269208;
 
+    // magic number
     writebin(mn1, sas, 0);
     writebin(mn2, sas, 0);
     writebin(mn3, sas, 0);
@@ -763,11 +784,13 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
     pkt2 = 34, pkt3 = 0;
 
+    // '3' marks 8 byte integers (byte 32) and 4 byte padding of the header (byte 35)
     writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);
     writebin(U64_BYTE_CHECKER_VALUE, sas, swapit);
 
+    // byte 37 endianness (1 little), byte 39 platform ('1' unix, '2' windows)
     int8_t ENDIANNESS = 1;
     uint8_t PLATFORM = 49;
 
@@ -828,6 +851,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
     pkt1 = 51, pkt2 = 0, pkt3 = 0, pkt4 = 20;
     if (bit32 == 1) pkt1 = 34;
+    // byte 70: file encoding
     writebin(pkt1, sas, swapit);
     writebin(unk8, sas, swapit);
     writebin(encoding, sas, swapit);
@@ -851,6 +875,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string filetype = "DATA";
     writestr(filetype, 8, sas);
 
+    // byte 84 "SAS FILE", 92 data set name, 156 file type, then four timestamps,
+    // header size, page size and page count
     if (ALIGN_2_VALUE == 4) {
       writebin(unk32, sas, swapit);
     }
@@ -910,6 +936,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(unkdub, sas, swapit);
     writebin(unkdub, sas, swapit);
 
+    // page mask at 320 | 328
     writebin(pageseqnum32, sas, swapit);
     writebin(unk32, sas, swapit);
 
@@ -945,7 +972,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       size_t const from = page_first[static_cast<size_t>(pg)];
       size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
       page_type = is_mix ? 512 : 0;
-      // observation number of the first row, zero if it is the first one
+      // page header: mask ^ page, at 2 * il the observation number of the first
+      // row (zero if it is the first one), at 3 * il the free bytes
       if (from > meta_end)
         put<uint32_t>(page, 2 * il, static_cast<uint32_t>(from - meta_end + 1));
       pointers = static_cast<uint16_t>(to - from + 1);
@@ -965,6 +993,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
           put<uint64_t>(page, ptr, at);
           put<uint64_t>(page, ptr + 8, len);
         }
+        // pointer: offset, length, compression (4 compressed row, 1 closing
+        // pointer), type (1 column metadata and rows of compressed files)
         put<uint8_t>(page, ptr + 2 * il, last ? 1 : sh_comp[i]);
         put<uint8_t>(page, ptr + 2 * il + 1, last ? 0 : sh_type[i]);
       }
