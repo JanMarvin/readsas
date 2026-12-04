@@ -327,3 +327,16 @@ test_that("updated and deleted rows in compressed files", {
   }
 
 })
+
+test_that("page counts beyond the file size are rejected", {
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  write.sas(mtcars, tmp)
+  raw <- readBin(tmp, "raw", file.size(tmp))
+
+  # the 64 bit page count is stored at offset 208
+  raw[209:216] <- as.raw(c(0, 0, 0, 0, 0, 0, 1, 0))
+  writeBin(raw, tmp)
+  expect_error(read.sas(tmp), "pagecount does not match the file size")
+
+})

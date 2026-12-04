@@ -422,6 +422,11 @@ Rcpp::List readsas(const char * filePath,
       Rcpp::Rcout << "pagecount: " << pagecount << std::endl;
     // #nocov end
 
+    uint64_t const filesize = static_cast<uint64_t>(static_cast<std::streamoff>(sas_size));
+    if (pagecount < 0 || headersize > filesize ||
+        static_cast<uint64_t>(pagecount) > (filesize - headersize + pagesize - 1) / pagesize)
+      Rcpp::stop("pagecount does not match the file size");
+
     /*
      * theoretically every page contains data and/or varnames. practically
      * this must not be true. 1024 does not contain data, only varnames. 512
