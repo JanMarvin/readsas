@@ -28,7 +28,7 @@ information are available with attributes()."><!-- mathjax --><script src="https
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.1</span>
       </span>
     </div>
 
@@ -52,7 +52,7 @@ information are available with attributes()."><!-- mathjax --><script src="https
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>read.sas</h1>
-    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/0.8/R/readsas.R" class="external-link"><code>R/readsas.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/main/R/readsas.R" class="external-link"><code>R/readsas.R</code></a></small>
     <div class="hidden name"><code>read.sas.Rd</code></div>
     </div>
 
@@ -82,7 +82,8 @@ information are available with <code><a href="https://rdrr.io/r/base/attributes.
 <span>  remove_deleted <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  rownames <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  empty_to_na <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  convert <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  convert <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  catalog <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -130,6 +131,13 @@ allows to convert <code>""</code> to <code>NA_character_</code> when importing.<
 
 <dt id="arg-convert">convert<a class="anchor" aria-label="anchor" href="#arg-convert"></a></dt>
 <dd><p>logical convert missings <code>.I</code> and <code>.M</code> to Inf and -Inf</p></dd>
+
+
+<dt id="arg-catalog">catalog<a class="anchor" aria-label="anchor" href="#arg-catalog"></a></dt>
+<dd><p>a SAS format catalog, either the path to a sas7bcat file or the
+result of <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code>. Variables using one of its formats are returned
+as factors of the labels. Values without a label are kept, missing values stay
+missing.</p></dd>
 
 </dl></div>
     <div id="see-also">
