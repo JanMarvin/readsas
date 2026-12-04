@@ -43,7 +43,8 @@ Like SAS, the file is not compressed if the rows are too short to benefit from i
 \code{c(d = "date9.", x = "8.2")}. Only the columns to change have to be named. The other columns use
 the format of their type, which can be set with the options \code{readsas.numeric_format},
 \code{readsas.character_format}, \code{readsas.date_format}, \code{readsas.datetime_format},
-\code{readsas.time_format} and \code{readsas.raw_format}, e.g. \code{options(readsas.date_format = "yymmddn8.")}.}
+\code{readsas.time_format} and \code{readsas.raw_format}, e.g. \code{options(readsas.date_format = "yymmddn8.")}.
+Formats not built into SAS are written with a warning.}
 
 \item{dataset_name}{name stored in the file, defaults to the file name}
 

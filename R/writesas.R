@@ -17,6 +17,7 @@
 #' the format of their type, which can be set with the options `readsas.numeric_format`,
 #' `readsas.character_format`, `readsas.date_format`, `readsas.datetime_format`,
 #' `readsas.time_format` and `readsas.raw_format`, e.g. `options(readsas.date_format = "yymmddn8.")`.
+#' Formats not built into SAS are written with a warning.
 #'@param dataset_name name stored in the file, defaults to the file name
 #'@param dataset_label optional label of the data set
 #'@param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
@@ -121,6 +122,12 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
         stop("character columns need a format starting with $, other columns a format without: ", formats[[i]])
     }
   }
+
+  # SAS cannot read a file with a format it does not know, unless a format catalog provides it
+  unknown <- !user_name %in% sas_formats
+  if (any(unknown))
+    warning("unknown SAS format, SAS needs a format catalog to read the file: ",
+            paste0(unique(user_name[unknown]), collapse = ", "))
 
   if (missing(dataset_name)) dataset_name <- toupper(sub(".sas7bdat", "", basename(filepath), fixed = TRUE))
   dataset_name <- iconv(enc2utf8(dataset_name), from = "UTF-8", to = to, sub = "_")

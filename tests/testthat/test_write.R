@@ -351,7 +351,7 @@ test_that("write.sas accepts a matrix, a single size and windows encoding", {
   expect_equal(got$x, c("\u00e4\u00f6\u00fc", ""))
   expect_equal(attr(got, "encoding"), "windows-1252")
 
-  invisible(capture.output(expect_message(write.sas(x, fl, debug = TRUE), "vartypes")))
+  invisible(capture.output(suppressMessages(expect_message(write.sas(x, fl, debug = TRUE), "vartypes"))))
 
 })
 
@@ -447,8 +447,9 @@ test_that("existing files are only replaced if overwrite is TRUE", {
   fl <- tempfile(fileext = ".sas7bdat")
 
   write.sas(mtcars, fl, overwrite = FALSE)
-  for (in_place in c(FALSE, TRUE))
+  for (in_place in c(FALSE, TRUE)) {
     expect_error(write.sas(iris, fl, overwrite = FALSE, in_place = in_place), "already exists")
+  }
   expect_equal(nrow(read.sas(fl)), nrow(mtcars))
 
 })
@@ -471,5 +472,24 @@ test_that("preferred formats can be set as options", {
 
   options(readsas.date_format = 9)
   expect_error(write.sas(x, fl), "character strings")
+
+})
+
+test_that("unknown formats are written with a warning", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  x <- data.frame(d = Sys.Date(), s = "a")
+
+  expect_warning(write.sas(x, fl, formats = c(d = "yyddn6.")), "unknown SAS format.*YYDDN")
+  expect_equal(attr(read.sas(fl, convert_dates = FALSE), "formats"), c("YYDDN", ""))
+
+  expect_warning(write.sas(x, fl, formats = c(s = "$mine.")), "[$]MINE")
+
+  op <- options(readsas.date_format = "mine8.")
+  on.exit(options(op))
+  expect_warning(write.sas(x, fl), "MINE")
+
+  options(readsas.date_format = "deudfdd10.")
+  expect_silent(write.sas(x, fl, formats = c(s = "$utf8x10.")))
 
 })
