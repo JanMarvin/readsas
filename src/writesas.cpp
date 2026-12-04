@@ -306,11 +306,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
   // column text: names, labels and formats, split over as many blocks as needed
   std::vector<std::string> text(1);
-  // starts with the encoding word, followed by the compression name, blanks and
-  // the creating procedure, see the text references below
-  uint16_t const text_flag = 5120;
+  // starts with three zeros and the file encoding, followed by the compression
+  // name, blanks and the creating procedure, see the text references below
   text[0].assign(4, '\0');
-  put<uint16_t>(text[0], 2, text_flag);
+  text[0][3] = static_cast<char>(encoding);
   if (compress)
     text[0] += compress == 2 ? "SASYZCR2" : "SASYZCRL";
   text[0] += std::string(16, ' ') + "DATASTEP";
