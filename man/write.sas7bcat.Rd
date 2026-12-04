@@ -9,7 +9,8 @@ write.sas7bcat(
   filepath,
   platform = c("linux", "windows", "windows32"),
   overwrite = TRUE,
-  in_place = FALSE
+  in_place = FALSE,
+  encoding = "UTF-8"
 )
 }
 \arguments{
@@ -29,6 +30,10 @@ attribute \code{multilabel} to be \code{TRUE}.}
 
 \item{in_place}{by default a temporary file is written next to \code{filepath} and
 renamed once it is complete. If \code{TRUE} the file is written directly.}
+
+\item{encoding}{encoding of labels and character values, see \code{\link[=write.sas]{write.sas()}}. It has to match the
+encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
+name to \code{\link[=read.sas7bcat]{read.sas7bcat()}}.}
 }
 \description{
 writes value labels as a SAS format catalog (sas7bcat). Catalogs,

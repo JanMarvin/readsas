@@ -437,22 +437,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::string label = Rcpp::as<std::string>(nvarlabels[static_cast<R_xlen_t>(i)]);
     std::string format = Rcpp::as<std::string>(nformats[static_cast<R_xlen_t>(i)]);
 
-    if (name.size() > 32) {
-      Rcpp::warning("varname was shortened to 32 bytes");
-      size_t len = 32;
-      // do not split a UTF-8 character
-      while (encoding == 20 && len > 0 && (static_cast<unsigned char>(name[len]) & 0xC0U) == 0x80U)
-        --len;
-      name.resize(len);
-    }
-    if (label.size() > 256) {
-      Rcpp::warning("varlabel was shortened to 256 bytes");
-      size_t len = 256;
-      while (encoding == 20 && len > 0 && (static_cast<unsigned char>(label[len]) & 0xC0U) == 0x80U)
-        --len;
-      label.resize(len);
-    }
-
     name_len_sum += static_cast<uint32_t>(name.size());
     max_name_len = std::max(max_name_len, static_cast<uint16_t>(name.size()));
     max_label_len = std::max(max_label_len, static_cast<uint16_t>(label.size()));

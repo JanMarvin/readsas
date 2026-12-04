@@ -11,7 +11,10 @@
 #'@param bit32 write 32bit file
 #'@param varlabels optional variable labels
 #'@param size optional header/pagesize
-#'@param encoding encoding 62 = windows, 20 = utf
+#'@param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
+#' or `"Shift_JIS"` or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
+#' Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
+#' represented.
 #'@param formats optional named character vector of SAS formats, e.g.
 #' `c(d = "date9.", x = "8.2")`. Only the columns to change have to be named. The other columns use
 #' the format of their type, which can be set with the options `readsas.numeric_format`,
@@ -108,7 +111,9 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     dat <- as.data.frame(dat)
   }
 
-  if (!encoding %in% c(20, 62)) stop("encoding must be 20 (UTF-8) or 62 (windows)")
+  enc <- sas_write_encoding(encoding)
+  encoding <- enc$code
+  to <- enc$name
   if (any(!nzchar(names(dat)))) stop("variable names must not be empty")
   if (length(varlabels) != ncol(dat)) stop("varlabels must have one entry per column")
   varlabels[is.na(varlabels)] <- ""
@@ -157,7 +162,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
     # fail before anything is written
     check <- tempfile()
-    write.sas7bcat(value_labels, check, platform)
+    write.sas7bcat(value_labels, check, platform, encoding = to)
     unlink(check)
   }
 
@@ -171,7 +176,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       (is.numeric(x) || is.character(x) || is.logical(x) || is.raw(x) || inherits(x, c("Date", "POSIXt", "difftime")))
   }, logical(1))
   if (!all(supported)) stop("unsupported column type: ", paste(names(dat)[!supported], collapse = ", "))
-  to <- if (encoding == 62) "windows-1252" else "UTF-8"
 
   # preferred formats per column type, formats takes precedence
   type <- vapply(dat, function(x) {
@@ -223,25 +227,33 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
             paste0(unique(user_name[unknown]), collapse = ", "))
 
   if (missing(dataset_name)) dataset_name <- toupper(sub(".sas7bdat", "", basename(filepath), fixed = TRUE))
-  dataset_name <- iconv(enc2utf8(dataset_name), from = "UTF-8", to = to, sub = "_")
-  dataset_label <- iconv(enc2utf8(dataset_label), from = "UTF-8", to = to, sub = "_")
+  # unknown characters in the data set name and label are replaced
+  ch <- strsplit(enc2utf8(dataset_name), "")[[1]]
+  ch[is.na(to_sas_encoding(ch, to))] <- "_"
+  dataset_name <- to_sas_encoding(shorten_to(paste(ch, collapse = ""), 64, to), to)
+  ch <- strsplit(enc2utf8(dataset_label), "")[[1]]
+  ch[is.na(to_sas_encoding(ch, to))] <- "_"
+  dataset_label <- to_sas_encoding(paste(ch, collapse = ""), to)
   if (nchar(dataset_label, "bytes") > 256) stop("dataset_label is limited to 256 bytes")
 
   dat[is_chr] <- lapply(dat[is_chr], function(x) {
-    out <- enc2utf8(x)
-    # iconv() is slow, it is only needed to change the encoding
-    if (to == "UTF-8") out[!validUTF8(out)] <- NA else out <- iconv(out, from = "UTF-8", to = to)
+    out <- to_sas_encoding(x, to)
     if (any(is.na(out) & !is.na(x))) stop("strings cannot be represented in ", to)
     out[is.na(out)] <- ""
     out
   })
-  # SAS names are case insensitive and limited to 32 bytes
-  short <- iconv(tolower(enc2utf8(names(dat))), from = "UTF-8", to = to)
-  short <- lapply(short, function(x) charToRaw(x)[1:32])
-  if (anyDuplicated(short)) stop("variable names must be unique in the first 32 bytes, ignoring case")
-  names(dat) <- iconv(enc2utf8(names(dat)), from = "UTF-8", to = to)
-  varlabels <- iconv(enc2utf8(varlabels), from = "UTF-8", to = to)
-  if (anyNA(names(dat)) || anyNA(varlabels)) stop("variable names or labels cannot be represented in ", to)
+  varnames <- enc2utf8(names(dat))
+  varlabels <- enc2utf8(varlabels)
+  if (anyNA(varnames) || anyNA(to_sas_encoding(varnames, to)) || anyNA(to_sas_encoding(varlabels, to)))
+    stop("variable names or labels cannot be represented in ", to)
+  short <- shorten_to(varnames, 32, to)
+  short_labels <- shorten_to(varlabels, 256, to)
+  # SAS names are case insensitive
+  if (anyDuplicated(tolower(short))) stop("variable names must be unique in the first 32 bytes, ignoring case")
+  if (any(short != varnames)) warning("varname was shortened to 32 bytes")
+  if (any(short_labels != varlabels)) warning("varlabel was shortened to 256 bytes")
+  names(dat) <- to_sas_encoding(short, to)
+  varlabels <- to_sas_encoding(short_labels, to)
 
   vartypes <- vapply(dat, is.character, logical(1)) + 1
   colwidth <- vapply(dat, function(x) {
@@ -288,6 +300,8 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   column_formats[vartypen] <- "HEX"
   width[vartypen] <- 2
 
+  user_name <- to_sas_encoding(user_name, to)
+  if (anyNA(user_name)) stop("format names cannot be represented in ", to)
   column_formats[user_pos] <- user_name
   width[user_pos] <- user_width
   decim[user_pos] <- user_decim
@@ -338,6 +352,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
-  if (catalog) write.sas7bcat(value_labels, catalog_path, platform, in_place = in_place)
+  if (catalog) write.sas7bcat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
   invisible()
 }

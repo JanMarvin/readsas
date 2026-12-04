@@ -19,6 +19,9 @@
 #' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
 #' @param in_place by default a temporary file is written next to `filepath` and
 #' renamed once it is complete. If `TRUE` the file is written directly.
+#' @param encoding encoding of labels and character values, see [write.sas()]. It has to match the
+#' encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
+#' name to [read.sas7bcat()].
 #'
 #' @examples
 #' labels <- list(
@@ -30,9 +33,11 @@
 #' read.sas7bcat(tmp)
 #'
 #' @export
-write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE) {
+write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
+                           encoding = "UTF-8") {
 
   platform <- match.arg(platform)
+  to <- sas_write_encoding(encoding)$name
   filepath <- path.expand(filepath)
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
 
@@ -74,7 +79,8 @@ write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "window
     other <- if (is.null(df[["other"]])) logical(n) else df[["other"]]
     missing <- if (is.null(df[["missing"]])) rep(NA_character_, n) else as.character(df[["missing"]])
     nested <- if (is.null(df[["nested"]])) rep(NA_character_, n) else toupper(df[["nested"]])
-    label <- enc2utf8(as.character(df[["label"]]))
+    label <- to_sas_encoding(as.character(df[["label"]]), to)
+    if (any(is.na(label) & !is.na(df[["label"]]))) stop(name, ": labels cannot be represented in ", to)
 
     if (anyNA(start_excl) || anyNA(end_excl) || anyNA(other))
       stop(name, ": start_excl, end_excl and other must not be missing")
@@ -120,8 +126,10 @@ write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "window
       if (!is.character(start) && !is.factor(start) && !all(is.na(start)))
         stop(name, ": start of a character format must be character")
 
-      lo <- enc2utf8(as.character(start[use]))
-      hi <- enc2utf8(as.character(end[use]))
+      lo <- to_sas_encoding(as.character(start[use]), to)
+      hi <- to_sas_encoding(as.character(end[use]), to)
+      if (any(is.na(lo) & !is.na(start[use])) || any(is.na(hi) & !is.na(end[use])))
+        stop(name, ": values cannot be represented in ", to)
       low <- is.na(lo)
       high <- is.na(hi)
       flags <- flags + low * 1L + high * 2L

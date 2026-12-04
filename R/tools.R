@@ -73,3 +73,57 @@ sas_formats <- c(
     "SEK", "SGD", "SKK", "THB", "TRY", "TWD", "USD", "ZAR"
   ))
 )
+
+# SAS file encoding of a code or a name, as list(code, name)
+sas_write_encoding <- function(encoding) {
+  codes <- c(20L, 62L, setdiff(0:255, c(20L, 62L)))
+  known <- vapply(codes, sas_encoding, "")
+  codes <- codes[nzchar(known)]
+  known <- known[nzchar(known)]
+
+  if (length(encoding) != 1 || is.na(encoding)) stop("encoding must be a single code or name")
+  if (is.numeric(encoding)) {
+    pos <- match(encoding, codes)
+  } else {
+    pos <- match(tolower(encoding), tolower(known))
+    if (is.na(pos)) {
+      # aliases such as latin1 or cp1250
+      icu <- function(x) tryCatch(stringi::stri_enc_info(x)$Name.ICU, error = function(e) NA_character_)
+      pos <- match(icu(encoding), vapply(known, icu, ""), incomparables = NA)
+    }
+  }
+  if (is.na(pos)) stop("unknown encoding: ", encoding)
+
+  # header and metadata need ASCII, EBCDIC and encodings using escape sequences are not
+  name <- known[pos]
+  ascii <- rawToChar(as.raw(32:126))
+  compatible <- !grepl("2022", name, fixed = TRUE) && tryCatch(
+    identical(suppressWarnings(stringi::stri_encode(ascii, "UTF-8", name, to_raw = TRUE))[[1]], charToRaw(ascii)),
+    error = function(e) FALSE
+  )
+  if (!compatible) stop("writing is not supported for the encoding ", name)
+
+  list(code = codes[pos], name = name)
+}
+
+# NA for strings which cannot be represented in the encoding
+to_sas_encoding <- function(x, to) {
+  x <- enc2utf8(x)
+  x[!validUTF8(x)] <- NA
+  if (to == "UTF-8" || length(x) == 0) return(x)
+  out <- suppressWarnings(stringi::stri_encode(x, "UTF-8", to))
+  # stringi replaces unknown characters instead of failing
+  back <- suppressWarnings(stringi::stri_encode(out, to, "UTF-8"))
+  out[which(back != x)] <- NA
+  out
+}
+
+# shorten to at most size bytes of the encoding without splitting characters, returns UTF-8
+shorten_to <- function(x, size, to) {
+  x <- enc2utf8(x)
+  for (i in which(nchar(to_sas_encoding(x, to), "bytes") > size)) {
+    ch <- strsplit(x[i], "")[[1]]
+    x[i] <- paste(ch[cumsum(nchar(to_sas_encoding(ch, to), "bytes")) <= size], collapse = "")
+  }
+  x
+}
