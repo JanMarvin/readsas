@@ -328,11 +328,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
           put<uint64_t>(buf, at, std::isnan(val) ? missing : (val > 0 ? pos_inf : neg_inf));
         }
       } else {
-        std::string val;
-        if (strings[j][static_cast<R_xlen_t>(row)] != NA_STRING)
-          val = Rcpp::as<std::string>(strings[j][static_cast<R_xlen_t>(row)]);
-        val.resize(wid, ' ');
-        buf.replace(at, wid, val);
+        // copy from the R string, a std::string per value is slow
+        SEXP const val = STRING_ELT(strings[j], static_cast<R_xlen_t>(row));
+        size_t const len = val == NA_STRING ? 0 : std::min(static_cast<size_t>(LENGTH(val)), wid);
+        std::memcpy(&buf[at], CHAR(val), len);
+        std::memset(&buf[at] + len, ' ', wid - len);
       }
     }
   };
