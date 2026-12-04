@@ -133,9 +133,10 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       "yymmddb", "yymmddc", "yymmddd", "yymmddn", "yymmddp", "yymmdds",
       "yymon", "yyq", "yyqc", "yyqd", "yyqp", "yyqs", "yyqn", "yyqr",
       "yyqrc", "yyqrd", "yyqrp", "yyqrs", "yyqrn", "year",
-      "mmddyy", "mmddyyc", "mmddyyd", "mmddyyn", "mmddyyp",
+      "mmddyy", "mmddyyb", "mmddyyc", "mmddyyd", "mmddyyn", "mmddyyp",
       "mmddyys", "mmyy", "mmyyc", "mmyyd", "mmyyn", "mmyyp", "mmyys",
-      "monname", "month", "monyy", "qtr", "qtrr"
+      "monname", "month", "monyy", "qtr", "qtrr", "minguo", "is8601da",
+      "nldate", "weeku", "weekv", "weekw"
     )
 
     vars <- which(toupper(formats) %in% toupper(dates))
@@ -147,7 +148,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     datetime <- c(
       "e8601dn", "e8601dt", "e8601dx", "e8601dz", "e8601lx", "b8601dn",
       "b8601dt", "b8601dx", "b8601dz", "b8601lx", "dateampm", "datetime",
-      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm"
+      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm", "is8601dn",
+      "is8601dt", "is8601dz", "nldatm", "eurdfdt"
     )
 
     vars <- which(toupper(formats) %in% toupper(datetime))
@@ -157,7 +159,9 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     }
 
     time <- c(
-      "time", "timeampm", "tod", "hhmm", "hour", "mmss", "systime"
+      "time", "timeampm", "tod", "hhmm", "hour", "mmss", "systime",
+      "b8601tm", "b8601tx", "b8601tz", "b8601lz", "e8601tm", "e8601tx",
+      "e8601tz", "e8601lz", "is8601tm", "is8601tz", "is8601lz", "nltime"
     )
 
     vars <- which(toupper(formats) %in% toupper(time))
