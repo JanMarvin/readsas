@@ -315,3 +315,18 @@ test_that("dates after the years 4000 and 8000 round trip", {
   expect_equal(got$d[c(2, 3, 5, 6)], c(745153, 745154, 2206122, 2206123))
 
 })
+
+test_that("compressed files with rows as long as metadata are read", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+
+  # row lengths of 24 and 600 bytes
+  for (w in c(24, 600)) {
+    x <- data.frame(s = strrep(c("a", "b", "c"), w))
+    for (compress in 1:2) {
+      write.sas(x, fl, compress = compress)
+      expect_equal(read.sas(fl), x, ignore_attr = TRUE)
+    }
+  }
+
+})

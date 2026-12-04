@@ -683,7 +683,7 @@ Rcpp::List readsas(const char * filePath,
 
           int64_t sas_offset = alignval;
           if (! ((potabs[sc].COMPRESSION == 4) |
-              (PAGE_TYPE == -28672) | page0not ) ) {
+              (PAGE_TYPE == -28672) ) ) {
             if (u64 == 4) {
               sas_offset = readbin(sas_offset, src, swapit);
             } else {
@@ -727,7 +727,8 @@ Rcpp::List readsas(const char * filePath,
             sas_offset_table = 8;
           if (potabs[sc].COMPRESSION == 4)
             sas_offset_table = 9;
-          if (page0not)
+          // metadata can be as long as a row, only data without a known signature is a row
+          if (page0not && sas_offset_table == 0)
             sas_offset_table = 10;
 
           // there can be uncompressed rows in the data. metadata of the same length has a known signature
@@ -1702,6 +1703,7 @@ Rcpp::List readsas(const char * filePath,
                   (potabs[sc].SH_LEN < pagesize))
               {
                 // uncompressed row containing data
+                sas.seekg(static_cast<std::streamoff>(pagepos), sas.beg);
                 std::string row(static_cast<size_t>(potabs[sc].SH_LEN), '\0');
                 row = readstring(row, sas);
                 out.write(row.data(), static_cast<std::streamsize>(row.size()));
