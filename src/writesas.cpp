@@ -689,9 +689,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
 
   // {index in units of the integer length, value}
+  // 32 bit files need an additional bit for random access
+  uint32_t const indexed = bit32 ? 69349434U : 2240570U;
   uint64_t const fields[13][2] = {
     {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size()) + (compress ? 0 : meta_pages) + 2},
-    {4, index.empty() ? (compress ? 2240538U : 2240529U) : 2240570U}, {5, rowlength}, {6, n},
+    {4, index.empty() ? (compress ? 2240538U : 2240529U) : indexed}, {5, rowlength}, {6, n},
     {8, index.empty() ? 0 : root_at},
     {9, formats_first}, {10, formats_second}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
     {16, UINT64_MAX}, {17, UINT64_MAX}
