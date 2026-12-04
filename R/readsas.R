@@ -112,6 +112,15 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (encoding == "")
     recode <- FALSE
 
+  # ICU lacks a few encodings, for example most of the old Mac ones
+  if (recode) {
+    recode <- tryCatch({
+      stringi::stri_encode("a", from = encoding)
+      TRUE
+    }, error = function(e) FALSE)
+    if (!recode) warning("cannot convert from ", encoding, ", strings are returned as stored")
+  }
+
   if (convert_dates) {
     # TODO formula to create possible date formats?
     dates <- c(
@@ -163,7 +172,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (recode) {
 
-    vars <- which(sapply(data, is.character))
+    vars <- which(vapply(data, is.character, logical(1)))
 
     data[vars] <- mapply(stringi::stri_encode, data[vars], MoreArgs = list(from = encoding),
                          SIMPLIFY = FALSE)

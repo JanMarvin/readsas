@@ -327,7 +327,7 @@ inline std::string SASEncoding(uint8_t encval) {
     enc = "x-windows-iso2022jp";
     break;
   case 126:
-    enc = "x-mswin-936";
+    enc = "windows-936";
     break;
   case 141:
     enc = "x-windows-949";
@@ -438,7 +438,7 @@ inline std::string SASEncoding(uint8_t encval) {
     enc = "Shift_JIS";
     break;
   case 248:
-    enc = "JIS_X0201";
+    enc = "Shift_JIS";
     break;
   case 39:
     enc = "x-iso-8859-11";

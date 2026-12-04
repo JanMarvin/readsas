@@ -67,13 +67,13 @@ test_that("parso external char tests", {
     "charset_lat9", "charset_p852", "charset_p857", "charset_p858",
     "charset_p860", "charset_p862", "charset_p864", "charset_p874",
     "charset_sjis",
-    # "charset_sjs4",
+    "charset_sjs4",
     "charset_thai", "charset_utf8",
     "charset_wara", "charset_wbal", "charset_wcyr", "charset_wgrk",
     "charset_wheb", "charset_wlt1", "charset_wlt2", "charset_wtur",
-    "charset_wvie", "charset_yeuc", "charset_ywin", "charset_zeuc"#,
+    "charset_wvie", "charset_yeuc", "charset_ywin", "charset_zeuc",
     # "charset_zpce",
-    # "charset_zwin"
+    "charset_zwin"
   )
 
   for (fl in parso_files) {
