@@ -11,15 +11,15 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // readsas
-Rcpp::List readsas(const char * filePath, const bool debug, Nullable<IntegerVector> selectrows_, Nullable<CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert);
+Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert);
 RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
     Rcpp::traits::input_parameter< const bool >::type debug(debugSEXP);
-    Rcpp::traits::input_parameter< Nullable<IntegerVector> >::type selectrows_(selectrows_SEXP);
-    Rcpp::traits::input_parameter< Nullable<CharacterVector> >::type selectcols_(selectcols_SEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::IntegerVector> >::type selectrows_(selectrows_SEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::CharacterVector> >::type selectcols_(selectcols_SEXP);
     Rcpp::traits::input_parameter< const bool >::type empty_to_na(empty_to_naSEXP);
     Rcpp::traits::input_parameter< std::string >::type tempstr(tempstrSEXP);
     Rcpp::traits::input_parameter< const bool >::type convert(convertSEXP);
