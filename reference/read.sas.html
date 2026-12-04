@@ -28,7 +28,7 @@ information are available with attributes()."><!-- mathjax --><script src="https
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.3</span>
       </span>
     </div>
 
@@ -135,8 +135,9 @@ allows to convert <code>""</code> to <code>NA_character_</code> when importing.<
 
 
 <dt id="arg-catalog">catalog<a class="anchor" aria-label="anchor" href="#arg-catalog"></a></dt>
-<dd><p>a SAS format catalog, either the path to a sas7bcat file or the
-result of <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code>. Variables using one of its formats are returned
+<dd><p>a SAS format catalog, either the path to a sas7bcat file, the
+result of <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code> or <code>TRUE</code> for the file with the name of the data set
+and the extension <code>.sas7bcat</code>. Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.</p></dd>
 
