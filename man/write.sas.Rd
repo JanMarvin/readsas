@@ -18,7 +18,9 @@ write.sas(
   dataset_label = "",
   overwrite = TRUE,
   in_place = FALSE,
-  password = NULL
+  password = NULL,
+  catalog = FALSE,
+  platform = c("linux", "windows", "windows32")
 )
 }
 \arguments{
@@ -55,7 +57,8 @@ Formats not built into SAS are written with a warning.}
 
 \item{in_place}{by default a temporary file is written next to \code{filepath} and renamed once it
 is complete, a failed or interrupted write leaves an existing file as it was. If \code{TRUE} the
-file is written directly, which needs less disk space and keeps its owner and permissions.}
+file is written directly, which needs less disk space and keeps its owner and permissions.
+It is also required to replace an existing format catalog, see \code{catalog}.}
 
 \item{password}{optional passwords of the data set. A single unnamed value is used to read,
 write and alter it (like SAS \verb{pw=}), otherwise name them, e.g. \code{c(read = "abc", write = "def")}.
@@ -63,6 +66,15 @@ A password has up to 8 letters, digits or underscores, does not start with a dig
 case sensitive. The data is not encrypted: SAS asks for the password, other software, including
 \code{\link[=read.sas]{read.sas()}}, can read the file without it. An existing file with a password is only replaced
 if the new passwords match its own or if the new file has none.}
+
+\item{catalog}{if \code{TRUE}, factors are written as their integer codes and columns with a \code{labels}
+attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
+The labels are written into a format catalog next to the data set, with the extension
+\code{.sas7bcat}. An existing catalog is only replaced with \code{in_place = TRUE}, otherwise it is an
+error. Columns named in \code{formats} are not changed. The catalog is not password protected.
+To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
+
+\item{platform}{the platform the catalog is written for, see \code{\link[=write.sas7bcat]{write.sas7bcat()}}}
 }
 \description{
 write.sas

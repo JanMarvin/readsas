@@ -553,3 +553,50 @@ test_that("passwords are checked", {
   expect_no_message(read.sas(tmp, password = "anything"))
   expect_silent(write.sas(df, tmp, password = "new"))
 })
+
+test_that("factors and labelled columns are written with a catalog", {
+  df <- data.frame(sex = factor(c("m", "f", NA, "m")), q1 = c(1, 2, 9, 1), yn = c("y", "n", "", "y"),
+                   date = factor(c("b", "a", "a", "b")), x = 1:4, stringsAsFactors = FALSE)
+  attr(df$q1, "labels") <- c(no = 1, yes = 2, unknown = NA)
+  class(df$q1) <- c("haven_labelled", "double")
+  attr(df$yn, "labels") <- c(Yes = "y", No = "n")
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  bcat <- sub(".sas7bdat", ".sas7bcat", tmp, fixed = TRUE)
+
+  write.sas(df, tmp)
+  expect_false(file.exists(bcat))
+  expect_equal(read.sas(tmp)$sex, c("m", "f", "", "m"))
+
+  expect_silent(write.sas(df, tmp, catalog = TRUE))
+  expect_named(read.sas7bcat(bcat), c("DATE_", "Q1_", "SEX", "$YN"), ignore.order = TRUE)
+
+  raw <- read.sas(tmp)
+  expect_equal(raw$sex, c(2, 1, NA, 2))
+  expect_equal(raw$q1, c(1, 2, 9, 1))
+  expect_equal(attr(raw, "formats"), c("SEX", "Q1_", "$YN", "DATE_", "BEST"))
+
+  got <- read.sas(tmp, catalog = TRUE)
+  expect_equal(got$sex, df$sex)
+  expect_equal(as.character(got$q1), c("no", "yes", "9", "no"))
+  expect_equal(as.character(got$yn), c("Yes", "No", "", "Yes"))
+  expect_equal(got$date, df$date)
+  expect_equal(got$x, 1:4)
+
+  # an existing catalog is not replaced, nothing is written
+  unlink(tmp)
+  before <- readBin(bcat, "raw", file.size(bcat))
+  expect_error(write.sas(df, tmp, catalog = TRUE), "catalog already exists")
+  expect_false(file.exists(tmp))
+  expect_identical(readBin(bcat, "raw", file.size(bcat)), before)
+  expect_error(write.sas(df, tmp, catalog = TRUE, in_place = TRUE, overwrite = FALSE), "already exists")
+  expect_silent(write.sas(df["sex"], tmp, catalog = TRUE, in_place = TRUE))
+  expect_named(read.sas7bcat(bcat), "SEX")
+  unlink(bcat)
+
+  # a given format is kept
+  write.sas(df["sex"], tmp, catalog = TRUE, formats = c(sex = "$char1."))
+  expect_equal(read.sas(tmp)$sex, c("m", "f", "", "m"))
+  expect_length(read.sas7bcat(bcat), 0)
+  expect_equal(read.sas(tmp, catalog = TRUE)$sex, c("m", "f", "", "m"))
+})
