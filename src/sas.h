@@ -53,32 +53,6 @@ T readbin( T t , std::istream& sas, bool swapit)
     return(swap_endian(t));
 }
 
-inline
-double readbinlen(double d, std::istream& sas, bool swapit, int len)
-{
-
-  unsigned char buffer[sizeof d] = {0};
-
-  for (int i = 0; i < len; ++i) {
-
-    unsigned char tmp;
-    if(!sas.read ((char*)&tmp, sizeof(tmp)))
-      Rcpp::stop("readbin: a binary read error occurred");
-
-    int pos = 8 - (len-i);
-    buffer[pos] = tmp;
-
-  }
-
-  memcpy(&d , buffer, sizeof(d));
-
-  if (swapit==0)
-    return(d);
-  else
-    return(swap_endian(d));
-}
-
-
 template <typename T>
 inline std::string readstring(std::string &mystring, T& sas)
 {
@@ -492,7 +466,7 @@ inline std::vector<int64_t> order_(const std::vector<int64_t> &v) {
   return idx;
 }
 
-inline bool any_keepr(Rcpp::IntegerVector rvec, int64_t idx) {
+inline bool any_keepr(const Rcpp::IntegerVector& rvec, int64_t idx) {
   return std::binary_search(rvec.begin(), rvec.end(), idx);
 }
 

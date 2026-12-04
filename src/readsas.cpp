@@ -19,11 +19,80 @@
 #include <stdint.h>
 #include <string>
 #include <fstream>
+#include <sstream>
 #include <regex>
 #include <bitset>
 
 #include "sas.h"
 #include "uncompress.h"
+
+// bytes a column occupies in a row
+static uint64_t column_bytes(int32_t wid, int32_t typ) {
+  bool const used = wid > 0 && ((typ == 1 && wid <= 8) || typ == 2);
+  return used ? static_cast<uint64_t>(wid) : 0;
+}
+
+// copy the selected columns of a single row into row i of the data frame
+static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
+                      const std::vector<int64_t>& ordered, const std::vector<int32_t>& colwidth,
+                      const std::vector<int32_t>& vartyps, const std::vector<int64_t>& cvec,
+                      bool swapit, bool empty_to_na, bool convert, bool debug) {
+
+  size_t pos = 0;
+
+  for (size_t j = 0; j < ordered.size(); ++j) {
+
+    size_t const ord = static_cast<size_t>(ordered[j]);
+    int32_t const wid = colwidth.at(ord);
+    int32_t const typ = vartyps.at(ord);
+    R_xlen_t const col = static_cast<R_xlen_t>(cvec.at(ord));
+    size_t const len = static_cast<size_t>(column_bytes(wid, typ));
+
+    if (debug && i == 0)
+      Rcpp::Rcout << "ord/col/wid/typ: " << ord << " : " << col << " : " << wid << " : " << typ << std::endl;
+
+    if (col >= 0 && typ == 1 && wid <= 8) {
+
+      // truncated doubles keep the most significant bytes
+      unsigned char bytes[sizeof(double)] = {0};
+      double val_d = 0.0;
+
+      if (len == sizeof(double)) {
+        std::memcpy(&val_d, &row[pos], sizeof(val_d));
+        if (swapit) val_d = swap_endian(val_d);
+      } else {
+        for (size_t b = 0; b < len; ++b)
+          bytes[swapit ? 7 - b : 8 - len + b] = static_cast<unsigned char>(row[pos + b]);
+        std::memcpy(&val_d, bytes, sizeof(val_d));
+      }
+
+      if (debug && i == 0)
+        Rcpp::Rcout << val_d << std::endl;
+
+      if (std::isnan(val_d))
+        REAL(VECTOR_ELT(df, col))[i] = check_na(val_d, convert, debug);
+      else
+        REAL(VECTOR_ELT(df, col))[i] = val_d;
+    }
+
+    if (col >= 0 && typ == 2 && wid > 0) {
+
+      std::string val_s = row.substr(pos, len);
+      val_s.erase(val_s.find_last_not_of(' ') + 1);
+
+      if (debug && i == 0)
+        Rcpp::Rcout << val_s << std::endl;
+
+      if (empty_to_na && val_s.empty())
+        SET_STRING_ELT(VECTOR_ELT(df, col), i, NA_STRING);
+      else
+        SET_STRING_ELT(VECTOR_ELT(df, col), i, Rf_mkChar(val_s.c_str()));
+    }
+
+    pos += len;
+    if (pos >= row.size()) break;
+  }
+}
 
 //' Reads SAS data files
 //'
@@ -572,6 +641,9 @@ Rcpp::List readsas(const char * filePath,
         if (debug)
           Rcpp::Rcout << "sh_end_pos: " << sh_end_pos << std::endl;
 
+        std::istringstream page;
+        bool haspage = 0;
+
         // from now on, we will seek to every position inside the sas file
         for (size_t sc = 0; sc < potabs.size(); ++sc)
         {
@@ -585,7 +657,24 @@ Rcpp::List readsas(const char * filePath,
           if(potabs[sc].SH_OFF == 0 || potabs[sc].SH_LEN == 0)
             break;
 
-          sas.seekg(static_cast<std::streamoff>(pagepos), sas.beg);
+          // rows of compressed files are read from a copy of the page, because
+          // every seek in the file discards its buffer
+          bool const isrow = compr > 0 && (potabs[sc].COMPRESSION == 4 || (potabs[sc].COMPRESSION == 0 &&
+                             potabs[sc].SH_TYPE == 1 && potabs[sc].SH_LEN == rowlength));
+
+          if (isrow && !haspage) {
+            std::string pagebuf(static_cast<size_t>(pagesize), '\0');
+            sas.seekg(static_cast<std::streamoff>(pagenumx), sas.beg);
+            sas.read(&pagebuf[0], static_cast<std::streamsize>(pagebuf.size()));
+            pagebuf.resize(static_cast<size_t>(sas.gcount()));
+            sas.clear();
+            page.str(pagebuf);
+            haspage = 1;
+          }
+
+          std::istream& src = isrow ? static_cast<std::istream&>(page) : static_cast<std::istream&>(sas);
+          std::streamoff const srcpos = static_cast<std::streamoff>(isrow ? potabs[sc].SH_OFF : pagepos);
+          src.seekg(srcpos, src.beg);
 
           // not sure yet, whats the right thing to do here
           bool page0not = 0;
@@ -596,9 +685,9 @@ Rcpp::List readsas(const char * filePath,
           if (! ((potabs[sc].COMPRESSION == 4) |
               (PAGE_TYPE == -28672) | page0not ) ) {
             if (u64 == 4) {
-              sas_offset = readbin(sas_offset, sas, swapit);
+              sas_offset = readbin(sas_offset, src, swapit);
             } else {
-              sas_offset = readbin((int32_t)sas_offset, sas, swapit);
+              sas_offset = readbin((int32_t)sas_offset, src, swapit);
             }
           }
 
@@ -648,12 +737,16 @@ Rcpp::List readsas(const char * filePath,
             if (debug)
               Rcpp::Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
 
-            sas.seekg(static_cast<std::streamoff>(pagepos), sas.beg);
+            src.seekg(srcpos, src.beg);
             std::string ustr(static_cast<size_t>(rowlength), '\0');
-            ustr = readstring(ustr, sas);
+            ustr = readstring(ustr, src);
             out.write(ustr.data(), static_cast<std::streamsize>(ustr.size()));
             continue;
           }
+
+          // metadata that looks like a row is parsed from the file
+          if (isrow && sas_offset_table != 0 && sas_offset_table != 9)
+            sas.seekg(static_cast<std::streamoff>(pagepos + (u64 == 4 ? 8 : 4)), sas.beg);
 
           switch(sas_offset_table)
           {
@@ -1587,7 +1680,7 @@ Rcpp::List readsas(const char * filePath,
                 Rcpp::stop("compressed row is longer than a page");
               std::string cstr(static_cast<size_t>(clen), '\0');
               std::string ustr(static_cast<size_t>(rowlength), '\0');
-              cstr = readstring(cstr, sas);
+              cstr = readstring(cstr, src);
 
               if (compr == 1)
                 ustr = SASYZCRL(clen, rowlength, cstr);
@@ -1908,6 +2001,13 @@ Rcpp::List readsas(const char * filePath,
       Rf_PrintValue(Rcpp::wrap(cvec));
     }
 
+    uint64_t rowwidth = 0, readwidth = 0;
+    for (auto j = 0; j < k; ++j) {
+      size_t const ord = static_cast<size_t>(ordered[static_cast<size_t>(j)]);
+      rowwidth += column_bytes(colwidth.at(ord), vartyps.at(ord));
+      if (cvec.at(ord) >= 0) readwidth = rowwidth;
+    }
+
     std::vector<bool> deleted(static_cast<size_t>(n));
     std::vector<bool> valid(static_cast<size_t>(n));
 
@@ -1925,7 +2025,13 @@ Rcpp::List readsas(const char * filePath,
         Rcpp::Rcout << "no compression" << std::endl;
 
       size_t page = 0;
+      if (nn == 0) readwidth = 0;
+      if (readwidth > static_cast<uint64_t>(sas_size))
+        Rcpp::stop("readbin: a binary read error occurred");
+      std::string rowbuf(static_cast<size_t>(readwidth), '\0');
+
       sas.seekg(static_cast<std::streamoff>(data_pos.at(0)), sas.beg);
+      uint64_t filepos = data_pos.at(0);
 
       auto i = -1;  // counter output data frame
       uint64_t ii = 0;  // row on the selected page
@@ -1997,125 +2103,20 @@ Rcpp::List readsas(const char * filePath,
           pos += alignval;
         }
 
-        // check if position is equal to expected position
-        if (pos != static_cast<uint64_t>(sas.tellg())) {
-          sas.seekg(static_cast<std::streamoff>(pos), sas.beg);
-        }
+        if (keepr && readwidth > 0) {
+          if (pos > filepos && pos - filepos < 65536)
+            sas.ignore(static_cast<std::streamsize>(pos - filepos));
+          else if (pos != filepos)
+            sas.seekg(static_cast<std::streamoff>(pos), sas.beg);
+          if (!sas.read(&rowbuf[0], static_cast<std::streamsize>(readwidth)))
+            Rcpp::stop("readbin: a binary read error occurred");
+          filepos = pos + readwidth;
 
-        pos = 0;
-
-        auto skipahead = 0;
-        for (auto j = 0; j < k; ++j) {
-
-          size_t const ord = static_cast<size_t>(ordered[static_cast<size_t>(j)]);
-          int32_t const wid = colwidth.at(ord);
-          int32_t const typ = vartyps.at(ord);
-          R_xlen_t const col = static_cast<R_xlen_t>(cvec.at(ord));
-
-          if (debug && i == 0)
-            Rcpp::Rcout << "ord/wid/typ: " << ord << " : " << wid << " : " << typ << std::endl;
-
-          bool keepc = col >= 0;
-
-          if (debug && i == 0)
-            Rcpp::Rcout << "  --col j / ord / keepc: " << j << " " << ord << " "<< keepc << std::endl;
-
-          if (debug && i == 0)
-            Rcpp::Rcout << ord << std::endl;
-
-          if ((wid < 8) && (typ == 1)) {
-
-            if (keepr && keepc) {
-              if (skipahead > 0) {
-                sas.seekg(skipahead, sas.cur);
-                skipahead = 0;
-              }
-
-              double val_d = 0.0;
-              val_d = readbinlen(val_d, sas, 0, wid);
-
-              if (debug && i == 0)
-                Rcpp::Rcout << val_d << std::endl;
-
-              if (debug && i == 0)
-                Rcpp::Rcout << "writing: " << i << "/" << col << std::endl;
-
-              if (std::isnan(val_d))
-                REAL(VECTOR_ELT(df,col))[i] = check_na(val_d, convert, debug);
-              else
-                REAL(VECTOR_ELT(df,col))[i] = val_d;
-            } else {
-              skipahead += wid;
-            }
-
-          }
-
-          if ((wid == 8) && (typ == 1)) {
-
-            if (keepr && keepc) {
-              if (skipahead > 0) {
-                sas.seekg(skipahead, sas.cur);
-                skipahead = 0;
-              }
-
-              double val_d = 0.0;
-              val_d = readbin(val_d, sas, swapit);
-
-              if (debug && i == 0)
-                Rcpp::Rcout << val_d << std::endl;
-
-              if (debug && i == 0)
-                Rcpp::Rcout << "writing: " << i << "/" << col << std::endl;
-
-              if (std::isnan(val_d))
-                REAL(VECTOR_ELT(df,col))[i] = check_na(val_d, convert, debug);
-              else
-                REAL(VECTOR_ELT(df,col))[i] = val_d;
-            } else {
-              skipahead += wid;
-            }
-
-          }
-
-          if ((wid > 0) && (typ == 2)) {
-
-            if (keepr && keepc) {
-              if (skipahead > 0) {
-                sas.seekg(skipahead, sas.cur);
-                skipahead = 0;
-              }
-
-              std::string val_s(static_cast<size_t>(wid), ' ');
-              val_s = readstring(val_s, sas);
-
-              val_s.erase(val_s.find_last_not_of(' ') + 1);
-
-              if (debug && i == 0)
-                Rcpp::Rcout << val_s << std::endl;
-
-              if (debug && i == 0)
-                Rcpp::Rcout << "writing: " << i << "/" << col << std::endl;
-
-              if (empty_to_na && val_s.empty())
-                Rcpp::as<Rcpp::CharacterVector>(df[col])[i] = NA_STRING;
-              else
-                Rcpp::as<Rcpp::CharacterVector>(df[col])[i] = val_s;
-
-            } else {
-              skipahead += wid;
-            }
-          }
-
-        }
-
-        // end of row reached, skip to end if required
-        if (skipahead > 0) {
-          sas.seekg(skipahead, sas.cur);
-          skipahead = 0;
+          parse_row(rowbuf, df, i, ordered, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
         }
 
         // check if eof is reached sas.eof() did not work
-        if ((sas_size - sas.tellg()) == 0) {
+        if (pos + rowwidth == static_cast<uint64_t>(sas_size)) {
           break;
         }
 
@@ -2137,6 +2138,12 @@ Rcpp::List readsas(const char * filePath,
 
         std::streampos const unc_size = unc.tellg();
         unc.seekg(0, std::ios_base::beg);
+
+        if (nn == 0) readwidth = 0;
+        if (readwidth > static_cast<uint64_t>(unc_size))
+          Rcpp::stop("readbin: a binary read error occurred");
+        std::string rowbuf(static_cast<size_t>(readwidth), '\0');
+        uint64_t filepos = 0;
 
         auto i = -1;
         for (int64_t iii = 0; iii < n; ++iii) {
@@ -2161,105 +2168,23 @@ Rcpp::List readsas(const char * filePath,
           valid[static_cast<size_t>(iii)] = true;
           deleted[static_cast<size_t>(iii)] = false;
 
-          auto skipahead = 0;
-          for (auto j = 0; j < k; ++j) {
+          // rows may be padded beyond the last column
+          uint64_t const pos = static_cast<uint64_t>(iii) * rowlength;
 
-            size_t const ord = static_cast<size_t>(ordered[static_cast<size_t>(j)]);
-            int32_t const wid = colwidth.at(ord);
-            int32_t const typ = vartyps.at(ord);
-            R_xlen_t const col = static_cast<R_xlen_t>(cvec.at(ord));
+          if (keepr && readwidth > 0) {
+            if (pos > filepos && pos - filepos < 65536)
+              unc.ignore(static_cast<std::streamsize>(pos - filepos));
+            else if (pos != filepos)
+              unc.seekg(static_cast<std::streamoff>(pos), unc.beg);
+            if (!unc.read(&rowbuf[0], static_cast<std::streamsize>(readwidth)))
+              Rcpp::stop("readbin: a binary read error occurred");
+            filepos = pos + readwidth;
 
-            bool keepc = col >= 0;
-
-            if (debug && i == 0) {
-              Rcpp::Rcout << col << " : " << wid << " : " << typ << std::endl;
-              Rcpp::Rcout << "row i / iii / keepr: " << i << " " << iii <<" " << keepr << std::endl;
-            }
-
-            if ((wid > 0) && (wid < 8) && (typ == 1)) {
-
-              if (keepr && keepc) {
-
-                if (skipahead > 0) {
-                  unc.seekg(skipahead, std::ios_base::cur);
-                  skipahead = 0;
-                }
-
-                double val_d = 0.0;
-                val_d = readbinlen(val_d, unc, 0, wid);
-
-                if (debug && i == 0)
-                  Rcpp::Rcout << val_d << std::endl;
-
-                if (std::isnan(val_d))
-                  REAL(VECTOR_ELT(df,col))[i] = check_na(val_d, convert, debug);
-                else
-                  REAL(VECTOR_ELT(df,col))[i] = val_d;
-              } else {
-                skipahead += wid;
-              }
-
-            }
-
-            if ((wid == 8) && (typ == 1)) {
-
-              if (keepr && keepc) {
-
-                if (skipahead > 0) {
-                  unc.seekg(skipahead, std::ios_base::cur);
-                  skipahead = 0;
-                }
-
-                double val_d = 0.0;
-                val_d = readbin(val_d, unc, swapit);
-
-                if (debug && i == 0)
-                  Rcpp::Rcout << val_d << std::endl;
-
-                if (std::isnan(val_d))
-                  REAL(VECTOR_ELT(df,col))[i] = check_na(val_d, convert, debug);
-                else
-                  REAL(VECTOR_ELT(df,col))[i] = val_d;
-              } else {
-                skipahead += wid;
-              }
-
-            }
-
-            if ((wid > 0) && (typ == 2)) {
-
-              if (keepr && keepc) {
-
-                if (skipahead > 0) {
-                  unc.seekg(skipahead, std::ios_base::cur);
-                  skipahead = 0;
-                }
-
-                std::string val_s(static_cast<size_t>(wid), ' ');
-                val_s = readstring(val_s, unc);
-
-                val_s.erase(val_s.find_last_not_of(' ') + 1);
-
-                if (debug && i == 0)
-                  Rcpp::Rcout << val_s << std::endl;
-
-                if (empty_to_na && val_s.empty())
-                  Rcpp::as<Rcpp::CharacterVector>(df[col])[i] = NA_STRING;
-                else
-                  Rcpp::as<Rcpp::CharacterVector>(df[col])[i] = val_s;
-
-              } else {
-                skipahead += wid;
-              }
-
-            }
+            parse_row(rowbuf, df, i, ordered, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
           }
 
-          // rows may be padded beyond the last column
-          unc.seekg(static_cast<std::streamoff>(static_cast<uint64_t>(iii + 1) * rowlength), unc.beg);
-
           // check if eof is reached unc.eof() did not work
-          if ((unc_size - unc.tellg()) == 0) {
+          if (pos + rowlength == static_cast<uint64_t>(unc_size)) {
             break;
           }
 

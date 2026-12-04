@@ -85,7 +85,12 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   row_names <- attr(data, "rvec") + 1
 
   # only if a row was returned
-  if (nrow(data)) row.names(data) <- row_names
+  # row.names<- checks for duplicates, this takes long for large data
+  if (is.null(select.rows)) {
+    attr(data, "row.names") <- .set_row_names(length(row_names))
+  } else if (nrow(data)) {
+    row.names(data) <- row_names
+  }
 
   if (rownames) {
     rownames(data) <- data[[1]]
