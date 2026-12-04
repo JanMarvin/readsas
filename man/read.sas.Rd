@@ -15,7 +15,8 @@ read.sas(
   rownames = FALSE,
   empty_to_na = FALSE,
   convert = FALSE,
-  catalog = NULL
+  catalog = NULL,
+  password = NULL
 )
 }
 \arguments{
@@ -45,6 +46,9 @@ allows to convert \code{""} to \code{NA_character_} when importing.}
 result of \code{\link[=read.sas7bcat]{read.sas7bcat()}}. Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.}
+
+\item{password}{a password of a protected data set. A message is printed if it matches neither
+the read, write nor alter password. The data is read either way, as it is not encrypted.}
 }
 \description{
 \code{read.sas} is a general function for reading sas7bdat files.

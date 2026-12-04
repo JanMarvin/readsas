@@ -30,6 +30,8 @@
 #' result of [read.sas7bcat()]. Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
+#' @param password a password of a protected data set. A message is printed if it matches neither
+#' the read, write nor alter password. The data is read either way, as it is not encrypted.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
@@ -45,7 +47,7 @@
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
-                     catalog = NULL) {
+                     catalog = NULL, password = NULL) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -59,6 +61,18 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
   if (!file.exists(filepath))
     return(message("File not found."))
+
+  if (!is.null(password)) {
+    if (!is.character(password) || length(password) != 1 || is.na(password))
+      stop("password must be a single string")
+    stored <- file_passwords(filepath)
+    pw <- toupper(password)
+    ch <- strsplit(pw, "")[[1]]
+    valid <- length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_"))
+    # the data is not encrypted and can be read without the password
+    if (!all(is.na(stored)) && !(valid && password_hash(pw) %in% stored))
+      message("wrong password, the data set is read anyway")
+  }
 
 
   # some select.row checks
@@ -409,4 +423,23 @@ as_datetime <- function(x) {
   secs[late] <- secs[late] - 24 * 60 * 60
   secs[later] <- secs[later] - 24 * 60 * 60
   secs
+}
+
+# stored values of the read, write and alter passwords of a sas7bdat file, NA if
+# there is none or the file is not a sas7bdat file
+file_passwords <- function(filepath) {
+  header <- readBin(filepath, "raw", 312)
+  if (length(header) < 312 || !identical(header[13:16], as.raw(c(0xc2, 0xea, 0x81, 0x60))))
+    return(rep(NA_real_, 3))
+
+  # 4 bytes of salt, followed by the three passwords XORed with it
+  offset <- 288 + 4 * (header[33] == charToRaw("3")) + 4 * (header[36] == charToRaw("3"))
+  salt <- header[offset + 1:4]
+  stored <- vapply(1:3, function(i) {
+    sum(as.integer(xor(header[offset + 4 * i + 1:4], salt)) * 256^(0:3))
+  }, 0)
+
+  # "LNoe" is no password, some files not written by SAS use 0
+  stored[stored %in% c(0, 0x656F4E4C)] <- NA
+  stored
 }

@@ -25,6 +25,12 @@ readsas7bcat <- function(filePath) {
     .Call(`_readsas_readsas7bcat`, filePath)
 }
 
+#' @keywords internal
+#' @noRd
+password_hash <- function(pw) {
+    .Call(`_readsas_password_hash`, pw)
+}
+
 #' Writes the binary SAS file
 #'
 #' @param filePath The full systempath to the sas7bdat file you want to export.
@@ -36,8 +42,8 @@ readsas7bcat <- function(filePath) {
 #' @param dateval timestamp
 #' @keywords internal
 #' @noRd
-writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32) {
-    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32))
+writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords) {
+    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords))
 }
 
 writesas7bcat <- function(formats, platform, created) {

@@ -24,17 +24,51 @@
 #'@param in_place by default a temporary file is written next to `filepath` and renamed once it
 #' is complete, a failed or interrupted write leaves an existing file as it was. If `TRUE` the
 #' file is written directly, which needs less disk space and keeps its owner and permissions.
+#'@param password optional passwords of the data set. A single unnamed value is used to read,
+#' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
+#' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
+#' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
+#' [read.sas()], can read the file without it. An existing file with a password is only replaced
+#' if the new passwords match its own or if the new file has none.
 #'
 #'@useDynLib readsas, .registration=TRUE
 #'
 #'@export
 write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
-                      dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE) {
+                      dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
+                      password = NULL) {
 
   filepath <- path.expand(filepath)
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
   if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
+
+  passwords <- c(read = "", write = "", alter = "")
+  if (!is.null(password)) {
+    pw_names <- names(password)
+    if (!is.character(password) || anyNA(password) || length(password) == 0 ||
+          (is.null(pw_names) && length(password) != 1) ||
+          (!is.null(pw_names) && (!all(pw_names %in% names(passwords)) || anyDuplicated(pw_names))))
+      stop("password must be a single value or named read, write and alter")
+    # the messages must not contain the passwords
+    valid <- vapply(strsplit(toupper(password), ""), function(ch) {
+      length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_")) && !ch[1] %in% 0:9
+    }, NA)
+    if (!all(valid))
+      stop("passwords must have up to 8 letters, digits or underscores and not start with a digit")
+    if (is.null(pw_names)) pw_names <- names(passwords)
+    passwords[pw_names] <- toupper(password)
+  }
+
+  # a protected file is not replaced by one with other passwords
+  if (!is.null(password) && file.exists(filepath) && !dir.exists(filepath)) {
+    old <- file_passwords(filepath)
+    new <- vapply(passwords, function(p) if (nzchar(p)) password_hash(p) else NA_real_, 0)
+    same <- old == new
+    if (!all(is.na(old)) && (any(!same, na.rm = TRUE) || !any(same, na.rm = TRUE)))
+      stop("the existing file is protected with another password. Use its password, write without one ",
+           "or delete the file first")
+  }
 
   if (missing(varlabels)) {
     varlabels <- rep("", ncol(dat))
@@ -241,7 +275,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   writesas(target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
-           dateval = as_datetime(Sys.time()), encoding32 = encoding)
+           dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords)
 
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
