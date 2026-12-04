@@ -231,9 +231,14 @@ test_that("compressed files are written", {
   expect_error(write.sas(df, tempfile(), compress = 3), "compress")
 })
 
-test_that("rows wider than a page are rejected", {
-  df <- data.frame(s = paste(rep_len(c(letters, 0:9), 20000), collapse = ""))
-  expect_error(write.sas(df, tempfile(), compress = 1, bit32 = TRUE), "wider than a page")
+test_that("the page size is increased to hold a row", {
+  df <- data.frame(i = seq_len(20), s = strrep("x", 6000))
+  fl <- tempfile()
+  for (compress in 0:1) {
+    write.sas(df, fl, compress = compress, bit32 = TRUE, size = c(1024, 4096))
+    expect_equal(readBin(fl, "integer", 51)[51], 6144L)
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+  }
 })
 
 test_that("compression is detected if the column text is not on page one", {

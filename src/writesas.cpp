@@ -278,9 +278,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   uint32_t const page_header = bit32 ? 24 : 40;
   uint32_t const pointer_size = 3 * il;
   uint32_t const trail = bit32 ? 8 : 12;
-  uint32_t const page_size = static_cast<uint32_t>(pagesize);
-  // text offsets are signed 16 bit integers
-  uint32_t const max_subheader = std::min<uint32_t>(32676, page_size - page_header - 2 * pointer_size);
   // rows hold the numeric columns first and are padded to 8 bytes
   uint64_t rowlength = 0;
   std::vector<uint64_t> col_offset(k);
@@ -297,6 +294,15 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
   if (any_numeric)
     rowlength = (rowlength + 7) / 8 * 8;
+
+  // a page has to hold at least one row
+  uint64_t const min_page_size = page_header + 2 * pointer_size + rowlength;
+  if (min_page_size > 65536 * 16)
+    stop("row is wider than a page");
+  uint32_t const page_size = static_cast<uint32_t>(
+    std::max(static_cast<uint64_t>(pagesize), (min_page_size + 1023) / 1024 * 1024));
+  // text offsets are signed 16 bit integers
+  uint32_t const max_subheader = std::min<uint32_t>(32676, page_size - page_header - 2 * pointer_size);
 
   // column text: names, labels and formats, split over as many blocks as needed
   std::vector<std::string> text(1);
@@ -533,8 +539,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         stop("pagesize is too small");
       page_first.push_back(i);
       used = page_header + pointer_size;
-      if (used + need > page_size)
-        stop("row is wider than a page");
     }
     used += need;
     sh_page[i] = static_cast<uint32_t>(page_first.size());
@@ -587,9 +591,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     mix_pad = 0;
 
   uint64_t const rows_per_page = 8 * static_cast<uint64_t>(page_size - page_header) / (8 * rowlength + 1);
-  if (rows_on_mix < plain_rows && rows_per_page == 0)
-    stop("row is wider than a page");
-
   uint64_t data_pages = 0, rows_on_last = 0;
   if (rows_on_mix < plain_rows) {
     data_pages = (n - rows_on_mix + rows_per_page - 1) / rows_per_page;
@@ -602,6 +603,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     uint64_t const meta_used = page_header + (meta_end + 1) * pointer_size + meta_bytes;
     mix_capacity = meta_used < page_size ? 8 * (page_size - meta_used) / (8 * rowlength + 1) : 0;
   }
+  // SAS never writes zero here, random access fails otherwise
+  mix_capacity = std::max<uint64_t>(mix_capacity, 1);
 
   // block counts are 16 bit integers
   if (std::max(rows_per_page, mix_pointers + rows_on_mix) > 65535 && (data_pages > 0 || rows_on_mix > 0))
@@ -856,7 +859,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(modified2, sas, swapit);
 
     writebin(headersize, sas, swapit);
-    writebin(pagesize, sas, swapit);
+    writebin(static_cast<int32_t>(page_size), sas, swapit);
 
     if (bit32)
       writebin(static_cast<int32_t>(total_pages), sas, swapit);
