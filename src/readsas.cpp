@@ -146,7 +146,8 @@ Rcpp::List readsas(const char * filePath,
     int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
       addtextoff = 0, fmtkey = 0, fmtkey2 = 0,
       fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
-    int16_t PAGE_TYPE = 0, BLOCK_COUNT = 0, SUBHEADER_COUNT = 0;
+    int16_t PAGE_TYPE = 0;
+    uint16_t BLOCK_COUNT = 0, SUBHEADER_COUNT = 0;
 
     uint32_t pageseqnum32 = 0;
 
@@ -754,8 +755,10 @@ Rcpp::List readsas(const char * filePath,
             page0not = (PAGE_TYPE == 0) &&  (potabs[sc].SH_LEN == rowlength);
 
           int64_t sas_offset = alignval;
-          if (! ((potabs[sc].COMPRESSION == 4) |
-              (PAGE_TYPE == -28672) ) ) {
+          // rows can be shorter than a signature
+          if (! ((potabs[sc].COMPRESSION == 4) ||
+              (PAGE_TYPE == -28672) ||
+              (isrow && potabs[sc].SH_LEN < static_cast<uint64_t>(alignval)) ) ) {
             if (u64 == 4) {
               sas_offset = readbin(sas_offset, src, swapit);
             } else {
