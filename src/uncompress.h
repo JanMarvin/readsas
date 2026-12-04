@@ -91,8 +91,10 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
         }
     }
 
-    if (res.size() != reslen)
+    if (res.size() != reslen) {
         Rcpp::warning("SASYZCRL: string size %d != %d\n", res.size(), reslen);
+        res.resize(static_cast<size_t>(reslen), '\0');
+    }
 
     return res;
 }
