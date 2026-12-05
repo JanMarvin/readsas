@@ -139,7 +139,6 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   attr(data, "ifmt32")   <- attr(data, "ifmt32")[cvec]
   attr(data, "colwidth") <- attr(data, "colwidth")[cvec]
   attr(data, "vartyps")  <- attr(data, "vartyps")[cvec]
-  attr(data, "c8vec")    <- attr(data, "c8vec")[cvec]
 
 
   # override encoding argument if file contains no valid information

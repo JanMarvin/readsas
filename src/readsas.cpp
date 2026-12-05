@@ -177,7 +177,6 @@ Rcpp::List readsas(const char * filePath,
     std::vector<idxofflen> fmt;
     std::vector<idxofflen> lbl;
     std::vector<idxofflen> unk;
-    std::vector<int16_t> c8vec;
 
     std::vector<double> fmt32s;
     std::vector<double> ifmt32s;
@@ -1778,48 +1777,7 @@ Rcpp::List readsas(const char * filePath,
                 Rcpp::Rcout << "-------- case 8 "<< sas.tellg() << std::endl;
               // #nocov end
 
-              int16_t cls = 0;
-              int64_t lenremain = 0;
-
-              unk32 = readbin(unk32, sas, swapit); // unkown large number
-              unk16 = readbin(unk16, sas, swapit); // 0
-              unk16 = readbin(unk16, sas, swapit); // 0
-
-              if (u64 == 4) {  // lenremain
-                lenremain = readbin(lenremain, sas, swapit);
-              } else {
-                lenremain = readbin((int32_t)lenremain, sas, swapit);
-              }
-
-              // #nocov start
-              if (debug)
-                Rcpp::Rcout << "lenremain "<< lenremain << std::endl; // 92
-              // #nocov end
-
-              unk16 = readbin(unk16, sas, swapit);
-              cls = readbin(cls, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);  // 3233
-              unk16 = readbin(unk16, sas, swapit);  // 3233
-              unk16 = readbin(unk16, sas, swapit);  // 3233
-
-              lenremain -= 14;
-
-              for (auto cl = 0; cl < cls; ++cl) {
-                int16_t res = 0;
-                res = readbin(res, sas, swapit);
-                c8vec.push_back(res);
-              }
-
-              // 8
-              unk16 = readbin((int8_t)unk16, sas, swapit); // 0
-              unk16 = readbin((int8_t)unk16, sas, swapit); // 0
-              unk16 = readbin((int8_t)unk16, sas, swapit); // 0
-              unk16 = readbin((int8_t)unk16, sas, swapit); // 0
-
               break;
-
             }
 
           case 9:
@@ -2074,7 +2032,6 @@ Rcpp::List readsas(const char * filePath,
 
     // shrink variables to selected size
 
-    std::vector<int16_t> c8vec_kk;
     std::vector<int32_t> vartyps_kk, colwidth_kk;
     std::vector<double> fmt32s_kk, ifmt32s_kk, fmtkeys_kk;
 
@@ -2083,7 +2040,6 @@ Rcpp::List readsas(const char * filePath,
       // keep both vartyps and vartyps_kk
       for(std::size_t i = 0; i < vartyps.size(); ++i) {
         if(cvec[i] >= 0) {
-          if (i < c8vec.size()) c8vec_kk.push_back(c8vec[i]);
           vartyps_kk.push_back(vartyps[i]);
           colwidth_kk.push_back(colwidth[i]);
           if (i < fmtkeys.size()) {
@@ -2093,7 +2049,6 @@ Rcpp::List readsas(const char * filePath,
           }
         }
       }
-      c8vec  = std::move(c8vec_kk);
       fmt32s  = std::move(fmt32s_kk);
       ifmt32s = std::move(ifmt32s_kk);
       fmtkeys = std::move(fmtkeys_kk);
@@ -2451,7 +2406,6 @@ Rcpp::List readsas(const char * filePath,
     df.attr("deleted_rows") = delobs;
     df.attr("colwidth") = colwidth_kk;
     df.attr("vartyps") = vartyps_kk;
-    df.attr("c8vec") = c8vec;
 
     df.attr("headersize") = headersize;
     df.attr("pagesize") = pagesize;
