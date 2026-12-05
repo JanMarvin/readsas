@@ -9,8 +9,8 @@
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
 #' neither file identifies the other. An index is only used if the data set
-#' declares an index with this number and these variables, the modification times
-#' of both files match and the rows it lists exist. A warning is given if its
+#' declares an index with this number and these variables, the time stamps of
+#' both files fit and the rows it lists exist. A warning is given if its
 #' number of entries does not match the number of rows. An index passing these
 #' checks can still be a wrong one and list wrong rows or miss some. If this
 #' matters, read the data without the index and select the rows afterwards.
@@ -139,9 +139,11 @@ lookup_rows <- function(filepath, keys, password, scan) {
     # the first value of select.rows reads no rows, only the rows of the records are located
     data <- readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
 
-    # SAS writes both files together, the time stamps differ by milliseconds
-    if (abs(attr(data, "modified") - attr(rids, "modified")) > 1)
-      stop("the modification times of the index and the data set differ")
+    # The data set is created before the index and stamped after it. Building the
+    # index takes a while, so the data set can be much newer than the index
+    if (attr(data, "created") > attr(rids, "created") + 1 ||
+        attr(rids, "modified") > attr(data, "modified") + 1)
+      stop("the time stamps of the index and the data set do not fit")
 
     # number and columns of the index
     if (!any(vapply(attr(data, "indexes"), identical, NA, as.integer(c(index$tree[3], index$variables)))))
