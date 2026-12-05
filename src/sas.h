@@ -110,6 +110,32 @@ inline std::string int_to_hex (T val) {
   return (res);
 }
 
+// column list: the upper case name in blocks of 4 bytes combined with xor. SAS
+// upper cases other letters too. This is done for ASCII and, in UTF-8, for the
+// letters U+00C0 to U+00FF. Returns false for names with any other character
+inline bool name_hash(std::string const &name, bool utf8, uint32_t &hash) {
+  std::string upper = name;
+  for (size_t b = 0; b < upper.size(); ++b) {
+    unsigned char const c = static_cast<unsigned char>(upper[b]);
+    if (c >= 'a' && c <= 'z') {
+      upper[b] = static_cast<char>(c - 'a' + 'A');
+    } else if (c >= 128) {
+      if (!utf8 || c != 0xC3 || b + 1 == upper.size()) return false;
+      unsigned char const d = static_cast<unsigned char>(upper[++b]);
+      if (d == 0xBF) {  // y with diaeresis, its upper case is U+0178
+        upper[b - 1] = static_cast<char>(0xC5);
+        upper[b] = static_cast<char>(0xB8);
+      } else if (d >= 0xA0 && d != 0xB7) {  // 0xB7 is the division sign
+        upper[b] = static_cast<char>(d - 0x20);
+      }
+    }
+  }
+  hash = 0;
+  for (size_t b = 0; b < upper.size(); ++b)
+    hash ^= static_cast<uint32_t>(static_cast<unsigned char>(upper[b])) << (8 * (b % 4));
+  return true;
+}
+
 inline std::string SASEncoding(uint8_t encval) {
 
   std::string enc = "";

@@ -11,8 +11,11 @@
 #'
 #' Input files may contain deleted rows that are marked as deleted instead of
 #' being removed from the input data. These are removed on import, if you still
-#' need them look at `remove_deleted`. Formats, labels and additional file
-#' information are available with `attributes()`.
+#' need them look at `remove_deleted`. Formats and informats (e.g. `DATETIME22.3`),
+#' labels and additional file information are available with `attributes()`.
+#' The attribute `name_hash` tells whether all variable names are found in the
+#' hash table of the names stored in the file. It is `NA` if the file has no such
+#' table or a variable name contains characters it cannot be checked for.
 #'
 #' @param file file to read
 #' @param debug print debug information
@@ -20,7 +23,8 @@
 #' @param recode default is `TRUE`
 #' @param select.rows \emph{integer.} Vector of rows to import. Minimum 0. Rows
 #' imported are sorted. If 0 is in `select.rows`, zero rows are returned.
-#' @param select.cols \emph{character:} Vector of variables to select.
+#' @param select.cols \emph{character or integer:} Variables to select, by name or
+#' position. They are returned in the order of the file.
 #' @param remove_deleted logical if deleted rows should be removed from data
 #' @param rownames first column will be used as rowname and removed from data
 #' @param empty_to_na logical. In SAS empty characters are missing. this option
@@ -90,12 +94,20 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   }
 
-  if (!is.null(select.cols) && !is.character(select.cols)) {
-    return(message("select.cols must be of type character"))
-  }
-
   tempstr <- tempfile()
   on.exit(unlink(tempstr), add = TRUE)
+
+  if (is.numeric(select.cols)) {
+    # no rows are read, only the names of the variables
+    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE))
+    select.cols <- variables[select.cols]
+    if (anyNA(select.cols)) stop("select.cols is out of range")
+  }
+
+  if (!is.null(select.cols) && !is.character(select.cols)) {
+    return(message("select.cols must be of type character or numeric"))
+  }
+
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
                   tempstr, convert)
 
@@ -125,12 +137,16 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   formats <- attr(data, "formats") <- attr(data, "formats")[cvec]
 
   attr(data, "varnames") <- attr(data, "varnames")[cvec]
-  attr(data, "fmtkeys")  <- attr(data, "fmtkeys")[cvec]
-  attr(data, "fmt32")    <- attr(data, "fmt32")[cvec]
-  attr(data, "ifmt32")   <- attr(data, "ifmt32")[cvec]
+  informats <- attr(data, "informats")[cvec]
+  fmt_width  <- attr(data, "fmt_width")[cvec]
+  fmt_decim  <- attr(data, "fmt_decim")[cvec]
+  ifmt_width <- attr(data, "ifmt_width")[cvec]
+  ifmt_decim <- attr(data, "ifmt_decim")[cvec]
+  attr(data, "fmt_width") <- attr(data, "fmt_decim") <- NULL
+  attr(data, "ifmt_width") <- attr(data, "ifmt_decim") <- NULL
+  attr(data, "dataset") <- trimws(attr(data, "dataset"), "right", whitespace = "[ ]")
   attr(data, "colwidth") <- attr(data, "colwidth")[cvec]
   attr(data, "vartyps")  <- attr(data, "vartyps")[cvec]
-  attr(data, "c8vec")    <- attr(data, "c8vec")[cvec]
 
 
   # override encoding argument if file contains no valid information
@@ -147,49 +163,19 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   if (convert_dates) {
-    # TODO formula to create possible date formats?
-    dates <- c(
-      "b8601da", "e8601da", "date", "day", "ddmmyy", "ddmmyyb", "ddmmyyc",
-      "ddmmyyd", "ddmmyyn", "ddmmyyp", "ddmmyys", "eurdfdd", "eurdfde",
-      "eurdfdn", "eurdfdwn", "eurdfmy", "eurdfwdx", "eurdfmn", "eurdfwkx",
-      "eurdfmn", "eurdfwkx", "weekdate", "weekdatx", "weekday", "downame",
-      "worddate", "worddatx", "julday", "julian", "nengo", "pdjulg", "pdjuli",
-      "yymm", "yymmc", "yymmd", "yymmn", "yymmp", "yymms", "yymmdd",
-      "yymmddb", "yymmddc", "yymmddd", "yymmddn", "yymmddp", "yymmdds",
-      "yymon", "yyq", "yyqc", "yyqd", "yyqp", "yyqs", "yyqn", "yyqr",
-      "yyqrc", "yyqrd", "yyqrp", "yyqrs", "yyqrn", "year",
-      "mmddyy", "mmddyyb", "mmddyyc", "mmddyyd", "mmddyyn", "mmddyyp",
-      "mmddyys", "mmyy", "mmyyc", "mmyyd", "mmyyn", "mmyyp", "mmyys",
-      "monname", "month", "monyy", "qtr", "qtrr", "minguo", "is8601da",
-      "nldate", "weeku", "weekv", "weekw"
-    )
-
-    vars <- which(toupper(formats) %in% toupper(dates))
+    vars <- which(toupper(formats) %in% toupper(date_formats))
 
     for (var in vars) {
       data[[var]] <- convert_to_date(data[[var]])
     }
 
-    datetime <- c(
-      "e8601dn", "e8601dt", "e8601dx", "e8601dz", "e8601lx", "b8601dn",
-      "b8601dt", "b8601dx", "b8601dz", "b8601lx", "dateampm", "datetime",
-      "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm", "is8601dn",
-      "is8601dt", "is8601dz", "nldatm", "eurdfdt"
-    )
-
-    vars <- which(toupper(formats) %in% toupper(datetime))
+    vars <- which(toupper(formats) %in% toupper(datetime_formats))
 
     for (var in vars) {
       data[[var]] <- convert_to_datetime(data[[var]])
     }
 
-    time <- c(
-      "time", "timeampm", "tod", "hhmm", "hour", "mmss", "systime",
-      "b8601tm", "b8601tx", "b8601tz", "b8601lz", "e8601tm", "e8601tx",
-      "e8601tz", "e8601lz", "is8601tm", "is8601tz", "is8601lz", "nltime"
-    )
-
-    vars <- which(toupper(formats) %in% toupper(time))
+    vars <- which(toupper(formats) %in% toupper(time_formats))
 
     for (var in vars) {
       # tod shows the time of day of a datetime value
@@ -203,11 +189,22 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     vars <- which(vapply(data, is.character, logical(1)))
 
-    data[vars] <- mapply(stringi::stri_encode, data[vars], MoreArgs = list(from = encoding),
-                         SIMPLIFY = FALSE)
+    # most encodings keep the ASCII bytes, then only other strings need conversion
+    ascii <- rawToChar(as.raw(1:127))
+    ascii_kept <- identical(stringi::stri_encode(ascii, from = encoding), ascii)
+
+    for (var in vars) {
+      x <- data[[var]]
+      todo <- if (ascii_kept) which(!stringi::stri_enc_isascii(x)) else seq_along(x)
+      x[todo] <- stringi::stri_encode(x[todo], from = encoding)
+      data[[var]] <- x
+    }
 
     labels <- stringi::stri_encode(labels, from = encoding)
     attr(data, "labels") <- labels
+    attr(data, "varnames") <- stringi::stri_encode(attr(data, "varnames"), from = encoding)
+    attr(data, "dataset") <- stringi::stri_encode(attr(data, "dataset"), from = encoding)
+    attr(data, "dataset_label") <- stringi::stri_encode(attr(data, "dataset_label"), from = encoding)
 
     names(data) <- stringi::stri_encode(names(data), from = encoding)
 
@@ -342,6 +339,15 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     }
 
   }
+
+  # formats and informats as written in SAS, e.g. BEST12. or DATETIME22.3
+  strings <- sprintf("%s%s.%s", formats, ifelse(fmt_width > 0, fmt_width, ""), ifelse(fmt_decim > 0, fmt_decim, ""))
+  strings[!nzchar(formats) & fmt_width == 0 & fmt_decim == 0] <- ""
+  attr(data, "formats") <- strings
+  strings <- sprintf("%s%s.%s", informats, ifelse(ifmt_width > 0, ifmt_width, ""), ifelse(ifmt_decim > 0, ifmt_decim, ""))
+  strings[!nzchar(informats) & ifmt_width == 0 & ifmt_decim == 0] <- ""
+  attr(data, "informats") <- strings
+  attr(data, "varnames") <- names(data)
 
   data
 }

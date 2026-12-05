@@ -209,8 +209,7 @@ test_that("files written by SAS are read", {
     expect_equal(attr(got, "compression"), files[[name]])
     expect_equal(got[names(exp)], exp, ignore_attr = TRUE)
     expect_equal(as.numeric(got$t), secs)
-    expect_equal(attr(got, "formats"), c("BEST", "BEST", "", "", "", "DATE", "DATETIME"))
-    expect_equal(attr(got, "fmt32"), c(32, 32, 0, 0, 0, 9, 22.3))
+    expect_equal(attr(got, "formats"), c("BEST32.", "BEST32.", "", "", "", "DATE9.", "DATETIME22.3"))
   }
 })
 
@@ -220,7 +219,9 @@ test_that("input is checked", {
 
   expect_message(read.sas("~/does_not_exist.sas7bdat"), "File not found")
   expect_message(read.sas(fl, select.rows = "a"), "select.rows must be of type numeric")
-  expect_message(read.sas(fl, select.cols = 1), "select.cols must be of type character")
+  expect_message(read.sas(fl, select.cols = TRUE), "select.cols must be of type character")
+  expect_equal(read.sas(fl, select.cols = 2), read.sas(fl)["dist"], ignore_attr = TRUE)
+  expect_error(read.sas(fl, select.cols = 1000), "out of range")
   expect_error(read.sas(fl, select.rows = -1), "select.rows must be >= 0")
   expect_warning(got <- read.sas(fl, select.rows = 49:60), "Reducing select.rows")
   expect_equal(got$speed, c(24, 25))

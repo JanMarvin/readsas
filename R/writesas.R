@@ -1,5 +1,14 @@
 #' write.sas
 #'
+#'@description Data returned by [read.sas()] is written with the formats, informats,
+#' variable labels, lengths, data set name and label, encoding, compression and page
+#' sizes of the file it was read from. Arguments take precedence. These are stored as
+#' attributes of the data frame. Selecting columns with `[` removes them, selecting rows
+#' keeps them.
+#'
+#' Not carried over are indexes, sort information, constraints, passwords, deleted rows,
+#' fractions of seconds of times and the date part of values with a `TOD` format.
+#'
 #'@author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 #'
 #'@param dat data frame to save
@@ -54,6 +63,36 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   platform <- match.arg(platform)
   catalog_path <- if (endsWith(tolower(filepath), ".sas7bdat")) substr(filepath, 1, nchar(filepath) - 9) else filepath
   catalog_path <- paste0(catalog_path, ".sas7bcat")
+
+  # data read from a sas7bdat file is written as it was, arguments take precedence
+  file_vars <- attr(dat, "varnames")
+  from_file <- inherits(dat, "data.frame") && !is.null(file_vars) && !is.null(attr(dat, "vartyps"))
+  file_pos <- if (from_file) match(names(dat), file_vars) else rep(NA_integer_, NCOL(dat))
+  file_formats <- file_informats <- rep(NA_character_, length(file_pos))
+  file_labels <- character(length(file_pos))
+  file_types <- file_widths <- rep(NA_integer_, length(file_pos))
+  if (from_file) {
+    file_formats <- attr(dat, "formats")[file_pos]
+    file_informats <- attr(dat, "informats")[file_pos]
+    file_labels <- attr(dat, "labels")[file_pos]
+    file_labels[is.na(file_labels)] <- ""
+    file_types <- attr(dat, "vartyps")[file_pos]
+    file_widths <- attr(dat, "colwidth")[file_pos]
+
+    if (missing(compress))
+      compress <- match(attr(dat, "compression"), c("SASYZCRL", "SASYZCR2"), nomatch = 0)
+    if (missing(bit32)) {
+      bit32 <- isTRUE(attr(dat, "bit32"))
+      if (missing(size)) size <- c(attr(dat, "headersize"), attr(dat, "pagesize"))
+    }
+    if (missing(encoding) && !inherits(try(sas_write_encoding(attr(dat, "encoding")), silent = TRUE), "try-error"))
+      encoding <- attr(dat, "encoding")
+    if (missing(dataset_name) && isTRUE(nzchar(attr(dat, "dataset"))))
+      dataset_name <- attr(dat, "dataset")
+    if (missing(dataset_label) && !is.null(attr(dat, "dataset_label")))
+      dataset_label <- attr(dat, "dataset_label")
+  }
+
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
   if (!overwrite && catalog && file.exists(catalog_path)) stop("file already exists: ", catalog_path)
   # an existing catalog might contain other formats
@@ -89,7 +128,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }
 
   if (missing(varlabels)) {
-    varlabels <- rep("", ncol(dat))
+    varlabels <- if (from_file) file_labels else rep("", ncol(dat))
   }
 
   if (missing(size)) {
@@ -166,6 +205,22 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     unlink(check)
   }
 
+  # names of the formats of the file without width and decimals
+  base <- tolower(vapply(strsplit(file_formats, ""), function(ch) {
+    paste(ch[seq_len(max(0, which(!ch %in% c(0:9, "."))))], collapse = "")
+  }, ""))
+
+  # times of a file are read as strings hh:mm:ss
+  for (i in which(file_types %in% 1 & base %in% time_formats & vapply(dat, is.character, NA))) {
+    x <- dat[[i]]
+    negative <- startsWith(x, "-") %in% TRUE
+    secs <- vapply(strsplit(substring(x, 1 + negative), ":", fixed = TRUE), function(part) {
+      if (length(part) == 3) sum(suppressWarnings(as.numeric(part)) * c(3600, 60, 1)) else NA_real_
+    }, 0)
+    secs[negative] <- -secs[negative]
+    if (all(!is.na(secs) | x %in% c(NA, ""))) dat[[i]] <- as.difftime(secs, units = "secs")
+  }
+
   # convert from factor
   ff <- vapply(dat, is.factor, logical(1))
   dat[ff] <- lapply(dat[ff], as.character)
@@ -190,6 +245,21 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   valid <- vapply(preferred, function(x) is.null(x) || (is.character(x) && length(x) == 1), logical(1))
   if (!all(valid)) stop("the format options must be character strings")
   preferred <- unlist(preferred)
+
+  # formats of the file, if they still fit the type of the column
+  if (from_file) {
+    fits <- !is.na(file_formats) & startsWith(file_formats, "$") == (type == "character")
+    fits[type == "date"] <- base[type == "date"] %in% date_formats
+    fits[type == "datetime"] <- base[type == "datetime"] %in% datetime_formats
+    fits[type == "time"] <- base[type == "time"] %in% time_formats
+    # no format in the file
+    none <- !is.na(file_formats) & !nzchar(file_formats) & type == "numeric" & file_types %in% 1
+    file_formats[none] <- "."
+    fits <- fits & nzchar(file_formats) | none
+    keep <- file_formats[fits]
+    names(keep) <- names(dat)[fits]
+    formats <- c(formats, keep[!names(keep) %in% names(formats)])
+  }
   formats <- c(formats, preferred[!names(preferred) %in% names(formats)])
 
   user_pos <- integer()
@@ -221,7 +291,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }
 
   # SAS cannot read a file with a format it does not know, unless a format catalog provides it
-  unknown <- !user_name %in% c(sas_formats, names(value_labels))
+  unknown <- nzchar(user_name) & !user_name %in% c(sas_formats, names(value_labels))
   if (any(unknown))
     warning("unknown SAS format, SAS needs a format catalog to read the file: ",
             paste0(unique(user_name[unknown]), collapse = ", "))
@@ -259,6 +329,10 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   colwidth <- vapply(dat, function(x) {
     if (is.character(x)) max(1L, nchar(x, type = "bytes")) else 8L
   }, integer(1))
+
+  # strings keep at least the length they had
+  longer <- vartypes == 2 & file_types %in% 2
+  colwidth[longer] <- pmax(colwidth[longer], file_widths[longer])
 
   if (any(colwidth > 32767L)) stop("character variables are limited to 32767 bytes")
 
@@ -300,6 +374,31 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   column_formats[vartypen] <- "HEX"
   width[vartypen] <- 2
 
+  # numbers stored with less than 8 bytes, unless this would change values
+  for (i in which(vartypes == 1 & file_types %in% 1 & file_widths %in% 3:7)) {
+    x <- as.numeric(dat[[i]])
+    x <- x[is.finite(x)]
+    bytes <- matrix(writeBin(x, raw(), endian = "little"), 8)
+    if (all(bytes[seq_len(8 - file_widths[i]), ] == 0))
+      colwidth[i] <- file_widths[i]
+    else
+      warning(names(dat)[i], " is stored with 8 bytes, ", file_widths[i], " would change values")
+  }
+
+  # informats of the file, if they still fit the type of the column
+  informat_name <- character(ncol(dat))
+  informat_width <- informat_decim <- integer(ncol(dat))
+  for (i in which(!is.na(file_informats) & nzchar(file_informats))) {
+    if (startsWith(file_informats[i], "$") != (vartypes[i] == 2)) next
+    chars <- strsplit(file_informats[i], "")[[1]]
+    dot <- max(which(chars == "."))
+    before <- chars[seq_len(dot - 1)]
+    last <- max(0, which(!before %in% 0:9))
+    informat_name[i] <- paste(before[seq_len(last)], collapse = "")
+    informat_width[i] <- as.integer(paste(c("0", before[seq_along(before) > last]), collapse = ""))
+    informat_decim[i] <- as.integer(paste(c("0", chars[seq_along(chars) > dot]), collapse = ""))
+  }
+
   user_name <- to_sas_encoding(user_name, to)
   if (anyNA(user_name)) stop("format names cannot be represented in ", to)
   column_formats[user_pos] <- user_name
@@ -328,6 +427,9 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "formats")   <- column_formats
   attr(dat, "width")     <- width
   attr(dat, "decim")     <- decim
+  attr(dat, "informats") <- to_sas_encoding(informat_name, to)
+  attr(dat, "iwidth")    <- informat_width
+  attr(dat, "idecim")    <- informat_decim
   attr(dat, "labels")    <- labels
   attr(dat, "varlabels") <- varlabels
   attr(dat, "dataset_name")  <- dataset_name

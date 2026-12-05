@@ -31,7 +31,8 @@ read.sas(
 \item{select.rows}{\emph{integer.} Vector of rows to import. Minimum 0. Rows
 imported are sorted. If 0 is in \code{select.rows}, zero rows are returned.}
 
-\item{select.cols}{\emph{character:} Vector of variables to select.}
+\item{select.cols}{\emph{character or integer:} Variables to select, by name or
+position. They are returned in the order of the file.}
 
 \item{remove_deleted}{logical if deleted rows should be removed from data}
 
@@ -63,8 +64,11 @@ provides functions to convert from sas7bdat to R.
 
 Input files may contain deleted rows that are marked as deleted instead of
 being removed from the input data. These are removed on import, if you still
-need them look at \code{remove_deleted}. Formats, labels and additional file
-information are available with \code{attributes()}.
+need them look at \code{remove_deleted}. Formats and informats (e.g. \code{DATETIME22.3}),
+labels and additional file information are available with \code{attributes()}.
+The attribute \code{name_hash} tells whether all variable names are found in the
+hash table of the names stored in the file. It is \code{NA} if the file has no such
+table or a variable name contains characters it cannot be checked for.
 }
 \examples{
 fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
