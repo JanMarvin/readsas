@@ -109,7 +109,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert)
+                  tempstr, convert, numeric(0))
 
   cvec <- ifelse(rownames, -1, substitute())
 

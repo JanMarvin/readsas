@@ -112,6 +112,7 @@ std::string sas_encoding(uint8_t encval) {
 //' @param empty_to_na logical convert '' to NA_character_
 //' @param tempstr filepath used for temp output when uncompressing
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
+//' @param rids sorted record references of an index (page * 65536 + record)
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -122,7 +123,8 @@ Rcpp::List readsas(const char * filePath,
                    Rcpp::Nullable<Rcpp::CharacterVector> selectcols_,
                    const bool empty_to_na,
                    std::string tempstr,
-                   const bool convert)
+                   const bool convert,
+                   Rcpp::NumericVector rids)
 {
 
   std::ifstream sas(filePath, std::ios::in | std::ios::binary | std::ios::ate);
@@ -542,8 +544,17 @@ Rcpp::List readsas(const char * filePath,
     if (selecting)
       wanted = selectrows_.get();
     int64_t outrow = 0;
-    auto keep_row = [&]() {
+    // row numbers of the requested record references, 0 if there is no such row
+    Rcpp::NumericVector ridrows(rids.size());
+    std::vector<uint16_t> page_sc(npages);
+    auto keep_row = [&](size_t page_index, size_t pointer) {
       int64_t const row = outrow++;
+      if (rids.size() > 0) {
+        double const rid = static_cast<double>(page_index + 1) * 65536.0 + static_cast<double>(pointer + 1);
+        Rcpp::NumericVector::iterator const it = std::lower_bound(rids.begin(), rids.end(), rid);
+        if (it != rids.end() && !(rid < *it))
+          ridrows[it - rids.begin()] = static_cast<double>(row + 1);
+      }
       return !selecting || any_keepr(wanted, row);
     };
 
@@ -627,6 +638,7 @@ Rcpp::List readsas(const char * filePath,
       page_type.push_back(PAGE_TYPE);
 
       rowsperpage[pg] = BLOCK_COUNT - SUBHEADER_COUNT;
+      page_sc[pg] = SUBHEADER_COUNT;
       totalrows += rowsperpage[pg];
       totalrowsvec[pg] = static_cast<uint32_t>(totalrows);
 
@@ -729,7 +741,7 @@ Rcpp::List readsas(const char * filePath,
 
           if (compr > 0 && sh_compr == 3) {
 
-            if (!keep_row())
+            if (!keep_row(pg, static_cast<size_t>(sc)))
               continue;
 
             uint64_t const mpage = potabs[sc].SH_OFF, midx = potabs[sc].SH_LEN;
@@ -770,7 +782,7 @@ Rcpp::List readsas(const char * filePath,
           if (compr > 0 && (sh_compr == 2 || sh_compr == 5 || sh_compr == 6 || sh_compr == 9 || sh_compr == 13))
             continue;
 
-          if (compr > 0 && sh_compr == 4 && !keep_row())
+          if (compr > 0 && sh_compr == 4 && !keep_row(pg, static_cast<size_t>(sc)))
             continue;
 
           // rows of compressed files are read from a copy of the page, because
@@ -861,7 +873,7 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
             // #nocov end
 
-            if (!keep_row())
+            if (!keep_row(pg, static_cast<size_t>(sc)))
               continue;
 
             src.seekg(srcpos, src.beg);
@@ -1925,6 +1937,20 @@ Rcpp::List readsas(const char * filePath,
 
     out.close();
 
+    // in uncompressed files the records follow the subheader pointers of a page
+    if (compr == 0) {
+      for (R_xlen_t r = 0; r < rids.size(); ++r) {
+        int64_t const page_index = static_cast<int64_t>(rids[r] / 65536.0) - 1;
+        if (page_index < 0 || page_index >= static_cast<int64_t>(npages))
+          continue;
+        size_t const p = static_cast<size_t>(page_index);
+        int64_t const rec = static_cast<int64_t>(rids[r] - static_cast<double>(page_index + 1) * 65536.0);
+        int64_t const on_page = rec - page_sc[p];
+        if (on_page >= 1 && on_page <= static_cast<int64_t>(rowsperpage[p]))
+          ridrows[r] = static_cast<double>(static_cast<int64_t>(totalrowsvec[p]) - static_cast<int64_t>(rowsperpage[p]) + on_page);
+      }
+    }
+
     // #nocov start
     if (debug)
       Rcpp::Rcout << "varnames ----------------------------" << std::endl;
@@ -2460,6 +2486,8 @@ Rcpp::List readsas(const char * filePath,
 
     df.attr("cvec") = cvec;
     df.attr("rvec") = rvec;
+    df.attr("ridrows") = ridrows;
+    df.attr("obs") = static_cast<double>(n);
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;
 
