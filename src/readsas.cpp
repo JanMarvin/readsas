@@ -2248,6 +2248,14 @@ Rcpp::List readsas(const char * filePath,
           if (page >= npages)
             Rcpp::stop("file has fewer rows than expected");
 
+          // the first row of a page, pages without rows are skipped. Its deletion
+          // marker is the one of the new page.
+          while (page + 1 < npages && totalrowsvec[page] == iii) {
+            ++page;
+            ii = 0;
+            firstpage = 1;
+          }
+
           // #nocov start
           if (debug && i == 0)
             Rcpp::Rcout << "page: " << page << std::endl;
@@ -2267,12 +2275,6 @@ Rcpp::List readsas(const char * filePath,
 
           valid[static_cast<size_t>(iii)] = true;
           // end handle delmarker
-
-          if (totalrowsvec[page] == iii) {
-            ++page;
-            ii = 0;
-            firstpage = 1;
-          }
         }
 
         if (page >= npages)
