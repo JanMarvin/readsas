@@ -545,9 +545,17 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
-  // column list, only used with more than one column
+  // column list: a hash table of the names to look up variables, only used with more
+  // than one column. Its size is a prime, a negative entry was passed by another name
   size_t const first_list = sh.size();
-  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(k) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(k);
+  uint32_t slots = std::max(k * 13 / 10, 2U);
+  for (uint32_t d = 2; d * d <= slots; ++d) {
+    if (slots % d == 0) {
+      ++slots;
+      d = 1;
+    }
+  }
+  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(slots) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(slots);
   if (k > 1 && list_len <= max_subheader) {
     std::string block(list_len, '\0');
     uint16_t const cols = static_cast<uint16_t>(k);
@@ -557,12 +565,31 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     put<uint16_t>(block, il + 8, static_cast<uint16_t>(list_len - 12 - 2 * il));
     size_t const head = 2 * il + 8;
     put<uint16_t>(block, head, cols);
-    put<uint16_t>(block, head + 2, cols);
+    put<uint16_t>(block, head + 2, static_cast<uint16_t>(slots));
     put<uint16_t>(block, head + 4, 1);
     put<uint16_t>(block, head + 6, cols);
+    std::vector<int16_t> table(slots, 0);
+    for (uint16_t i = 0; i < cols; ++i) {
+      std::string const name = Rcpp::as<std::string>(nvarnames[i]);
+      // the upper case name in blocks of 4 bytes combined with xor
+      uint32_t hash = 0;
+      for (size_t b = 0; b < name.size(); ++b) {
+        unsigned char c = static_cast<unsigned char>(name[b]);
+        if (c >= 'a' && c <= 'z')
+          c = static_cast<unsigned char>(c - 'a' + 'A');
+        hash ^= static_cast<uint32_t>(c) << (8 * (b % 4));
+      }
+      uint32_t pos = hash % slots;
+      uint32_t const step = std::max((hash / slots) % slots, 1U);
+      while (table[pos] != 0) {
+        table[pos] = static_cast<int16_t>(-std::abs(table[pos]));
+        pos = (pos + step) % slots;
+      }
+      table[pos] = static_cast<int16_t>(i + 1);
+    }
     size_t const entries = 2 * il + 22;
-    for (uint16_t i = 0; i < cols; ++i)
-      put<uint16_t>(block, entries + 2 * static_cast<size_t>(i), static_cast<uint16_t>(i + 1));
+    for (uint32_t i = 0; i < slots; ++i)
+      put<int16_t>(block, entries + 2 * static_cast<size_t>(i), table[i]);
     sh.push_back(block);
     sh_type.push_back(1);
   }
