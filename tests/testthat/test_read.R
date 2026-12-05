@@ -340,3 +340,25 @@ test_that("page counts beyond the file size are rejected", {
   expect_error(read.sas(tmp), "pagecount does not match the file size")
 
 })
+
+test_that("selected rows of compressed files equal those of the full data", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  set.seed(1)
+  n <- 3000
+  # compressible and incompressible rows
+  x <- data.frame(a = seq_len(n) + 0.5, b = vapply(seq_len(n), function(i) {
+    if (i %% 3) strrep("b", 100) else paste(sample(letters, 100, TRUE), collapse = "")
+  }, ""))
+
+  for (compress in 1:2) {
+    write.sas(x, fl, compress = compress, size = c(4096, 4096))
+    for (rows in list(1, n, c(1, 2, 3), c(5, 1500, 1501, 2999), (n - 9):n, sort(sample(n, 100)))) {
+      got <- read.sas(fl, select.rows = rows)
+      expect_equal(got$a, x$a[rows])
+      expect_equal(got$b, x$b[rows])
+    }
+    expect_equal(nrow(read.sas(fl, select.rows = 0)), 0)
+  }
+
+})

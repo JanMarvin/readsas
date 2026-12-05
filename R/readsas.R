@@ -236,6 +236,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (remove_deleted) {
 
     sel <- row_names
+    # a selection contains only some of the deleted rows
+    all_rows <- is.null(select.rows)
     del_rows <- attr(data, "deleted_rows")
 
     val <- attr(data, "valid")[sel]
@@ -248,14 +250,14 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       # deleted row in compressed data
       if (!all(val)) {
 
-        if (del_rows != length(val[val == FALSE]))
+        if (all_rows && del_rows != length(val[val == FALSE]))
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[val, , drop = FALSE]
 
       } else {
 
-        if (del_rows != length(del[del == TRUE]))
+        if (all_rows && del_rows != length(del[del == TRUE]))
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[!del, , drop = FALSE]
@@ -264,10 +266,10 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     }
 
     # better safe than sorry
-    if (del_rows > 0 && (all(isFALSE(del)) || all(isTRUE(val))))
+    if (all_rows && del_rows > 0 && (all(isFALSE(del)) || all(isTRUE(val))))
       warning("file indicated deleted rows, but none was found")
 
-    if (del_rows == 0 && (any(del) || !all(val)))
+    if (all_rows && del_rows == 0 && (any(del) || !all(val)))
       warning("file indicated no deleted rows, but some were found")
   }
 

@@ -535,6 +535,18 @@ Rcpp::List readsas(const char * filePath,
     uint64_t pre_pagenumx = 0;
     uint64_t pagenumx = 0;
 
+    // rows of compressed files are written to a temporary file. Only the selected
+    // ones are decompressed and written.
+    bool const selecting = selectrows_.isNotNull();
+    Rcpp::IntegerVector wanted;
+    if (selecting)
+      wanted = selectrows_.get();
+    int64_t outrow = 0;
+    auto keep_row = [&]() {
+      int64_t const row = outrow++;
+      return !selecting || any_keepr(wanted, row);
+    };
+
     // begin reading pages ---------------------------------------------------//
     for (size_t pg = 0; pg < npages; ++pg) {
       Rcpp::checkUserInterrupt();
@@ -702,6 +714,9 @@ Rcpp::List readsas(const char * filePath,
 
           if (compr > 0 && sh_compr == 3) {
 
+            if (!keep_row())
+              continue;
+
             uint64_t const mpage = potabs[sc].SH_OFF, midx = potabs[sc].SH_LEN;
             uint64_t const plen = static_cast<uint64_t>(SUBHEADER_POINTER_LENGTH);
 
@@ -738,6 +753,9 @@ Rcpp::List readsas(const char * filePath,
           }
 
           if (compr > 0 && (sh_compr == 2 || sh_compr == 5 || sh_compr == 6 || sh_compr == 9 || sh_compr == 13))
+            continue;
+
+          if (compr > 0 && sh_compr == 4 && !keep_row())
             continue;
 
           // rows of compressed files are read from a copy of the page, because
@@ -826,6 +844,9 @@ Rcpp::List readsas(const char * filePath,
             if (debug)
               Rcpp::Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
             // #nocov end
+
+            if (!keep_row())
+              continue;
 
             src.seekg(srcpos, src.beg);
             std::string ustr(static_cast<size_t>(rowlength), '\0');
@@ -2227,6 +2248,14 @@ Rcpp::List readsas(const char * filePath,
           if (page >= npages)
             Rcpp::stop("file has fewer rows than expected");
 
+          // the first row of a page, pages without rows are skipped. Its deletion
+          // marker is the one of the new page.
+          while (page + 1 < npages && totalrowsvec[page] == iii) {
+            ++page;
+            ii = 0;
+            firstpage = 1;
+          }
+
           // #nocov start
           if (debug && i == 0)
             Rcpp::Rcout << "page: " << page << std::endl;
@@ -2246,12 +2275,6 @@ Rcpp::List readsas(const char * filePath,
 
           valid[static_cast<size_t>(iii)] = true;
           // end handle delmarker
-
-          if (totalrowsvec[page] == iii) {
-            ++page;
-            ii = 0;
-            firstpage = 1;
-          }
         }
 
         if (page >= npages)
@@ -2304,7 +2327,8 @@ Rcpp::List readsas(const char * filePath,
         std::streampos const unc_size = unc.tellg();
         unc.seekg(0, std::ios_base::beg);
 
-        if (nn == 0) readwidth = 0;
+        // nothing is written if all selected rows are deleted ones
+        if (nn == 0 || (selecting && unc_size == std::streampos(0))) readwidth = 0;
         if (readwidth > static_cast<uint64_t>(unc_size))
           Rcpp::stop("readbin: a binary read error occurred");
         std::string rowbuf(static_cast<size_t>(readwidth), '\0');
@@ -2331,8 +2355,11 @@ Rcpp::List readsas(const char * filePath,
 
           if (iii > nmax) break;
 
+          // the temporary file contains only the selected rows
+          if (selecting && !keepr) continue;
+
           // rows may be padded beyond the last column
-          uint64_t const pos = static_cast<uint64_t>(iii) * rowlength;
+          uint64_t const pos = static_cast<uint64_t>(selecting ? static_cast<int64_t>(i) : iii) * rowlength;
 
           // deleted rows are not stored, the remaining ones stay invalid and missing
           if (rowlength > 0 && pos >= static_cast<uint64_t>(unc_size)) {
