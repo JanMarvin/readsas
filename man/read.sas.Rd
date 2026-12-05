@@ -31,7 +31,8 @@ read.sas(
 \item{select.rows}{\emph{integer.} Vector of rows to import. Minimum 0. Rows
 imported are sorted. If 0 is in \code{select.rows}, zero rows are returned.}
 
-\item{select.cols}{\emph{character:} Vector of variables to select.}
+\item{select.cols}{\emph{character or integer:} Variables to select, by name or
+position. They are returned in the order of the file.}
 
 \item{remove_deleted}{logical if deleted rows should be removed from data}
 

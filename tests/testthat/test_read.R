@@ -220,7 +220,9 @@ test_that("input is checked", {
 
   expect_message(read.sas("~/does_not_exist.sas7bdat"), "File not found")
   expect_message(read.sas(fl, select.rows = "a"), "select.rows must be of type numeric")
-  expect_message(read.sas(fl, select.cols = 1), "select.cols must be of type character")
+  expect_message(read.sas(fl, select.cols = TRUE), "select.cols must be of type character")
+  expect_equal(read.sas(fl, select.cols = 2), read.sas(fl)["dist"], ignore_attr = TRUE)
+  expect_error(read.sas(fl, select.cols = 1000), "out of range")
   expect_error(read.sas(fl, select.rows = -1), "select.rows must be >= 0")
   expect_warning(got <- read.sas(fl, select.rows = 49:60), "Reducing select.rows")
   expect_equal(got$speed, c(24, 25))

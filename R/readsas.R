@@ -20,7 +20,8 @@
 #' @param recode default is `TRUE`
 #' @param select.rows \emph{integer.} Vector of rows to import. Minimum 0. Rows
 #' imported are sorted. If 0 is in `select.rows`, zero rows are returned.
-#' @param select.cols \emph{character:} Vector of variables to select.
+#' @param select.cols \emph{character or integer:} Variables to select, by name or
+#' position. They are returned in the order of the file.
 #' @param remove_deleted logical if deleted rows should be removed from data
 #' @param rownames first column will be used as rowname and removed from data
 #' @param empty_to_na logical. In SAS empty characters are missing. this option
@@ -90,12 +91,20 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   }
 
-  if (!is.null(select.cols) && !is.character(select.cols)) {
-    return(message("select.cols must be of type character"))
-  }
-
   tempstr <- tempfile()
   on.exit(unlink(tempstr), add = TRUE)
+
+  if (is.numeric(select.cols)) {
+    # no rows are read, only the names of the variables
+    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE))
+    select.cols <- variables[select.cols]
+    if (anyNA(select.cols)) stop("select.cols is out of range")
+  }
+
+  if (!is.null(select.cols) && !is.character(select.cols)) {
+    return(message("select.cols must be of type character or numeric"))
+  }
+
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
                   tempstr, convert)
 
