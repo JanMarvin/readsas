@@ -10,7 +10,8 @@
 #' @details The rows are those listed by the index. An index which does not
 #' belong to the current data can list wrong rows or miss some, a warning is
 #' given if its number of entries does not match the number of rows. To make sure,
-#' compare the values of the rows read.
+#' compare the values of the rows read, or use `where` of [read.sas()] which
+#' reads the variables instead if the index cannot be used.
 #'
 #' @param file the sas7bdat file
 #' @param keys a named list or data frame of the values to look up. The names are
@@ -54,9 +55,13 @@ sas_index_rows <- function(file, keys, password = NULL) {
   filepath <- path.expand(file)
   if (!file.exists(filepath) || !endsWith(tolower(filepath), ".sas7bdat"))
     stop("file must be an existing sas7bdat file")
-  indexpath <- paste0(substr(filepath, 1, nchar(filepath) - 9), ".sas7bndx")
-  if (!file.exists(indexpath))
-    stop("there is no index file ", indexpath)
+
+  lookup_rows(filepath, keys, password, scan = FALSE)
+}
+
+# Numbers of the rows matching the keys, found with an index. With scan the
+# variables are read and compared if there is no index which can be relied on.
+lookup_rows <- function(filepath, keys, password, scan) {
 
   named <- is.list(keys) && length(keys) && !is.null(names(keys)) && !anyDuplicated(names(keys))
   if (!named || length(unique(lengths(keys))) != 1)
@@ -70,62 +75,104 @@ sas_index_rows <- function(file, keys, password = NULL) {
   if (length(unknown))
     stop("unknown variables: ", paste(unknown, collapse = ", "))
   wanted <- match(names(keys), variables)
+  numeric_var <- attr(header, "vartyps")[wanted] == 1
 
-  indexes <- readsasndx(indexpath)
-  usable <- which(vapply(indexes, function(x) all(wanted %in% x$variables), NA))
-  if (!length(usable)) {
-    listed <- vapply(indexes, function(x) paste(variables[x$variables], collapse = ", "), "")
-    stop("no index contains these variables. Indexed are: ", paste(listed, collapse = "; "))
-  }
-  # the one with the shortest keys is the fastest to read
-  index <- indexes[usable][[which.min(vapply(indexes[usable], function(x) sum(x$widths), 0))]]
-
-  pos <- match(wanted, index$variables)
-  offsets <- cumsum(c(0L, index$widths))[pos]
-  widths <- index$widths[pos]
-  types <- index$types[pos]
-
+  # the values as stored by SAS
   values <- unname(as.list(keys))
   for (i in seq_along(values)) {
     value <- values[[i]]
     if (is.factor(value)) value <- as.character(value)
 
-    if (types[i] == 1) {
-      if (widths[i] != 8)
-        stop(names(keys)[i], " is stored with less than 8 bytes, this is not supported")
+    if (numeric_var[i]) {
       # SAS counts days and seconds from 1960-01-01
       if (inherits(value, "Date")) value <- as.numeric(value) + 3653
       if (inherits(value, "POSIXct")) value <- as.numeric(value) + 3653 * 86400
       if (!is.numeric(value) && !all(is.na(value)))
         stop(names(keys)[i], " is numeric")
       value <- as.numeric(value)
+      value[is.na(value)] <- NA_real_
     } else {
       if (!is.character(value))
         stop(names(keys)[i], " is a character variable")
       value[is.na(value)] <- ""
-      value <- enc2utf8(value)
-      if (length(encoding) == 1 && !is.na(encoding) && nzchar(encoding) && length(value))
-        value <- stringi::stri_encode(value, from = "UTF-8", to = encoding, to_raw = TRUE)
-      else
-        value <- lapply(value, charToRaw)
+      value <- trimws(enc2utf8(value), "right", whitespace = " ")
     }
     values[[i]] <- value
   }
 
-  rids <- readsasndx_rids(indexpath, index$tree, sum(index$widths), offsets, widths, types, values)
+  rows <- tryCatch({
+    indexpath <- paste0(substr(filepath, 1, nchar(filepath) - 9), ".sas7bndx")
+    if (!endsWith(tolower(filepath), ".sas7bdat") || !file.exists(indexpath))
+      stop("there is no index file ", indexpath)
 
-  tempstr <- tempfile()
-  on.exit(unlink(tempstr))
-  # the first value of select.rows reads no rows, only the rows of the records are located
-  data <- readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
+    indexes <- readsasndx(indexpath)
+    usable <- which(vapply(indexes, function(x) all(wanted %in% x$variables), NA))
+    if (!length(usable)) {
+      listed <- vapply(indexes, function(x) paste(variables[x$variables], collapse = ", "), "")
+      stop("no index contains these variables. Indexed are: ", paste(listed, collapse = "; "))
+    }
+    # the one with the shortest keys is the fastest to read
+    index <- indexes[usable][[which.min(vapply(indexes[usable], function(x) sum(x$widths), 0))]]
 
-  live <- attr(data, "obs") - attr(data, "deleted_rows")
-  if (attr(rids, "entries") != live)
-    warning("the index lists ", attr(rids, "entries"), " of ", live, " rows. It may be outdated or ignore missing values")
+    pos <- match(wanted, index$variables)
+    offsets <- cumsum(c(0L, index$widths))[pos]
+    widths <- index$widths[pos]
+    types <- index$types[pos]
+    short <- types == 1 & widths != 8
+    if (any(short))
+      stop(names(keys)[short][1], " is stored with less than 8 bytes, this is not supported by the index lookup")
 
-  rows <- attr(data, "ridrows")
-  if (any(rows == 0))
-    stop("the index does not match the data set")
+    encoded <- values
+    for (i in which(!numeric_var)) {
+      if (length(encoding) == 1 && !is.na(encoding) && nzchar(encoding) && length(values[[i]]))
+        encoded[[i]] <- stringi::stri_encode(values[[i]], from = "UTF-8", to = encoding, to_raw = TRUE)
+      else
+        encoded[[i]] <- lapply(values[[i]], charToRaw)
+    }
 
-  sort(as.integer(rows))
+    rids <- readsasndx_rids(indexpath, index$tree, sum(index$widths), offsets, widths, types, encoded)
+
+    tempstr <- tempfile()
+    on.exit(unlink(tempstr))
+    # the first value of select.rows reads no rows, only the rows of the records are located
+    data <- readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
+
+    # SAS updates the index together with the data. A newer data set was replaced
+    if (attr(data, "created") > attr(rids, "modified") + 1)
+      stop("the index is older than the data set")
+
+    live <- attr(data, "obs") - attr(data, "deleted_rows")
+    if (attr(rids, "entries") != live) {
+      msg <- paste0("the index lists ", attr(rids, "entries"), " of ", live,
+                    " rows. It may be outdated or ignore missing values")
+      if (scan) stop(msg) else warning(msg)
+    }
+
+    found <- attr(data, "ridrows")
+    if (any(found == 0))
+      stop("the index does not match the data set")
+
+    sort(as.integer(found))
+  }, error = function(e) if (scan) NULL else stop(conditionMessage(e), call. = FALSE))
+
+  if (!is.null(rows))
+    return(rows)
+
+  data <- read.sas(filepath, select.cols = names(keys), convert_dates = FALSE)
+
+  # number the distinct values per variable and compare the combinations
+  of_data <- of_keys <- NULL
+  for (i in seq_along(values)) {
+    column <- data[[names(keys)[i]]]
+    if (numeric_var[i]) {
+      column <- as.numeric(column)
+      column[is.na(column)] <- NA_real_
+    }
+    distinct <- unique(values[[i]])
+    of_data <- paste(of_data, match(column, distinct))
+    of_keys <- paste(of_keys, match(values[[i]], distinct))
+  }
+  hit <- if (length(values[[1]])) of_data %in% of_keys else logical(nrow(data))
+
+  as.integer(rownames(data))[hit]
 }

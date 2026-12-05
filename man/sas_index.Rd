@@ -34,7 +34,8 @@ or Unix are supported.
 The rows are those listed by the index. An index which does not
 belong to the current data can list wrong rows or miss some, a warning is
 given if its number of entries does not match the number of rows. To make sure,
-compare the values of the rows read.
+compare the values of the rows read, or use \code{where} of \code{\link[=read.sas]{read.sas()}} which
+reads the variables instead if the index cannot be used.
 }
 \examples{
 \dontrun{

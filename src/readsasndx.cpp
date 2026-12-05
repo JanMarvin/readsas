@@ -50,6 +50,7 @@ static uint64_t get_be(const std::string &buf, size_t at, size_t len) {
 struct NdxFile {
   std::ifstream file;
   uint64_t headersize = 0, pagesize = 0, pages = 0;
+  double modified = 0; // SAS datetime
 
   explicit NdxFile(const char *path) : file(path, std::ios::in | std::ios::binary) {
     std::string header(512, '\0');
@@ -63,6 +64,8 @@ struct NdxFile {
     headersize = get_le(header, 200, 4);
     pagesize = get_le(header, 204, 4);
     pages = get_le(header, 208, 4);
+    uint64_t const bits = get_le(header, 176, 8);
+    std::memcpy(&modified, &bits, sizeof(modified));
     if (headersize < 512 || pagesize < 512 || pagesize > 32767)
       Rcpp::stop("index file is damaged or has an unknown layout");
   }
@@ -265,5 +268,6 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
   std::sort(rids.begin(), rids.end());
   Rcpp::NumericVector out = Rcpp::wrap(rids);
   out.attr("entries") = entries;
+  out.attr("modified") = ndx.modified;
   return out;
 }
