@@ -37,6 +37,11 @@
 #' missing.
 #' @param password a password of a protected data set. A message is printed if it matches neither
 #' the read, write nor alter password. The data is read either way, as it is not encrypted.
+#' @param where a named list or data frame of values. Only rows with these values
+#' are read. The names are variables, each position or row is one combination of
+#' values, `NA` finds all kinds of missing values. An index of the data set is used
+#' if it contains the variables and can be relied on, see [sas_index_rows()].
+#' Otherwise the variables are read and compared. Cannot be used with `select.rows`.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
@@ -52,7 +57,7 @@
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
-                     catalog = NULL, password = NULL) {
+                     catalog = NULL, password = NULL, where = NULL) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -79,6 +84,12 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       message("wrong password, the data set is read anyway")
   }
 
+
+  if (!is.null(where)) {
+    if (!is.null(select.rows)) stop("use either select.rows or where")
+    select.rows <- lookup_rows(filepath, where, NULL, scan = TRUE)
+    if (!length(select.rows)) select.rows <- 0
+  }
 
   # some select.row checks
   if (!is.null(select.rows)) {
