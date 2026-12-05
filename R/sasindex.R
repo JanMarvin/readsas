@@ -7,11 +7,12 @@
 #' set and the extension `.sas7bndx`. Only indexes written by SAS on 64 bit Linux
 #' or Unix are supported.
 #'
-#' @details The rows are those listed by the index. An index which does not
-#' belong to the current data can list wrong rows or miss some, a warning is
-#' given if its number of entries does not match the number of rows. To make sure,
-#' compare the values of the rows read, or use `where` of [read.sas()] which
-#' reads the variables instead if the index cannot be used.
+#' @details It cannot be guaranteed that an index belongs to a data set, as
+#' neither file identifies the other. An index is only used if the modification
+#' times of both files match and the rows it lists exist. A warning is given if its
+#' number of entries does not match the number of rows. An index passing these
+#' checks can still be a wrong one and list wrong rows or miss some. If this
+#' matters, read the data without the index and select the rows afterwards.
 #'
 #' @param file the sas7bdat file
 #' @param keys a named list or data frame of the values to look up. The names are
@@ -137,9 +138,9 @@ lookup_rows <- function(filepath, keys, password, scan) {
     # the first value of select.rows reads no rows, only the rows of the records are located
     data <- readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
 
-    # SAS updates the index together with the data. A newer data set was replaced
-    if (attr(data, "created") > attr(rids, "modified") + 1)
-      stop("the index is older than the data set")
+    # SAS writes both files together, the time stamps differ by milliseconds
+    if (abs(attr(data, "modified") - attr(rids, "modified")) > 1)
+      stop("the modification times of the index and the data set differ")
 
     live <- attr(data, "obs") - attr(data, "deleted_rows")
     if (attr(rids, "entries") != live) {

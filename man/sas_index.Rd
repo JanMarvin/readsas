@@ -31,11 +31,12 @@ set and the extension \code{.sas7bndx}. Only indexes written by SAS on 64 bit Li
 or Unix are supported.
 }
 \details{
-The rows are those listed by the index. An index which does not
-belong to the current data can list wrong rows or miss some, a warning is
-given if its number of entries does not match the number of rows. To make sure,
-compare the values of the rows read, or use \code{where} of \code{\link[=read.sas]{read.sas()}} which
-reads the variables instead if the index cannot be used.
+It cannot be guaranteed that an index belongs to a data set, as
+neither file identifies the other. An index is only used if the modification
+times of both files match and the rows it lists exist. A warning is given if its
+number of entries does not match the number of rows. An index passing these
+checks can still be a wrong one and list wrong rows or miss some. If this
+matters, read the data without the index and select the rows afterwards.
 }
 \examples{
 \dontrun{

@@ -56,8 +56,9 @@ the read, write nor alter password. The data is read either way, as it is not en
 \item{where}{a named list or data frame of values. Only rows with these values
 are read. The names are variables, each position or row is one combination of
 values, \code{NA} finds all kinds of missing values. An index of the data set is used
-if it contains the variables and can be relied on, see \code{\link[=sas_index_rows]{sas_index_rows()}}.
-Otherwise the variables are read and compared. Cannot be used with \code{select.rows}.}
+if it contains the variables and passes some checks. It cannot be guaranteed
+that it matches the data, see \code{\link[=sas_index_rows]{sas_index_rows()}}. Otherwise the variables are
+read and compared. Cannot be used with \code{select.rows}.}
 }
 \description{
 \code{read.sas} is a general function for reading sas7bdat files.
