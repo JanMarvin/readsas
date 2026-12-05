@@ -32,8 +32,9 @@ or Unix are supported.
 }
 \details{
 It cannot be guaranteed that an index belongs to a data set, as
-neither file identifies the other. An index is only used if the modification
-times of both files match and the rows it lists exist. A warning is given if its
+neither file identifies the other. An index is only used if the data set
+declares an index with this number and these variables, the modification times
+of both files match and the rows it lists exist. A warning is given if its
 number of entries does not match the number of rows. An index passing these
 checks can still be a wrong one and list wrong rows or miss some. If this
 matters, read the data without the index and select the rows afterwards.
