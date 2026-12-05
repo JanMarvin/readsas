@@ -649,6 +649,15 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_pos[i] = static_cast<uint32_t>(i - page_first.back() + 1);
   }
 
+  // column list: free space of its page before it is added, capped, less a fixed part
+  if (list_used > 0) {
+    uint64_t room = page_size - page_header - sh_pos[first_list] * pointer_size;
+    for (size_t i = first_list + 1 - sh_pos[first_list]; i < first_list; ++i)
+      room -= sh[i].size();
+    room = std::min<uint64_t>(room, 32764) - (bit32 ? 32 : 52);
+    put<uint16_t>(sh[first_list], il + 2, static_cast<uint16_t>(room));
+  }
+
   // the first word of every page is mask ^ page number
   uint32_t const page_mask = 2139483040;
 
@@ -722,7 +731,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // number of kinds present, the column list is optional
   put<uint32_t>(counts, 2 * il, first_list < first_format ? 4 : 3);
   put<uint16_t>(counts, 3 * il, 7);
-  // bytes: 12 (unknown) and the number of entries in the directory below
+  // bytes: slots of the directory below and the number of slots in use
   put<uint32_t>(counts, bit32 ? 56 : 112, 1804);
 
   int32_t const signatures[7] = {-4, -3, -1, -2, -5, -6, -7};

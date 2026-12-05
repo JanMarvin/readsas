@@ -712,3 +712,11 @@ test_that("unknown words of the row size subheader do not stop reading", {
   writeBin(b, f)
   expect_equal(read.sas(f)$a, d$a)
 })
+
+test_that("the column list stores the capped free space of its page", {
+  fil <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(a = 1, b = 2), fil, size = 131072)
+  raws <- readBin(fil, "raw", file.size(fil))
+  at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raws, fixed = TRUE)
+  expect_equal(readBin(raws[at + 10:11], "integer", size = 2, endian = "little"), 32764 - 52)
+})
