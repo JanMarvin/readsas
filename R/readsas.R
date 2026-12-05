@@ -111,7 +111,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (is.numeric(select.cols)) {
     # no rows are read, only the names of the variables
-    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE))
+    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, numeric(0)))
     select.cols <- variables[select.cols]
     if (anyNA(select.cols)) stop("select.cols is out of range")
   }

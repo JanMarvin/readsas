@@ -142,7 +142,7 @@ lookup_rows <- function(filepath, keys, password, scan) {
     # The data set is created before the index and stamped after it. Building the
     # index takes a while, so the data set can be much newer than the index
     if (attr(data, "created") > attr(rids, "created") + 1 ||
-        attr(rids, "modified") > attr(data, "modified") + 1)
+          attr(rids, "modified") > attr(data, "modified") + 1)
       stop("the time stamps of the index and the data set do not fit")
 
     # number and columns of the index

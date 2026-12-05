@@ -560,7 +560,7 @@ Rcpp::List readsas(const char * filePath,
     };
 
     // without rows, reading can stop once all columns are described
-    bool const header_only = selecting && wanted.size() == 1 && wanted[0] < 0;
+    bool const header_only = selecting && wanted.size() == 1 && wanted[0] < 0 && rids.size() == 0;
     auto columns_complete = [&]() {
       size_t const ncol = static_cast<size_t>(k);
       if (k <= 0 || cnpois.size() < ncol || vartyps.size() < ncol || fmt.size() < ncol)
