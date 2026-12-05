@@ -782,3 +782,21 @@ test_that("indexes are written and read back", {
   unlink(c(fil, ndx, copy))
 
 })
+
+test_that("only columns with non-ASCII strings are converted", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  df <- data.frame(a = c("x", "y"), b = c("x", "M\u00fcnchen"), c = c("K\u00f6ln", "y"),
+                   d = strrep("z", 40))
+
+  for (compress in 0:2) {
+    write.sas(df, fl, encoding = 62, compress = compress)
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+    expect_equal(read.sas(fl, select.rows = 2)$b, df$b[2])
+    expect_equal(read.sas(fl, select.cols = c("a", "c")), df[c("a", "c")], ignore_attr = TRUE)
+  }
+
+  write.sas(df, fl, encoding = 62)
+  got <- read.sas(fl, rownames = TRUE)
+  expect_equal(got$c, df$c[1:2])
+  expect_equal(rownames(got), df$a)
+})

@@ -33,39 +33,35 @@ static uint64_t column_bytes(int32_t wid, int32_t typ) {
   return used ? static_cast<uint64_t>(wid) : 0;
 }
 
+// a selected column: its bytes in a row and the vector receiving them
+struct Target {
+  size_t pos = 0;
+  size_t len = 0;
+  R_xlen_t col = 0;
+  double* numbers = nullptr; // numeric columns
+  SEXP strings = R_NilValue; // character columns
+};
+
 // copy the selected columns of a single row into row i of the data frame
-static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
-                      const std::vector<int64_t>& coloffset, const std::vector<int32_t>& colwidth,
-                      const std::vector<int32_t>& vartyps, const std::vector<int64_t>& cvec,
-                      bool swapit, bool empty_to_na, bool convert, bool debug) {
+static void parse_row(const std::string& row, const std::vector<Target>& targets, R_xlen_t i,
+                      std::vector<int>& non_ascii, bool swapit, bool empty_to_na, bool convert, bool debug) {
 
-  for (size_t ord = 0; ord < cvec.size(); ++ord) {
+  for (Target const& target : targets) {
 
-    if (cvec[ord] < 0) continue; // not selected
+    size_t const len = target.len;
 
-    int32_t const wid = colwidth.at(ord);
-    int32_t const typ = vartyps.at(ord);
-    R_xlen_t const col = static_cast<R_xlen_t>(cvec[ord]);
-    size_t const len = static_cast<size_t>(column_bytes(wid, typ));
-    size_t const pos = len > 0 ? static_cast<size_t>(coloffset.at(ord)) : 0;
+    if (target.numbers != nullptr) {
 
-    // #nocov start
-    if (debug && i == 0)
-      Rcpp::Rcout << "ord/col/wid/typ: " << ord << " : " << col << " : " << wid << " : " << typ << std::endl;
-    // #nocov end
-
-    if (typ == 1 && wid <= 8) {
-
-      // truncated doubles keep the most significant bytes
-      unsigned char bytes[sizeof(double)] = {0};
       double val_d = 0.0;
 
       if (len == sizeof(double)) {
-        std::memcpy(&val_d, &row[pos], sizeof(val_d));
+        std::memcpy(&val_d, &row[target.pos], sizeof(val_d));
         if (swapit) val_d = swap_endian(val_d);
       } else {
+        // truncated doubles keep the most significant bytes
+        unsigned char bytes[sizeof(double)] = {0};
         for (size_t b = 0; b < len; ++b)
-          bytes[swapit ? 7 - b : 8 - len + b] = static_cast<unsigned char>(row[pos + b]);
+          bytes[swapit ? 7 - b : 8 - len + b] = static_cast<unsigned char>(row[target.pos + b]);
         std::memcpy(&val_d, bytes, sizeof(val_d));
       }
 
@@ -74,14 +70,11 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
         Rcpp::Rcout << val_d << std::endl;
       // #nocov end
 
-      if (std::isnan(val_d))
-        REAL(VECTOR_ELT(df, col))[i] = check_na(val_d, convert, debug);
-      else
-        REAL(VECTOR_ELT(df, col))[i] = val_d;
-    }
+      target.numbers[i] = std::isnan(val_d) ? check_na(val_d, convert, debug) : val_d;
 
-    if (typ == 2 && wid > 0) {
-      const char* const start = row.data() + pos;
+    } else {
+
+      const char* const start = row.data() + target.pos;
       size_t used = len;
       while (used > 0 && start[used - 1] == ' ') --used;
       // #nocov start
@@ -89,7 +82,7 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
         Rcpp::Rcout << std::string(start, used) << std::endl;
       // #nocov end
 
-      SEXP const vec = VECTOR_ELT(df, col);
+      SEXP const vec = target.strings;
       if (empty_to_na && used == 0) {
         SET_STRING_ELT(vec, i, NA_STRING);
         continue;
@@ -100,10 +93,17 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
 
       // equal values often follow each other, this spares the lookup in the string cache
       SEXP const last = i > 0 ? STRING_ELT(vec, i - 1) : R_BlankString;
-      if (static_cast<size_t>(LENGTH(last)) == used && last != NA_STRING && std::memcmp(CHAR(last), start, used) == 0)
+      if (static_cast<size_t>(LENGTH(last)) == used && last != NA_STRING && std::memcmp(CHAR(last), start, used) == 0) {
         SET_STRING_ELT(vec, i, last);
-      else
+      } else {
+        // columns without any such byte are not recoded
+        unsigned char bits = 0;
+        for (size_t b = 0; b < used; ++b)
+          bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(start[b]));
+        if (bits & 0x80)
+          non_ascii[static_cast<size_t>(target.col)] = 1;
         SET_STRING_ELT(vec, i, Rf_mkCharLen(start, static_cast<int>(used)));
+      }
     }
   }
 }
@@ -1826,14 +1826,10 @@ Rcpp::List readsas(const char * filePath,
               if (clen > pagesize)
                 Rcpp::stop("compressed row is longer than a page");
               std::string cstr(static_cast<size_t>(clen), '\0');
-              std::string ustr(static_cast<size_t>(rowlength), '\0');
               cstr = readstring(cstr, src);
 
-              if (compr == 1)
-                ustr = SASYZCRL(clen, rowlength, cstr);
-
-              if (compr == 2)
-                ustr = SASYZCR2(clen, rowlength, cstr);
+              std::string const ustr = compr == 1 ? SASYZCRL(clen, rowlength, cstr)
+                                                  : SASYZCR2(clen, rowlength, cstr);
 
               out.write(ustr.data(), static_cast<std::streamsize>(ustr.size()));
 
@@ -2280,6 +2276,31 @@ Rcpp::List readsas(const char * filePath,
       if (cvec[j] >= 0) readwidth = std::max(readwidth, end);
     }
 
+    // looked up once instead of for every value
+    std::vector<Target> targets;
+    std::vector<int> non_ascii(kk, 0);
+    for (size_t ord = 0; ord < cvec.size(); ++ord) {
+      int32_t const wid = colwidth.at(ord);
+      int32_t const typ = vartyps.at(ord);
+      if (cvec[ord] < 0 || !((typ == 1 && wid <= 8) || (typ == 2 && wid > 0)))
+        continue;
+
+      Target target;
+      target.col = static_cast<R_xlen_t>(cvec[ord]);
+      target.len = static_cast<size_t>(column_bytes(wid, typ));
+      target.pos = target.len > 0 ? static_cast<size_t>(coloffset.at(ord)) : 0;
+      if (typ == 1)
+        target.numbers = REAL(VECTOR_ELT(df, target.col));
+      else
+        target.strings = VECTOR_ELT(df, target.col);
+      targets.push_back(target);
+
+      // #nocov start
+      if (debug)
+        Rcpp::Rcout << "ord/col/wid/typ: " << ord << " : " << target.col << " : " << wid << " : " << typ << std::endl;
+      // #nocov end
+    }
+
     std::vector<bool> deleted(static_cast<size_t>(n));
     std::vector<bool> valid(static_cast<size_t>(n));
 
@@ -2317,7 +2338,7 @@ Rcpp::List readsas(const char * filePath,
          */
 
         bool keepr = false;
-        if (any_keepr(rvec, iii)) {
+        if (!selecting || any_keepr(rvec, iii)) {
           keepr = true;
           ++i;
         }
@@ -2356,16 +2377,8 @@ Rcpp::List readsas(const char * filePath,
           // #nocov end
 
           // beg handle delmarker
-          std::string page_pagedelmarker = pagedelmarker[page];
-
-          std::string delmarked = "";
-          if (!page_pagedelmarker.empty() && (uint64_t)page_pagedelmarker.size() > 0 && ii < page_pagedelmarker.size()) {
-            delmarked = page_pagedelmarker[static_cast<size_t>(ii)];
-          }
-          if (delmarked == "1")
-            deleted[static_cast<size_t>(iii)] = true;
-          else
-            deleted[static_cast<size_t>(iii)] = false;
+          std::string const& marker = pagedelmarker[page];
+          deleted[static_cast<size_t>(iii)] = ii < marker.size() && marker[static_cast<size_t>(ii)] == '1';
 
           valid[static_cast<size_t>(iii)] = true;
           // end handle delmarker
@@ -2392,7 +2405,7 @@ Rcpp::List readsas(const char * filePath,
             Rcpp::stop("readbin: a binary read error occurred");
           filepos = pos + readwidth;
 
-          parse_row(rowbuf, df, i, coloffset, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
+          parse_row(rowbuf, targets, i, non_ascii, swapit, empty_to_na, convert, debug);
         }
 
         // check if eof is reached sas.eof() did not work
@@ -2442,7 +2455,7 @@ Rcpp::List readsas(const char * filePath,
            */
 
           bool keepr = false;
-          if (any_keepr(rvec, iii)) {
+          if (!selecting || any_keepr(rvec, iii)) {
             keepr = true;
             ++i;
           }
@@ -2479,7 +2492,7 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::stop("readbin: a binary read error occurred");
             filepos = pos + readwidth;
 
-            parse_row(rowbuf, df, i, coloffset, colwidth, vartyps, cvec, swapit, empty_to_na, convert, debug);
+            parse_row(rowbuf, targets, i, non_ascii, swapit, empty_to_na, convert, debug);
           }
 
         }
@@ -2561,6 +2574,7 @@ Rcpp::List readsas(const char * filePath,
     df.attr("obs") = static_cast<double>(n);
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;
+    df.attr("non_ascii") = Rcpp::LogicalVector(non_ascii.begin(), non_ascii.end());
 
     if (debug) {
       // #nocov start
