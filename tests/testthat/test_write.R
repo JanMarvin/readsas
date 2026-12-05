@@ -680,7 +680,10 @@ test_that("the hash table of the names is found", {
   expect_true(attr(read.sas(f, select.rows = 0), "name_hash"))
   write.sas(d[1], f)
   expect_identical(attr(read.sas(f), "name_hash"), NA)
-  names(d)[1] <- "\u00e4rger"
+  names(d)[1:3] <- c("\u00e4rger", "Gr\u00f6\u00dfe", "\u00ff")
+  write.sas(d, f)
+  expect_true(attr(read.sas(f), "name_hash"))
+  names(d)[1] <- "\u03c9"
   write.sas(d, f)
   expect_identical(attr(read.sas(f), "name_hash"), NA)
 })

@@ -2000,12 +2000,12 @@ Rcpp::List readsas(const char * filePath,
       std::string varname(static_cast<size_t>(cnpois[i].CN_LEN), '\0');
       varname = readstring(varname, sas);
 
-      if (name_hash_ok == 1 && !is_ascii(varname))
+      uint32_t hash = 0;
+      if (name_hash_ok == 1 && !name_hash(varname, encoding == 20, hash))
         name_hash_ok = NA_LOGICAL;
 
       if (name_hash_ok == 1) {
         uint32_t const slots = static_cast<uint32_t>(hash_table.size());
-        uint32_t const hash = name_hash(varname);
         uint32_t pos = hash % slots;
         uint32_t const step = std::max((hash / slots) % slots, 1U);
         bool found = false;

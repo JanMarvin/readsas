@@ -575,10 +575,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::vector<int16_t> table(slots, 0);
     for (uint16_t i = 0; i < cols; ++i) {
       std::string const name = Rcpp::as<std::string>(nvarnames[i]);
-      // how SAS hashes other than ASCII names is unknown. Without the length in the
-      // row size subheader it does not use the list
-      if (!is_ascii(name)) list_used = 0;
-      uint32_t const hash = name_hash(name);
+      // without the length in the row size subheader SAS does not use the list. Used
+      // for names it cannot be built for
+      uint32_t hash = 0;
+      if (!name_hash(name, encoding == 20, hash)) list_used = 0;
       uint32_t pos = hash % slots;
       uint32_t const step = std::max((hash / slots) % slots, 1U);
       while (table[pos] != 0) {
