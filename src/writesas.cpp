@@ -538,7 +538,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       else
         put<uint64_t>(block, at, col_offset[from + i]);
       put<int32_t>(block, at + il, colwidth[static_cast<R_xlen_t>(from + i)]);
-      put<uint16_t>(block, at + il + 4, 1024);
+      // name flag: names of up to 8 bytes or longer ones
+      put<uint16_t>(block, at + il + 4, name_ref[3 * (from + i) + 2] > 8 ? 2048 : 1024);
       put<uint8_t>(block, at + il + 6, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(from + i)]));
     }
     sh.push_back(block);
