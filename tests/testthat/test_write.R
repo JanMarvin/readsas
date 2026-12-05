@@ -683,7 +683,10 @@ test_that("the hash table of the names is found", {
   names(d)[1:3] <- c("\u00e4rger", "Gr\u00f6\u00dfe", "\u00ff")
   write.sas(d, f)
   expect_true(attr(read.sas(f), "name_hash"))
+  # no table is written if it cannot be built for a name
   names(d)[1] <- "\u03c9"
   write.sas(d, f)
-  expect_identical(attr(read.sas(f), "name_hash"), NA)
+  x <- read.sas(f)
+  expect_identical(attr(x, "name_hash"), NA)
+  expect_identical(names(x), names(d))
 })

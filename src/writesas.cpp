@@ -547,7 +547,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
 
   // column list: a hash table of the names to look up variables, only used with more
-  // than one column. Its size is a prime, a negative entry was passed by another name
+  // than one column. Its size is a prime, a negative entry was passed by another name.
+  // It is left out if it cannot be built for a name, a wrong one would hide columns
   size_t const first_list = sh.size();
   uint32_t slots = std::max(k * 13 / 10, 2U);
   for (uint32_t d = 2; d * d <= slots; ++d) {
@@ -560,7 +561,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // length of the entries, repeated in the row size subheader
   uint32_t list_used = 0;
   if (k > 1 && list_len <= max_subheader) {
-    list_used = 2 * slots + (bit32 ? 18 : 22);
     std::string block(list_len, '\0');
     uint16_t const cols = static_cast<uint16_t>(k);
     put<uint32_t>(block, 0, 0xFFFFFFFEU);
@@ -573,12 +573,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     put<uint16_t>(block, head + 4, 1);
     put<uint16_t>(block, head + 6, cols);
     std::vector<int16_t> table(slots, 0);
-    for (uint16_t i = 0; i < cols; ++i) {
+    bool hashed = true;
+    for (uint16_t i = 0; i < cols && hashed; ++i) {
       std::string const name = Rcpp::as<std::string>(nvarnames[i]);
-      // without the length in the row size subheader SAS does not use the list. Used
-      // for names it cannot be built for
       uint32_t hash = 0;
-      if (!name_hash(name, encoding == 20, hash)) list_used = 0;
+      hashed = name_hash(name, encoding == 20, hash);
       uint32_t pos = hash % slots;
       uint32_t const step = std::max((hash / slots) % slots, 1U);
       while (table[pos] != 0) {
@@ -590,8 +589,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     size_t const entries = 2 * il + 22;
     for (uint32_t i = 0; i < slots; ++i)
       put<int16_t>(block, entries + 2 * static_cast<size_t>(i), table[i]);
-    sh.push_back(block);
-    sh_type.push_back(1);
+    if (hashed) {
+      list_used = 2 * slots + (bit32 ? 18 : 22);
+      sh.push_back(block);
+      sh_type.push_back(1);
+    }
   }
 
   // format and label: widths, decimals and text references
@@ -716,7 +718,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   put<uint32_t>(counts, 0, 0xFFFFFC00U);
   if (!bit32) put<uint32_t>(counts, 4, 0xFFFFFFFFU);
   put<uint32_t>(counts, il, max_block);
-  put<uint32_t>(counts, 2 * il, k > 1 ? 4 : 3);
+  // number of kinds present, the column list is optional
+  put<uint32_t>(counts, 2 * il, first_list < first_format ? 4 : 3);
   put<uint16_t>(counts, 3 * il, 7);
   put<uint32_t>(counts, bit32 ? 56 : 112, 1804);
 
