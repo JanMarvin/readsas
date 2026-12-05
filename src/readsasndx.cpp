@@ -7,27 +7,7 @@
 
 #include "sas.h"
 
-/* sas7bndx, the index file of a data set, as written by SAS on 64 bit Linux.
- *
- * Header (its size at 200, the page size at 204, the number of pages at 208),
- * followed by the pages, numbered from 1. Page 1 lists the indexes: their number
- * at 56, from 184 on a description of each. It contains the variables (number,
- * width and type 1 numeric, 2 character), the tree depth and the root page. 21
- * keys follow (centiles), after them the next description.
- *
- * Tree pages: next leaf at 16, index number at 24, entry count at 36, free
- * bytes at 38, entry offsets at 48. Leaves with unique keys of one length have
- * no offsets, their entries are stored back to front. An inner entry is a
- * shortened key and a child page of 8 bytes. A leaf entry is a key and a record
- * reference of 12 bytes: page of the data set (8 bytes), record (2 bytes),
- * both big endian, and 2 bytes of flags. If the bit 0x8000 of the offset is
- * set, the key is followed by a count (2 bytes) and that many references. Long
- * lists continue under the same key on the next leaf.
- *
- * A key is the concatenation of the values. Characters are padded with spaces,
- * numbers are big endian doubles with the sign bit flipped if positive and all
- * bits flipped if negative.
- */
+// sas7bndx, the index file of a data set, see doxygen/sas7bndx.dox
 
 static uint64_t get_le(const std::string &buf, size_t at, size_t len) {
   if (at + len > buf.size())

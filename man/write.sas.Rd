@@ -20,7 +20,8 @@ write.sas(
   in_place = FALSE,
   password = NULL,
   catalog = FALSE,
-  platform = c("linux", "windows", "windows32")
+  platform = c("linux", "windows", "windows32"),
+  indexes = NULL
 )
 }
 \arguments{
@@ -78,6 +79,13 @@ error. Columns named in \code{formats} are not changed. The catalog is not passw
 To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
 
 \item{platform}{the platform the catalog is written for, see \code{\link[=write.sas7bcat]{write.sas7bcat()}}}
+
+\item{indexes}{optional indexes of the data set, a list of variable names, e.g.
+\code{list("id", gi = c("grp", "id"))}. A composite index of several variables needs a
+name. The indexes are written into a file next to the data set, with the extension
+\code{.sas7bndx}. SAS uses them on 64 bit Linux, other platforms do not use indexes of
+Linux files. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
+a file read with \code{\link[=read.sas]{read.sas()}} are written again.}
 }
 \description{
 Data returned by \code{\link[=read.sas]{read.sas()}} is written with the formats, informats,
@@ -86,7 +94,7 @@ sizes of the file it was read from. Arguments take precedence. These are stored 
 attributes of the data frame. Selecting columns with \code{[} removes them, selecting rows
 keeps them.
 
-Not carried over are indexes, sort information, constraints, passwords, deleted rows,
+Not carried over are sort information, constraints, passwords, deleted rows,
 fractions of seconds of times and the date part of values with a \code{TOD} format.
 }
 \author{

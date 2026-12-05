@@ -732,3 +732,53 @@ test_that("the column counts include every variable length subheader", {
   expect_gt(kinds, 4)
   expect_equal(read.sas(fil), dat, ignore_attr = TRUE)
 })
+
+test_that("indexes are written and read back", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  ndx <- sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)
+  n <- 20000
+  dat <- data.frame(
+    id = as.double(c(NA, -1.5, 0, seq_len(n - 3))),
+    grp = c("", "Müller", rep(c("a", "b"), length.out = n - 2)),
+    one = 1,
+    k = sprintf("%0700d", n:1)
+  )
+  indexes <- list("id", "grp", gi = c("grp", "id"), "one", "k")
+  names(indexes)[names(indexes) != "gi"] <- ""
+
+  for (compress in 0:2) {
+    write.sas(dat, fil, compress = compress, indexes = indexes)
+    got <- read.sas(fil)
+    expect_equal(got, dat, ignore_attr = TRUE)
+    expect_identical(attr(got, "indexes"), indexes)
+    expect_equal(sas_index(fil)$variables, c("id", "grp", "grp, id", "one", "k"))
+    expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n))), c(1L, 20L))
+    expect_identical(sas_index_rows(fil, list(grp = "Müller")), 2L)
+    expect_identical(sas_index_rows(fil, list(grp = c("a", ""), id = c(0, NA))), c(1L, 3L))
+    # more rows than fit on a page of the index
+    expect_identical(sas_index_rows(fil, list(one = 1)), seq_len(n))
+    # a tree with several levels
+    expect_identical(sas_index_rows(fil, list(k = dat$k[c(1, 9999, n)])), c(1L, 9999L, as.integer(n)))
+  }
+
+  # data read from a file keeps its indexes, as far as the variables are there
+  copy <- tempfile(fileext = ".sas7bdat")
+  write.sas(got, copy)
+  expect_identical(attr(read.sas(copy), "indexes"), indexes)
+  expect_true(file.exists(sub(".sas7bdat", ".sas7bndx", copy, fixed = TRUE)))
+  write.sas(got, copy, indexes = NULL)
+  expect_null(attr(read.sas(copy), "indexes"))
+  expect_identical(attr(read.sas(fil, select.cols = c("id", "k")), "indexes"), indexes[c(1, 5)])
+
+  expect_error(write.sas(dat, fil, indexes = "nope"), "unknown columns")
+  expect_error(write.sas(dat, fil, indexes = list(c("id", "grp"))), "need a name")
+  expect_error(write.sas(dat, fil, indexes = list(id = c("id", "grp"))), "differ from the variable names")
+  expect_error(write.sas(dat, fil, indexes = list("id", "id")), "twice")
+  expect_error(write.sas(dat, fil, indexes = "id", bit32 = TRUE), "64 bit")
+  expect_error(write.sas(dat[0, ], fil, indexes = "id"), "one row")
+  expect_warning(write.sas(got, copy, bit32 = TRUE), "indexes are only written")
+
+  unlink(c(fil, ndx, copy))
+
+})

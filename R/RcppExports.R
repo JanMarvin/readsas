@@ -49,10 +49,13 @@ password_hash <- function(pw) {
 #' @param bit32 write smaller 32 bit file
 #' @param headersize,pagesize size parameters 512 / 1024 times x
 #' @param dateval timestamp
+#' @param indexes list of 0 based column numbers, one entry per index
+#' @param indexnames names of the indexes
+#' @param indexpath index file to write, if there are indexes
 #' @keywords internal
 #' @noRd
-writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords) {
-    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords))
+writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath) {
+    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath))
 }
 
 writesas7bcat <- function(formats, platform, created) {
