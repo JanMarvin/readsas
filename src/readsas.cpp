@@ -546,6 +546,7 @@ Rcpp::List readsas(const char * filePath,
     int64_t outrow = 0;
     // row numbers of the requested record references, 0 if there is no such row
     Rcpp::NumericVector ridrows(rids.size());
+    Rcpp::List indexes;
     std::vector<uint16_t> page_sc(npages);
     auto keep_row = [&](size_t page_index, size_t pointer) {
       int64_t const row = outrow++;
@@ -858,6 +859,9 @@ Rcpp::List readsas(const char * filePath,
           if (sas_hex.compare("fffffffe") == 0 ||
               sas_hex.compare("fffffffffffffffe") == 0)
             sas_offset_table = 8;
+          if (sas_hex.compare("fffffffa") == 0 ||
+              sas_hex.compare("fffffffffffffffa") == 0)
+            sas_offset_table = 11;
           if (potabs[sc].COMPRESSION == 4)
             sas_offset_table = 9;
           // metadata can be as long as a row, only data without a known signature is a row
@@ -1845,6 +1849,41 @@ Rcpp::List readsas(const char * filePath,
               break;
             }
 
+          case 11:
+            {
+
+              // #nocov start
+              if (debug)
+                Rcpp::Rcout << "-------- case 11 "<< sas.tellg() << std::endl;
+              // #nocov end
+
+              // declaration of an index: number and columns, 1 based
+              uint64_t const word = alignval;
+              uint64_t const colspos = 2 * word + 12;
+              if (potabs[sc].SH_LEN < colspos + 2)
+                break;
+
+              int32_t number = 0;
+              number = readbin(number, sas, swapit);
+              sas.seekg(static_cast<std::streamoff>(pagepos + colspos), sas.beg);
+
+              uint16_t ncols = 0;
+              ncols = readbin(ncols, sas, swapit);
+              if (potabs[sc].SH_LEN < colspos + 2 + 2 * static_cast<uint64_t>(ncols))
+                break;
+
+              Rcpp::IntegerVector declared(1 + ncols);
+              declared[0] = number;
+              for (uint16_t i = 0; i < ncols; ++i) {
+                uint16_t col = 0;
+                col = readbin(col, sas, swapit);
+                declared[1 + i] = col;
+              }
+              indexes.push_back(declared);
+
+              break;
+            }
+
             // not implemented ----------------------------------------------
           default:
             {
@@ -2487,6 +2526,7 @@ Rcpp::List readsas(const char * filePath,
     df.attr("cvec") = cvec;
     df.attr("rvec") = rvec;
     df.attr("ridrows") = ridrows;
+    df.attr("indexes") = indexes;
     df.attr("obs") = static_cast<double>(n);
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;

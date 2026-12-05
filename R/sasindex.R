@@ -8,8 +8,9 @@
 #' or Unix are supported.
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
-#' neither file identifies the other. An index is only used if the modification
-#' times of both files match and the rows it lists exist. A warning is given if its
+#' neither file identifies the other. An index is only used if the data set
+#' declares an index with this number and these variables, the modification times
+#' of both files match and the rows it lists exist. A warning is given if its
 #' number of entries does not match the number of rows. An index passing these
 #' checks can still be a wrong one and list wrong rows or miss some. If this
 #' matters, read the data without the index and select the rows afterwards.
@@ -141,6 +142,10 @@ lookup_rows <- function(filepath, keys, password, scan) {
     # SAS writes both files together, the time stamps differ by milliseconds
     if (abs(attr(data, "modified") - attr(rids, "modified")) > 1)
       stop("the modification times of the index and the data set differ")
+
+    # number and columns of the index
+    if (!any(vapply(attr(data, "indexes"), identical, NA, as.integer(c(index$tree[3], index$variables)))))
+      stop("the data set does not declare this index")
 
     live <- attr(data, "obs") - attr(data, "deleted_rows")
     if (attr(rids, "entries") != live) {
