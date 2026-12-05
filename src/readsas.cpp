@@ -2146,6 +2146,9 @@ Rcpp::List readsas(const char * filePath,
       {
       case 1:
         SET_VECTOR_ELT(df, static_cast<R_xlen_t>(i), Rcpp::NumericVector(Rcpp::no_init(static_cast<R_xlen_t>(nn))));
+        // numbers wider than a double are not read
+        if (colwidth_kk[i] > 8)
+          std::fill_n(REAL(VECTOR_ELT(df, static_cast<R_xlen_t>(i))), nn, NA_REAL);
         break;
 
       default:
