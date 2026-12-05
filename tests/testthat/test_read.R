@@ -389,3 +389,14 @@ test_that("rows can be selected by value", {
   expect_error(read.sas(fl, where = list(id = 1), select.rows = 1), "either")
 
 })
+
+test_that("equal strings, blanks and leading nuls are read as before", {
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(a = c("xx", "xx", "", "", "yy", "xx", "ü", "ü"), b = c("", "q", "q ", " q", "q", "qq", "q", ""))
+  write.sas(dat, fil)
+  exp <- dat
+  exp$b[3] <- "q"
+  expect_equal(read.sas(fil), exp, ignore_attr = TRUE)
+  exp[exp == ""] <- NA
+  expect_equal(read.sas(fil, empty_to_na = TRUE), exp, ignore_attr = TRUE)
+})

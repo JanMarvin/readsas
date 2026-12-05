@@ -81,19 +81,29 @@ static void parse_row(const std::string& row, Rcpp::List& df, R_xlen_t i,
     }
 
     if (typ == 2 && wid > 0) {
-
-      std::string val_s = row.substr(pos, len);
-      val_s.erase(val_s.find_last_not_of(' ') + 1);
-
+      const char* const start = row.data() + pos;
+      size_t used = len;
+      while (used > 0 && start[used - 1] == ' ') --used;
       // #nocov start
       if (debug && i == 0)
-        Rcpp::Rcout << val_s << std::endl;
+        Rcpp::Rcout << std::string(start, used) << std::endl;
       // #nocov end
 
-      if (empty_to_na && val_s.empty())
-        SET_STRING_ELT(VECTOR_ELT(df, col), i, NA_STRING);
+      SEXP const vec = VECTOR_ELT(df, col);
+      if (empty_to_na && used == 0) {
+        SET_STRING_ELT(vec, i, NA_STRING);
+        continue;
+      }
+      // a string ends at the first nul
+      const void* const nul = std::memchr(start, '\0', used);
+      if (nul != nullptr) used = static_cast<size_t>(static_cast<const char*>(nul) - start);
+
+      // equal values often follow each other, this spares the lookup in the string cache
+      SEXP const last = i > 0 ? STRING_ELT(vec, i - 1) : R_BlankString;
+      if (static_cast<size_t>(LENGTH(last)) == used && last != NA_STRING && std::memcmp(CHAR(last), start, used) == 0)
+        SET_STRING_ELT(vec, i, last);
       else
-        SET_STRING_ELT(VECTOR_ELT(df, col), i, Rf_mkChar(val_s.c_str()));
+        SET_STRING_ELT(vec, i, Rf_mkCharLen(start, static_cast<int>(used)));
     }
   }
 }
