@@ -22,6 +22,7 @@
 #include <sstream>
 #include <regex>
 #include <bitset>
+#include <unordered_set>
 
 #include "sas.h"
 #include "uncompress.h"
@@ -543,6 +544,21 @@ Rcpp::List readsas(const char * filePath,
     auto keep_row = [&]() {
       int64_t const row = outrow++;
       return !selecting || any_keepr(wanted, row);
+    };
+
+    // without rows, reading can stop once all columns are described
+    bool const header_only = selecting && wanted.size() == 1 && wanted[0] < 0;
+    auto columns_complete = [&]() {
+      size_t const ncol = static_cast<size_t>(k);
+      if (k <= 0 || cnpois.size() < ncol || vartyps.size() < ncol || fmt.size() < ncol)
+        return false;
+      size_t const blocks = varname_pos.size();
+      auto known = [blocks](int16_t idx) { return idx >= 0 && static_cast<size_t>(idx) < blocks; };
+      for (size_t i = 0; i < ncol; ++i) {
+        if (!known(cnpois[i].CN_IDX) || !known(fmt[i].IDX) || !known(ifmt[i].IDX) || !known(lbl[i].IDX))
+          return false;
+      }
+      return true;
     };
 
     // begin reading pages ---------------------------------------------------//
@@ -1914,6 +1930,9 @@ Rcpp::List readsas(const char * filePath,
         }
 
       }
+
+      if (header_only && columns_complete())
+        break;
     }
 
     out.close();
@@ -1935,6 +1954,7 @@ Rcpp::List readsas(const char * filePath,
       Rcpp::CharacterVector selectcols(selectcols_);
       select_cols = Rcpp::as<std::vector<std::string>>(selectcols);
     }
+    std::unordered_set<std::string> const wanted_cols(select_cols.begin(), select_cols.end());
 
     // every column needs a name and attributes
     if (k < 0 || static_cast<size_t>(k) > cnpois.size() || cnpois.size() > vartyps.size())
@@ -1963,7 +1983,7 @@ Rcpp::List readsas(const char * filePath,
       bool keepc = true;
 
       if(selectvars)  {
-        if (std::find(select_cols.begin(), select_cols.end(), varname) != select_cols.end()) {
+        if (wanted_cols.count(varname) > 0) {
           keepc = true;
           cvec.push_back(selected);
           select.push_back(static_cast<int64_t>(i));
