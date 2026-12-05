@@ -557,7 +557,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     }
   }
   size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(slots) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(slots);
+  // length of the entries, repeated in the row size subheader
+  uint32_t list_used = 0;
   if (k > 1 && list_len <= max_subheader) {
+    list_used = 2 * slots + (bit32 ? 18 : 22);
     std::string block(list_len, '\0');
     uint16_t const cols = static_cast<uint16_t>(k);
     put<uint32_t>(block, 0, 0xFFFFFFFEU);
@@ -572,14 +575,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     std::vector<int16_t> table(slots, 0);
     for (uint16_t i = 0; i < cols; ++i) {
       std::string const name = Rcpp::as<std::string>(nvarnames[i]);
-      // the upper case name in blocks of 4 bytes combined with xor
-      uint32_t hash = 0;
-      for (size_t b = 0; b < name.size(); ++b) {
-        unsigned char c = static_cast<unsigned char>(name[b]);
-        if (c >= 'a' && c <= 'z')
-          c = static_cast<unsigned char>(c - 'a' + 'A');
-        hash ^= static_cast<uint32_t>(c) << (8 * (b % 4));
-      }
+      // how SAS hashes other than ASCII names is unknown. Without the length in the
+      // row size subheader it does not use the list
+      if (!is_ascii(name)) list_used = 0;
+      uint32_t const hash = name_hash(name);
       uint32_t pos = hash % slots;
       uint32_t const step = std::max((hash / slots) % slots, 1U);
       while (table[pos] != 0) {
@@ -799,17 +798,18 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   //     0x04000000, without it SAS cannot access rows by number
   //  5: row length   6: rows   8: index root page
   //  9, 10: format subheaders on their first and second page
+  // 11: length of the column list, 0 without one
   // 12: sum of the name lengths   13: page size
   // 15: row capacity of the mix page, zero breaks access by row number
   uint32_t const indexed = bit32 ? 69349434U : 2240570U;
-  uint64_t const fields[13][2] = {
+  uint64_t const fields[14][2] = {
     {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size()) + (compress ? 0 : meta_pages) + 2},
     {4, index.empty() ? (compress ? 2240538U : 2240529U) : indexed}, {5, rowlength}, {6, n},
     {8, index.empty() ? 0 : root_at},
-    {9, formats_first}, {10, formats_second}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
+    {9, formats_first}, {10, formats_second}, {11, list_used}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
     {16, UINT64_MAX}, {17, UINT64_MAX}
   };
-  for (uint32_t f = 0; f < 13; ++f) {
+  for (uint32_t f = 0; f < 14; ++f) {
     if (bit32)
       put<uint32_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, static_cast<uint32_t>(fields[f][1]));
     else

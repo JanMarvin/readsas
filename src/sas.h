@@ -110,6 +110,22 @@ inline std::string int_to_hex (T val) {
   return (res);
 }
 
+// column list: the upper case name in blocks of 4 bytes combined with xor
+inline uint32_t name_hash(std::string const &name) {
+  uint32_t hash = 0;
+  for (size_t b = 0; b < name.size(); ++b) {
+    unsigned char c = static_cast<unsigned char>(name[b]);
+    if (c >= 'a' && c <= 'z')
+      c = static_cast<unsigned char>(c - 'a' + 'A');
+    hash ^= static_cast<uint32_t>(c) << (8 * (b % 4));
+  }
+  return hash;
+}
+
+inline bool is_ascii(std::string const &name) {
+  return std::all_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 128; });
+}
+
 inline std::string SASEncoding(uint8_t encval) {
 
   std::string enc = "";
