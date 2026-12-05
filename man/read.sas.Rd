@@ -66,6 +66,9 @@ Input files may contain deleted rows that are marked as deleted instead of
 being removed from the input data. These are removed on import, if you still
 need them look at \code{remove_deleted}. Formats and informats (e.g. \code{DATETIME22.3}),
 labels and additional file information are available with \code{attributes()}.
+The attribute \code{name_hash} tells whether all variable names are found in the
+hash table of the names stored in the file. It is \code{NA} if the file has no such
+table or a variable name is not ASCII.
 }
 \examples{
 fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")

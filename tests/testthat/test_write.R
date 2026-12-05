@@ -672,3 +672,15 @@ test_that("data read from a file is written as it was", {
   expect_equal(attr(y, "compression"), "")
   expect_equal(attr(y, "formats")[1:3], c("8.1", "$CHAR10.", ""))
 })
+
+test_that("the hash table of the names is found", {
+  f <- tempfile(fileext = ".sas7bdat")
+  d <- as.data.frame(setNames(as.list(1:300 + 0), paste0("variable_", 1:300)))
+  write.sas(d, f)
+  expect_true(attr(read.sas(f, select.rows = 0), "name_hash"))
+  write.sas(d[1], f)
+  expect_identical(attr(read.sas(f), "name_hash"), NA)
+  names(d)[1] <- "\u00e4rger"
+  write.sas(d, f)
+  expect_identical(attr(read.sas(f), "name_hash"), NA)
+})

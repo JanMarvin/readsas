@@ -189,6 +189,7 @@ Rcpp::List readsas(const char * filePath,
     std::vector<int16_t> cnoff;
     std::vector<int16_t> cnlen;
     std::vector<int16_t> cnzer;
+    std::vector<int16_t> hash_table;
 
     std::vector<std::string> labels;
     std::vector<std::string> formats;
@@ -1789,12 +1790,27 @@ Rcpp::List readsas(const char * filePath,
           case 8:
             {
 
-              // Column List, purpose unknown. Written for more than one column
+              /* Column List: hash table of the names. Its size is at 2 * il + 10, the
+               * entries are at 2 * il + 22, il being the integer length */
 
               // #nocov start
               if (debug)
                 Rcpp::Rcout << "-------- case 8 "<< sas.tellg() << std::endl;
               // #nocov end
+
+              uint64_t const head = u64 == 4 ? 16 : 8;
+              uint64_t const len = potabs[sc].SH_LEN;
+              int16_t slots = 0;
+              if (len >= head + 22) {
+                sas.seekg(static_cast<std::streamoff>(pagepos + head + 10), sas.beg);
+                slots = readbin(slots, sas, swapit);
+              }
+              if (slots > 0 && head + 22 + 2 * static_cast<uint64_t>(slots) <= len) {
+                sas.seekg(static_cast<std::streamoff>(pagepos + head + 22), sas.beg);
+                hash_table.assign(static_cast<size_t>(slots), 0);
+                for (int16_t &entry : hash_table)
+                  entry = readbin(entry, sas, swapit);
+              }
 
               break;
             }
@@ -1963,6 +1979,10 @@ Rcpp::List readsas(const char * filePath,
     std::vector<int64_t> cvec, select;
 
     int64_t selected = 0;
+    // look up every name in the hash table the way it is searched: a negative entry
+    // was passed by another name. NA without a table or with names it cannot check
+    int name_hash_ok = hash_table.empty() ? NA_LOGICAL : 1;
+
     for (size_t i = 0; i < cnpois.size(); ++i) {
 
       // #nocov start
@@ -1979,6 +1999,24 @@ Rcpp::List readsas(const char * filePath,
 
       std::string varname(static_cast<size_t>(cnpois[i].CN_LEN), '\0');
       varname = readstring(varname, sas);
+
+      if (name_hash_ok == 1 && !is_ascii(varname))
+        name_hash_ok = NA_LOGICAL;
+
+      if (name_hash_ok == 1) {
+        uint32_t const slots = static_cast<uint32_t>(hash_table.size());
+        uint32_t const hash = name_hash(varname);
+        uint32_t pos = hash % slots;
+        uint32_t const step = std::max((hash / slots) % slots, 1U);
+        bool found = false;
+        for (uint32_t probe = 0; probe < slots && !found; ++probe) {
+          int32_t const entry = hash_table[pos];
+          found = static_cast<size_t>(std::abs(entry)) == i + 1;
+          if (entry >= 0) break;
+          pos = (pos + step) % slots;
+        }
+        if (!found) name_hash_ok = 0;
+      }
 
       bool keepc = true;
 
@@ -2428,6 +2466,7 @@ Rcpp::List readsas(const char * filePath,
     df.attr("proc") = proc;
     df.attr("dataset_label") = sw;
     df.attr("bit32") = u64 != 4;
+    df.attr("name_hash") = Rcpp::LogicalVector::create(name_hash_ok);
     df.attr("sasrel") = sasrel;
     df.attr("sasserv") = sasserv;
     df.attr("osver") = osver;

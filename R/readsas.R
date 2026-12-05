@@ -13,6 +13,9 @@
 #' being removed from the input data. These are removed on import, if you still
 #' need them look at `remove_deleted`. Formats and informats (e.g. `DATETIME22.3`),
 #' labels and additional file information are available with `attributes()`.
+#' The attribute `name_hash` tells whether all variable names are found in the
+#' hash table of the names stored in the file. It is `NA` if the file has no such
+#' table or a variable name is not ASCII.
 #'
 #' @param file file to read
 #' @param debug print debug information
