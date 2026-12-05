@@ -547,6 +547,7 @@ Rcpp::List readsas(const char * filePath,
     // row numbers of the requested record references, 0 if there is no such row
     Rcpp::NumericVector ridrows(rids.size());
     Rcpp::List indexes;
+    std::vector<idxofflen> index_ref;
     std::vector<uint16_t> page_sc(npages);
     auto keep_row = [&](size_t page_index, size_t pointer) {
       int64_t const row = outrow++;
@@ -1865,6 +1866,12 @@ Rcpp::List readsas(const char * filePath,
 
               int32_t number = 0;
               number = readbin(number, sas, swapit);
+
+              idxofflen name;
+              sas.seekg(static_cast<std::streamoff>(pagepos + 2 * word), sas.beg);
+              name.IDX = readbin(name.IDX, sas, swapit);
+              name.OFF = readbin(name.OFF, sas, swapit);
+              name.LEN = readbin(name.LEN, sas, swapit);
               sas.seekg(static_cast<std::streamoff>(pagepos + colspos), sas.beg);
 
               uint16_t ncols = 0;
@@ -1880,6 +1887,7 @@ Rcpp::List readsas(const char * filePath,
                 declared[1 + i] = col;
               }
               indexes.push_back(declared);
+              index_ref.push_back(name);
 
               break;
             }
@@ -2198,6 +2206,18 @@ Rcpp::List readsas(const char * filePath,
           ifmt_decim_kk.push_back(found ? ifmt_decim[i] : 0);
         }
       }
+    }
+
+    // names of composite indexes
+    Rcpp::CharacterVector indexnames(static_cast<R_xlen_t>(index_ref.size()));
+    for (size_t i = 0; i < index_ref.size(); ++i) {
+      idxofflen const &ref = index_ref[i];
+      if (ref.LEN <= 0 || ref.OFF < 0 || ref.IDX < 0 || static_cast<size_t>(ref.IDX) >= varname_pos.size())
+        continue;
+      std::string name(static_cast<size_t>(ref.LEN), '\0');
+      uint64_t const at = varname_pos[static_cast<size_t>(ref.IDX)] + static_cast<uint64_t>(ref.OFF);
+      sas.seekg(static_cast<std::streamoff>(at), sas.beg);
+      indexnames[static_cast<R_xlen_t>(i)] = readstring(name, sas);
     }
 
     // 2. fill it with data
@@ -2527,6 +2547,7 @@ Rcpp::List readsas(const char * filePath,
     df.attr("rvec") = rvec;
     df.attr("ridrows") = ridrows;
     df.attr("indexes") = indexes;
+    df.attr("indexnames") = indexnames;
     df.attr("obs") = static_cast<double>(n);
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;

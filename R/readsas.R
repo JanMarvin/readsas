@@ -144,6 +144,16 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   encoding <- attr(data, "encoding")
 
+  # variables of the declared indexes, by index number, composite indexes are named
+  declared <- attr(data, "indexes")
+  by_number <- order(vapply(declared, function(x) x[1], 0L))
+  # positions of the columns of data in the file
+  in_file <- which(attr(data, "cvec") >= 0)
+  indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
+  names(indexes) <- attr(data, "indexnames")[by_number]
+  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
+  attr(data, "ridrows") <- attr(data, "obs") <- NULL
+
   ## shorten attributes and reassign
   labels  <- attr(data, "labels")  <- attr(data, "labels")[cvec]
   formats <- attr(data, "formats") <- attr(data, "formats")[cvec]
@@ -220,7 +230,13 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     names(data) <- stringi::stri_encode(names(data), from = encoding)
 
+    indexes <- lapply(indexes, stringi::stri_encode, from = encoding)
+    if (length(indexes)) names(indexes) <- stringi::stri_encode(names(indexes), from = encoding)
+
   }
+
+  indexes <- Filter(function(x) all(x %in% names(data)), indexes)
+  if (length(indexes)) attr(data, "indexes") <- indexes
 
   created    <- attr(data, "created")
   modified   <- attr(data, "modified")
