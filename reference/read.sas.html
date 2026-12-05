@@ -31,7 +31,7 @@ table or a variable name contains characters it cannot be checked for."><!-- mat
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.5</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.8.6</span>
       </span>
     </div>
 
@@ -90,7 +90,8 @@ table or a variable name contains characters it cannot be checked for.</p>
 <span>  empty_to_na <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  convert <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  catalog <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  password <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  password <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  where <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -152,6 +153,15 @@ missing.</p></dd>
 <dt id="arg-password">password<a class="anchor" aria-label="anchor" href="#arg-password"></a></dt>
 <dd><p>a password of a protected data set. A message is printed if it matches neither
 the read, write nor alter password. The data is read either way, as it is not encrypted.</p></dd>
+
+
+<dt id="arg-where">where<a class="anchor" aria-label="anchor" href="#arg-where"></a></dt>
+<dd><p>a named list or data frame of values. Only rows with these values
+are read. The names are variables, each position or row is one combination of
+values, <code>NA</code> finds all kinds of missing values. An index of the data set is used
+if it contains the variables and passes some checks. It cannot be guaranteed
+that it matches the data, see <code><a href="sas_index.html">sas_index_rows()</a></code>. Otherwise the variables are
+read and compared. Cannot be used with <code>select.rows</code>.</p></dd>
 
 </dl></div>
     <div id="see-also">
