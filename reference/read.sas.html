@@ -9,8 +9,11 @@ format is found in the sas7bdat file. For user-defined formats, the package
 provides functions to convert from sas7bdat to R.
 Input files may contain deleted rows that are marked as deleted instead of
 being removed from the input data. These are removed on import, if you still
-need them look at remove_deleted. Formats, labels and additional file
-information are available with attributes()."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
+need them look at remove_deleted. Formats and informats (e.g. DATETIME22.3),
+labels and additional file information are available with attributes().
+The attribute name_hash tells whether all variable names are found in the
+hash table of the names stored in the file. It is NA if the file has no such
+table or a variable name contains characters it cannot be checked for."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
 <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
 <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
 <![endif]--></head><body data-spy="scroll" data-target="#toc">
@@ -67,8 +70,11 @@ format is found in the sas7bdat file. For user-defined formats, the package
 provides functions to convert from sas7bdat to R.</p>
 <p>Input files may contain deleted rows that are marked as deleted instead of
 being removed from the input data. These are removed on import, if you still
-need them look at <code>remove_deleted</code>. Formats, labels and additional file
-information are available with <code><a href="https://rdrr.io/r/base/attributes.html" class="external-link">attributes()</a></code>.</p>
+need them look at <code>remove_deleted</code>. Formats and informats (e.g. <code>DATETIME22.3</code>),
+labels and additional file information are available with <code><a href="https://rdrr.io/r/base/attributes.html" class="external-link">attributes()</a></code>.
+The attribute <code>name_hash</code> tells whether all variable names are found in the
+hash table of the names stored in the file. It is <code>NA</code> if the file has no such
+table or a variable name contains characters it cannot be checked for.</p>
     </div>
 
     <div id="ref-usage">
@@ -114,7 +120,8 @@ imported are sorted. If 0 is in <code>select.rows</code>, zero rows are returned
 
 
 <dt id="arg-select-cols">select.cols<a class="anchor" aria-label="anchor" href="#arg-select-cols"></a></dt>
-<dd><p><em>character:</em> Vector of variables to select.</p></dd>
+<dd><p><em>character or integer:</em> Variables to select, by name or
+position. They are returned in the order of the file.</p></dd>
 
 
 <dt id="arg-remove-deleted">remove_deleted<a class="anchor" aria-label="anchor" href="#arg-remove-deleted"></a></dt>
