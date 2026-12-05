@@ -690,3 +690,14 @@ test_that("the hash table of the names is found", {
   expect_identical(attr(x, "name_hash"), NA)
   expect_identical(names(x), names(d))
 })
+
+test_that("further date formats are converted", {
+  f <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = as.Date("2021-01-02"), b = as.POSIXct("2021-01-02 03:04:05", tz = "UTC"))
+  attr(d$a, "format.sas") <- "NLDATEL18."
+  attr(d$b, "format.sas") <- "NLDATML30."
+  write.sas(d, f)
+  x <- read.sas(f)
+  expect_identical(format(x$a), "2021-01-02")
+  expect_identical(format(x$b, "%Y-%m-%d %H:%M:%S", tz = "UTC"), "2021-01-02 03:04:05")
+})
