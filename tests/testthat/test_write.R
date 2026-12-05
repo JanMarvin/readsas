@@ -50,7 +50,7 @@ test_that("formats work", {
   df <- read.sas(tmp)
   expect_equal(dd, df, ignore_attr = TRUE)
 
-  exp <- c("DATETIME", "DATE", "BEST", "")
+  exp <- c("DATETIME22.3", "DATE9.", "BEST32.", "")
   got <- attributes(df)$formats
   expect_equal(exp, got)
 
@@ -135,7 +135,7 @@ test_that("format decimals are written", {
   fl <- tempfile(fileext = ".sas7bdat")
   d <- data.frame(x = 1.5, t = as.POSIXct("2020-01-01", tz = "UTC"))
   write.sas(d, fl)
-  expect_equal(unname(attr(read.sas(fl), "fmt32")), c(32, 22.3))
+  expect_equal(attr(read.sas(fl), "formats"), c("BEST32.", "DATETIME22.3"))
 })
 
 test_that("infinite values are written as special missing values", {
@@ -175,8 +175,7 @@ test_that("formats and durations are written", {
               dataset_label = "some label")
     got <- read.sas(fl)
 
-    expect_equal(attr(got, "formats"), c("YYMMN", "", "$CHAR", "TIME", "TIME", ""))
-    expect_equal(attr(got, "fmt32"), c(6, 8.2, 10, 8, 8, 0))
+    expect_equal(attr(got, "formats"), c("YYMMN6.", "8.2", "$CHAR10.", "TIME8.", "TIME8.", ""))
     expect_equal(got$d, df$d, ignore_attr = TRUE)
     if (isNamespaceLoaded("hms")) {
       expect_s3_class(got$h, "hms")
@@ -288,8 +287,7 @@ test_that("raw columns are written with a hex format", {
   fl <- tempfile()
   write.sas(df, fl)
   got <- read.sas(fl)
-  expect_equal(attr(got, "formats"), "HEX")
-  expect_equal(attr(got, "fmt32"), 2)
+  expect_equal(attr(got, "formats"), "HEX2.")
   expect_equal(got$r, c(0, 10, 255))
 })
 
@@ -467,8 +465,7 @@ test_that("preferred formats can be set as options", {
 
   write.sas(x, fl, formats = c(e = "date9."))
   got <- read.sas(fl, convert_dates = FALSE)
-  expect_equal(attr(got, "formats"), c("YYMMDDN", "DATE", "", "$CHAR", "E8601DT", "HHMM", "HEX"))
-  expect_equal(attr(got, "fmt32"), c(8, 9, 8.2, 12, 19, 5, 4))
+  expect_equal(attr(got, "formats"), c("YYMMDDN8.", "DATE9.", "8.2", "$CHAR12.", "E8601DT19.", "HHMM5.", "HEX4."))
 
   options(readsas.date_format = 9)
   expect_error(write.sas(x, fl), "character strings")
@@ -481,7 +478,7 @@ test_that("unknown formats are written with a warning", {
   x <- data.frame(d = Sys.Date(), s = "a")
 
   expect_warning(write.sas(x, fl, formats = c(d = "yyddn6.")), "unknown SAS format.*YYDDN")
-  expect_equal(attr(read.sas(fl, convert_dates = FALSE), "formats"), c("YYDDN", ""))
+  expect_equal(attr(read.sas(fl, convert_dates = FALSE), "formats"), c("YYDDN6.", ""))
 
   expect_warning(write.sas(x, fl, formats = c(s = "$mine.")), "[$]MINE")
 
@@ -574,7 +571,7 @@ test_that("factors and labelled columns are written with a catalog", {
   raw <- read.sas(tmp)
   expect_equal(raw$sex, c(2, 1, NA, 2))
   expect_equal(raw$q1, c(1, 2, 9, 1))
-  expect_equal(attr(raw, "formats"), c("SEX", "Q1_", "$YN", "DATE_", "BEST"))
+  expect_equal(attr(raw, "formats"), c("SEX.", "Q1_.", "$YN.", "DATE_.", "BEST32."))
 
   got <- read.sas(tmp, catalog = TRUE)
   expect_equal(got$sex, df$sex)
@@ -649,4 +646,29 @@ test_that("further encodings are written", {
   write.sas7bcat(fmt, bcat, encoding = "windows-1252")
   got <- read.sas7bcat(bcat, encoding = "windows-1252")
   expect_equal(got[["$CUR"]]$start, c("z", "\u20ac", "\u00e4"))
+})
+
+test_that("data read from a file is written as it was", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(n = c(1.5, NA), s = c("ab", ""), d = as.Date("2026-01-01") + 0:1, i = c(1, 2), t = c(-61, NA))
+  write.sas(d, fl, formats = c(n = "comma12.2", s = "$char10.", d = "ddmmyy10.", t = "time8."),
+            varlabels = c("N", "S", "D", "", "T"),
+            dataset_label = "my label", dataset_name = "ORIGINAL", compress = 1)
+  x <- read.sas(fl)
+
+  out <- tempfile(fileext = ".sas7bdat")
+  write.sas(x, out)
+  y <- read.sas(out)
+  same <- c("formats", "informats", "labels", "colwidth", "vartyps", "dataset", "dataset_label",
+            "compression", "encoding", "pagesize", "headersize", "bit32")
+  expect_equal(y, x, ignore_attr = TRUE)
+  expect_equal(attributes(y)[same], attributes(x)[same])
+
+  # arguments and changed columns take precedence
+  x$d <- format(x$d)
+  write.sas(x, out, formats = c(n = "8.1"), dataset_name = "OTHER", compress = 0)
+  y <- read.sas(out)
+  expect_equal(attr(y, "dataset"), "OTHER")
+  expect_equal(attr(y, "compression"), "")
+  expect_equal(attr(y, "formats")[1:3], c("8.1", "$CHAR10.", ""))
 })

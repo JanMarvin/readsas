@@ -149,7 +149,7 @@ Rcpp::List readsas(const char * filePath,
     uint8_t encoding = 0;
     int16_t dataoffset = 0;
     int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
-      addtextoff = 0, fmtkey = 0, fmtkey2 = 0,
+      addtextoff = 0,
       fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
     int16_t PAGE_TYPE = 0;
     uint16_t BLOCK_COUNT = 0, SUBHEADER_COUNT = 0;
@@ -175,12 +175,11 @@ Rcpp::List readsas(const char * filePath,
 
     std::vector<CN_Poi> cnpois;
     std::vector<idxofflen> fmt;
+    std::vector<idxofflen> ifmt;
     std::vector<idxofflen> lbl;
     std::vector<idxofflen> unk;
 
-    std::vector<double> fmt32s;
-    std::vector<double> ifmt32s;
-    std::vector<double> fmtkeys;
+    std::vector<int32_t> fmt_width, fmt_decim, ifmt_width, ifmt_decim;
     std::vector<int32_t> vartyps;
     std::vector<int32_t> colwidth;
     std::vector<int64_t> coloffset;
@@ -1468,19 +1467,22 @@ Rcpp::List readsas(const char * filePath,
               fmt322 = readbin(fmt322, sas, swapit);         // 6
               ifmt32 = readbin(ifmt32, sas, swapit);         // 7
               ifmt322 = readbin(ifmt322, sas, swapit);       // 8
-              fmtkey = readbin(fmtkey, sas, swapit);         // 9
-              fmtkey2 = readbin(fmtkey2, sas, swapit);       // 10
+              unk16 = readbin(unk16, sas, swapit);           // 9
+              unk16 = readbin(unk16, sas, swapit);           // 10
               unk16 = readbin(unk16, sas, swapit);           // 11
               unk16 = readbin(unk16, sas, swapit);           // 12
-              unk16 = readbin(unk16, sas, swapit);           // 13
-              unk16 = readbin(unk16, sas, swapit);           // 14 off + len
-              unk16 = readbin(unk16, sas, swapit);           // 15 1 w char
 
-              fmt32s.push_back(  fmt32  + (double)fmt322/10);
-              ifmt32s.push_back( ifmt32 + (double)ifmt322/10);
-              fmtkeys.push_back( fmtkey + (double)fmtkey2/10);
+              fmt_width.push_back(fmt32);
+              fmt_decim.push_back(fmt322);
+              ifmt_width.push_back(ifmt32);
+              ifmt_decim.push_back(ifmt322);
 
-              idxofflen fmts, lbls, unks;
+              idxofflen ifmts, fmts, lbls, unks;
+
+              ifmts.IDX = readbin(ifmts.IDX, sas, swapit);
+              ifmts.OFF = readbin(ifmts.OFF, sas, swapit);
+              ifmts.LEN = readbin(ifmts.LEN, sas, swapit);
+              ifmt.push_back(ifmts);
 
               fmts.IDX = readbin(fmts.IDX, sas, swapit);
               fmts.OFF = readbin(fmts.OFF, sas, swapit);
@@ -1618,7 +1620,8 @@ Rcpp::List readsas(const char * filePath,
                 }
 
                 // data set label
-                if (swlen > 0) {
+                if (swlen > 0 && todata > 0) {
+                  sas.seekg(static_cast<std::streamoff>(varname_pos[0] + static_cast<uint64_t>(todata)), sas.beg);
                   sw.resize(static_cast<size_t>(swlen), '\0');
                   sw = readstring(sw, sas);
                 }
@@ -2033,7 +2036,6 @@ Rcpp::List readsas(const char * filePath,
     // shrink variables to selected size
 
     std::vector<int32_t> vartyps_kk, colwidth_kk;
-    std::vector<double> fmt32s_kk, ifmt32s_kk, fmtkeys_kk;
 
     if (selectcols_.isNotNull()) {
       // reduce to selected
@@ -2042,16 +2044,8 @@ Rcpp::List readsas(const char * filePath,
         if(cvec[i] >= 0) {
           vartyps_kk.push_back(vartyps[i]);
           colwidth_kk.push_back(colwidth[i]);
-          if (i < fmtkeys.size()) {
-            fmt32s_kk.push_back(fmt32s[i]);
-            ifmt32s_kk.push_back(ifmt32s[i]);
-            fmtkeys_kk.push_back(fmtkeys[i]);
-          }
         }
       }
-      fmt32s  = std::move(fmt32s_kk);
-      ifmt32s = std::move(ifmt32s_kk);
-      fmtkeys = std::move(fmtkeys_kk);
 
     } else {
       vartyps_kk = vartyps;
@@ -2059,6 +2053,9 @@ Rcpp::List readsas(const char * filePath,
     }
 
     // --- end select rows or cols -------------------------------------
+
+    std::vector<std::string> informats;
+    std::vector<int32_t> fmt_width_kk, fmt_decim_kk, ifmt_width_kk, ifmt_decim_kk;
 
     if (hasattributes) {
 
@@ -2088,8 +2085,22 @@ Rcpp::List readsas(const char * filePath,
             Rcpp::Rcout << format << " : " << label << std::endl;
           // #nocov end
 
+          std::string informat = "";
+          if (i < ifmt.size() && ifmt[i].LEN > 0) {
+            uint64_t ipos = varname_pos.at(static_cast<size_t>(ifmt[i].IDX)) + static_cast<uint64_t>(ifmt[i].OFF);
+            sas.seekg(static_cast<std::streamoff>(ipos), sas.beg);
+            informat.resize(static_cast<size_t>(ifmt[i].LEN), '\0');
+            informat = readstring(informat, sas);
+          }
+
           formats.push_back( format );
+          informats.push_back( informat );
           labels.push_back( label );
+          bool const found = i < fmt_width.size();
+          fmt_width_kk.push_back(found ? fmt_width[i] : 0);
+          fmt_decim_kk.push_back(found ? fmt_decim[i] : 0);
+          ifmt_width_kk.push_back(found ? ifmt_width[i] : 0);
+          ifmt_decim_kk.push_back(found ? ifmt_decim[i] : 0);
         }
       }
     }
@@ -2379,6 +2390,11 @@ Rcpp::List readsas(const char * filePath,
 
     df.attr("labels") = labels;
     df.attr("formats") = formats;
+    df.attr("informats") = informats;
+    df.attr("fmt_width") = fmt_width_kk;
+    df.attr("fmt_decim") = fmt_decim_kk;
+    df.attr("ifmt_width") = ifmt_width_kk;
+    df.attr("ifmt_decim") = ifmt_decim_kk;
     df.attr("created") = created;
     df.attr("created2") = created2;
     df.attr("modified") = modified;
@@ -2390,16 +2406,14 @@ Rcpp::List readsas(const char * filePath,
     df.attr("filetype") = filetype;
     df.attr("compression") = compression;
     df.attr("proc") = proc;
-    df.attr("sw") = sw;
+    df.attr("dataset_label") = sw;
+    df.attr("bit32") = u64 != 4;
     df.attr("sasrel") = sasrel;
     df.attr("sasserv") = sasserv;
     df.attr("osver") = osver;
     df.attr("osmaker") = osmaker;
     df.attr("osname") = osname;
     df.attr("encoding") = enc;
-    df.attr("fmtkeys") = fmtkeys;
-    df.attr("fmt32") = fmt32s;
-    df.attr("ifmt32") = ifmt32s;
 
     df.attr("rowcount") = nn;
     df.attr("rowlength") = rowlength;

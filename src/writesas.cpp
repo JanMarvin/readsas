@@ -303,6 +303,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   Rcpp::CharacterVector nformats = Rcpp::as<Rcpp::CharacterVector>(dat.attr("formats"));
   Rcpp::IntegerVector width = Rcpp::as<Rcpp::IntegerVector>(dat.attr("width"));
   Rcpp::IntegerVector decim = Rcpp::as<Rcpp::IntegerVector>(dat.attr("decim"));
+  Rcpp::CharacterVector ninformats = Rcpp::as<Rcpp::CharacterVector>(dat.attr("informats"));
+  Rcpp::IntegerVector iwidth = Rcpp::as<Rcpp::IntegerVector>(dat.attr("iwidth"));
+  Rcpp::IntegerVector idecim = Rcpp::as<Rcpp::IntegerVector>(dat.attr("idecim"));
   Rcpp::IntegerVector vartypes = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vartypes"));
   Rcpp::IntegerVector colwidth = Rcpp::as<Rcpp::IntegerVector>(dat.attr("colwidth"));
   Rcpp::CharacterVector nvarlabels = Rcpp::as<Rcpp::CharacterVector>(dat.attr("varlabels"));
@@ -363,11 +366,19 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       size_t const at = data_at + static_cast<size_t>(col_offset[j]);
       if (vartypes[static_cast<R_xlen_t>(j)] == 1) {
         double const val = numbers[j][static_cast<R_xlen_t>(row)];
-        if (std::isfinite(val)) {
-          put<double>(buf, at, val);
-        } else {
-          put<uint64_t>(buf, at, std::isnan(val) ? missing : (val > 0 ? pos_inf : neg_inf));
-        }
+        uint64_t bits = 0;
+        std::memcpy(&bits, &val, sizeof(bits));
+        // special missing values as read from SAS are kept
+        if (std::isnan(val))
+          bits = (bits & UINT64_C(0xFFFF00FFFFFFFFFF)) == UINT64_C(0xFFFF000000000000) ? bits : missing;
+        else if (std::isinf(val))
+          bits = val > 0 ? pos_inf : neg_inf;
+        // shorter numbers keep the most significant bytes
+        if (wid == 8)
+          put<uint64_t>(buf, at, bits);
+        else
+          for (size_t b = 0; b < wid; ++b)
+            buf[at + b] = static_cast<char>((bits >> (8 * (8 - wid + b))) & 0xFF);
       } else {
         // copy from the R string, a std::string per value is slow
         SEXP const val = STRING_ELT(strings[j], static_cast<R_xlen_t>(row));
@@ -427,7 +438,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   text[0] += dataset_label;
   text[0].resize((text[0].size() + 3) / 4 * 4, '\0');
 
-  std::vector<uint16_t> name_ref(3 * k, 0), label_ref(3 * k, 0), format_ref(3 * k, 0);
+  std::vector<uint16_t> name_ref(3 * k, 0), label_ref(3 * k, 0), format_ref(3 * k, 0), informat_ref(3 * k, 0);
 
   uint32_t name_len_sum = 0;
   uint16_t max_name_len = 0, max_label_len = 0;
@@ -441,10 +452,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     max_name_len = std::max(max_name_len, static_cast<uint16_t>(name.size()));
     max_label_len = std::max(max_label_len, static_cast<uint16_t>(label.size()));
 
-    std::string const parts[3] = {name, label, format};
-    std::vector<uint16_t> *refs[3] = {&name_ref, &label_ref, &format_ref};
+    std::string const informat = Rcpp::as<std::string>(ninformats[static_cast<R_xlen_t>(i)]);
+    std::string const parts[4] = {name, label, format, informat};
+    std::vector<uint16_t> *refs[4] = {&name_ref, &label_ref, &format_ref, &informat_ref};
 
-    for (uint32_t s = 0; s < 3; ++s) {
+    for (uint32_t s = 0; s < 4; ++s) {
       if (parts[s].empty())
         continue;
       std::string padded = parts[s];
@@ -563,7 +575,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
     put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
     put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
+    put<uint16_t>(block, 3 * il + 4, static_cast<uint16_t>(iwidth[static_cast<R_xlen_t>(i)]));
+    put<uint16_t>(block, 3 * il + 6, static_cast<uint16_t>(idecim[static_cast<R_xlen_t>(i)]));
     for (uint32_t z = 0; z < 3; ++z) {
+      put<uint16_t>(block, block.size() - 24 + 2 * z, informat_ref[3 * i + z]);
       put<uint16_t>(block, block.size() - 18 + 2 * z, format_ref[3 * i + z]);
       put<uint16_t>(block, block.size() - 12 + 2 * z, label_ref[3 * i + z]);
     }

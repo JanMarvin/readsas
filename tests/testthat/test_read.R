@@ -209,8 +209,7 @@ test_that("files written by SAS are read", {
     expect_equal(attr(got, "compression"), files[[name]])
     expect_equal(got[names(exp)], exp, ignore_attr = TRUE)
     expect_equal(as.numeric(got$t), secs)
-    expect_equal(attr(got, "formats"), c("BEST", "BEST", "", "", "", "DATE", "DATETIME"))
-    expect_equal(attr(got, "fmt32"), c(32, 32, 0, 0, 0, 9, 22.3))
+    expect_equal(attr(got, "formats"), c("BEST32.", "BEST32.", "", "", "", "DATE9.", "DATETIME22.3"))
   }
 })
 
