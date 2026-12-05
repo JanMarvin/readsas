@@ -728,8 +728,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   put<uint32_t>(counts, 0, 0xFFFFFC00U);
   if (!bit32) put<uint32_t>(counts, 4, 0xFFFFFFFFU);
   put<uint32_t>(counts, il, max_block);
-  // number of kinds present, the column list is optional
-  put<uint32_t>(counts, 2 * il, first_list < first_format ? 4 : 3);
+  // number of text, name, attribute and list subheaders
+  put<uint32_t>(counts, 2 * il, static_cast<uint32_t>(first_format - first_text));
   put<uint16_t>(counts, 3 * il, 7);
   // bytes: slots of the directory below and the number of slots in use
   put<uint32_t>(counts, bit32 ? 56 : 112, 1804);

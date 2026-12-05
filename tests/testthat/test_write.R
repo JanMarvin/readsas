@@ -720,3 +720,15 @@ test_that("the column list stores the capped free space of its page", {
   at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raws, fixed = TRUE)
   expect_equal(readBin(raws[at + 10:11], "integer", size = 2, endian = "little"), 32764 - 52)
 })
+
+test_that("the column counts include every variable length subheader", {
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- as.data.frame(setNames(as.list(1:300), paste0("variable", 1:300)))
+  write.sas(dat, fil, size = 4096)
+  raws <- readBin(fil, "raw", file.size(fil))
+  starts <- grepRaw(as.raw(c(0, 0xfc, rep(0xff, 6))), raws, fixed = TRUE, all = TRUE)
+  at <- starts[raws[starts + 112] == as.raw(12)]
+  kinds <- readBin(raws[at + 16:19], "integer", size = 4, endian = "little")
+  expect_gt(kinds, 4)
+  expect_equal(read.sas(fil), dat, ignore_attr = TRUE)
+})
