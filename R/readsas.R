@@ -189,8 +189,16 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     vars <- which(vapply(data, is.character, logical(1)))
 
-    data[vars] <- mapply(stringi::stri_encode, data[vars], MoreArgs = list(from = encoding),
-                         SIMPLIFY = FALSE)
+    # most encodings keep the ASCII bytes, then only other strings need conversion
+    ascii <- rawToChar(as.raw(1:127))
+    ascii_kept <- identical(stringi::stri_encode(ascii, from = encoding), ascii)
+
+    for (var in vars) {
+      x <- data[[var]]
+      todo <- if (ascii_kept) which(!stringi::stri_enc_isascii(x)) else seq_along(x)
+      x[todo] <- stringi::stri_encode(x[todo], from = encoding)
+      data[[var]] <- x
+    }
 
     labels <- stringi::stri_encode(labels, from = encoding)
     attr(data, "labels") <- labels
