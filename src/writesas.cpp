@@ -303,6 +303,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   Rcpp::CharacterVector nformats = Rcpp::as<Rcpp::CharacterVector>(dat.attr("formats"));
   Rcpp::IntegerVector width = Rcpp::as<Rcpp::IntegerVector>(dat.attr("width"));
   Rcpp::IntegerVector decim = Rcpp::as<Rcpp::IntegerVector>(dat.attr("decim"));
+  Rcpp::CharacterVector ninformats = Rcpp::as<Rcpp::CharacterVector>(dat.attr("informats"));
+  Rcpp::IntegerVector iwidth = Rcpp::as<Rcpp::IntegerVector>(dat.attr("iwidth"));
+  Rcpp::IntegerVector idecim = Rcpp::as<Rcpp::IntegerVector>(dat.attr("idecim"));
   Rcpp::IntegerVector vartypes = Rcpp::as<Rcpp::IntegerVector>(dat.attr("vartypes"));
   Rcpp::IntegerVector colwidth = Rcpp::as<Rcpp::IntegerVector>(dat.attr("colwidth"));
   Rcpp::CharacterVector nvarlabels = Rcpp::as<Rcpp::CharacterVector>(dat.attr("varlabels"));
@@ -363,11 +366,19 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       size_t const at = data_at + static_cast<size_t>(col_offset[j]);
       if (vartypes[static_cast<R_xlen_t>(j)] == 1) {
         double const val = numbers[j][static_cast<R_xlen_t>(row)];
-        if (std::isfinite(val)) {
-          put<double>(buf, at, val);
-        } else {
-          put<uint64_t>(buf, at, std::isnan(val) ? missing : (val > 0 ? pos_inf : neg_inf));
-        }
+        uint64_t bits = 0;
+        std::memcpy(&bits, &val, sizeof(bits));
+        // special missing values as read from SAS are kept
+        if (std::isnan(val))
+          bits = (bits & UINT64_C(0xFFFF00FFFFFFFFFF)) == UINT64_C(0xFFFF000000000000) ? bits : missing;
+        else if (std::isinf(val))
+          bits = val > 0 ? pos_inf : neg_inf;
+        // shorter numbers keep the most significant bytes
+        if (wid == 8)
+          put<uint64_t>(buf, at, bits);
+        else
+          for (size_t b = 0; b < wid; ++b)
+            buf[at + b] = static_cast<char>((bits >> (8 * (8 - wid + b))) & 0xFF);
       } else {
         // copy from the R string, a std::string per value is slow
         SEXP const val = STRING_ELT(strings[j], static_cast<R_xlen_t>(row));
@@ -427,7 +438,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   text[0] += dataset_label;
   text[0].resize((text[0].size() + 3) / 4 * 4, '\0');
 
-  std::vector<uint16_t> name_ref(3 * k, 0), label_ref(3 * k, 0), format_ref(3 * k, 0);
+  std::vector<uint16_t> name_ref(3 * k, 0), label_ref(3 * k, 0), format_ref(3 * k, 0), informat_ref(3 * k, 0);
 
   uint32_t name_len_sum = 0;
   uint16_t max_name_len = 0, max_label_len = 0;
@@ -441,10 +452,11 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     max_name_len = std::max(max_name_len, static_cast<uint16_t>(name.size()));
     max_label_len = std::max(max_label_len, static_cast<uint16_t>(label.size()));
 
-    std::string const parts[3] = {name, label, format};
-    std::vector<uint16_t> *refs[3] = {&name_ref, &label_ref, &format_ref};
+    std::string const informat = Rcpp::as<std::string>(ninformats[static_cast<R_xlen_t>(i)]);
+    std::string const parts[4] = {name, label, format, informat};
+    std::vector<uint16_t> *refs[4] = {&name_ref, &label_ref, &format_ref, &informat_ref};
 
-    for (uint32_t s = 0; s < 3; ++s) {
+    for (uint32_t s = 0; s < 4; ++s) {
       if (parts[s].empty())
         continue;
       std::string padded = parts[s];
@@ -533,9 +545,17 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
-  // column list, only used with more than one column
+  // column list: a hash table of the names to look up variables, only used with more
+  // than one column. Its size is a prime, a negative entry was passed by another name
   size_t const first_list = sh.size();
-  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(k) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(k);
+  uint32_t slots = std::max(k * 13 / 10, 2U);
+  for (uint32_t d = 2; d * d <= slots; ++d) {
+    if (slots % d == 0) {
+      ++slots;
+      d = 1;
+    }
+  }
+  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(slots) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(slots);
   if (k > 1 && list_len <= max_subheader) {
     std::string block(list_len, '\0');
     uint16_t const cols = static_cast<uint16_t>(k);
@@ -545,12 +565,31 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     put<uint16_t>(block, il + 8, static_cast<uint16_t>(list_len - 12 - 2 * il));
     size_t const head = 2 * il + 8;
     put<uint16_t>(block, head, cols);
-    put<uint16_t>(block, head + 2, cols);
+    put<uint16_t>(block, head + 2, static_cast<uint16_t>(slots));
     put<uint16_t>(block, head + 4, 1);
     put<uint16_t>(block, head + 6, cols);
+    std::vector<int16_t> table(slots, 0);
+    for (uint16_t i = 0; i < cols; ++i) {
+      std::string const name = Rcpp::as<std::string>(nvarnames[i]);
+      // the upper case name in blocks of 4 bytes combined with xor
+      uint32_t hash = 0;
+      for (size_t b = 0; b < name.size(); ++b) {
+        unsigned char c = static_cast<unsigned char>(name[b]);
+        if (c >= 'a' && c <= 'z')
+          c = static_cast<unsigned char>(c - 'a' + 'A');
+        hash ^= static_cast<uint32_t>(c) << (8 * (b % 4));
+      }
+      uint32_t pos = hash % slots;
+      uint32_t const step = std::max((hash / slots) % slots, 1U);
+      while (table[pos] != 0) {
+        table[pos] = static_cast<int16_t>(-std::abs(table[pos]));
+        pos = (pos + step) % slots;
+      }
+      table[pos] = static_cast<int16_t>(i + 1);
+    }
     size_t const entries = 2 * il + 22;
-    for (uint16_t i = 0; i < cols; ++i)
-      put<uint16_t>(block, entries + 2 * static_cast<size_t>(i), static_cast<uint16_t>(i + 1));
+    for (uint32_t i = 0; i < slots; ++i)
+      put<int16_t>(block, entries + 2 * static_cast<size_t>(i), table[i]);
     sh.push_back(block);
     sh_type.push_back(1);
   }
@@ -563,7 +602,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
     put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
     put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
+    put<uint16_t>(block, 3 * il + 4, static_cast<uint16_t>(iwidth[static_cast<R_xlen_t>(i)]));
+    put<uint16_t>(block, 3 * il + 6, static_cast<uint16_t>(idecim[static_cast<R_xlen_t>(i)]));
     for (uint32_t z = 0; z < 3; ++z) {
+      put<uint16_t>(block, block.size() - 24 + 2 * z, informat_ref[3 * i + z]);
       put<uint16_t>(block, block.size() - 18 + 2 * z, format_ref[3 * i + z]);
       put<uint16_t>(block, block.size() - 12 + 2 * z, label_ref[3 * i + z]);
     }

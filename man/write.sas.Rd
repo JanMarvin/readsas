@@ -80,7 +80,14 @@ To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
 \item{platform}{the platform the catalog is written for, see \code{\link[=write.sas7bcat]{write.sas7bcat()}}}
 }
 \description{
-write.sas
+Data returned by \code{\link[=read.sas]{read.sas()}} is written with the formats, informats,
+variable labels, lengths, data set name and label, encoding, compression and page
+sizes of the file it was read from. Arguments take precedence. These are stored as
+attributes of the data frame. Selecting columns with \code{[} removes them, selecting rows
+keeps them.
+
+Not carried over are indexes, sort information, constraints, passwords, deleted rows,
+fractions of seconds of times and the date part of values with a \code{TOD} format.
 }
 \author{
 Jan Marvin Garbuszus \email{jan.garbuszus@ruhr-uni-bochum.de}
