@@ -263,8 +263,11 @@ Rcpp::List readsas(const char * filePath,
     if (debug) Rprintf("ENDIANNESS: %d \n", ENDIANNESS);
     if (ENDIANNESS == 0) swapit = 1;
     // if (ENDIANNESS < 1) Rcpp::stop("Endiannes < 1 found");
+    // floating point format: 2 IEEE, 1 IBM mainframe, 4 VAX
     unk8 = readbin(unk8, sas, swapit);
     if (debug) Rprintf("%d\n", unk8);
+    if (unk8 == 1 || unk8 == 4)
+      Rcpp::stop("numbers of IBM mainframe and VAX files are not supported");
     // (1) 49 Unix (2) 50 Win
     uint8_t PLATFORM = 0;
     PLATFORM = readbin(PLATFORM, sas, swapit);
@@ -385,6 +388,9 @@ Rcpp::List readsas(const char * filePath,
     // o84 SAS FILE
     sasfile = readstring(sasfile, sas);
     if (debug) Rcpp::Rcout << sasfile << std::endl;
+    // "SAS FILE" in EBCDIC
+    if (sasfile == "\xe2\xc1\xe2\x40\xc6\xc9\xd3\xc5")
+      Rcpp::stop("EBCDIC encoded files (z/OS) are not supported");
 
     // o92 dataset name
     dataset = readstring(dataset, sas);

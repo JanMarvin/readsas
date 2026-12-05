@@ -800,3 +800,28 @@ test_that("only columns with non-ASCII strings are converted", {
   expect_equal(got$c, df$c[1:2])
   expect_equal(rownames(got), df$a)
 })
+
+test_that("32 bit files use the platform bytes of 32 bit Linux", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(mtcars, fl, bit32 = TRUE)
+  header <- as.integer(readBin(fl, "raw", 80))
+  expect_equal(header[c(40, 50, 64, 73, 74) + 1], c(1, 2, 1, 32, 2))
+})
+
+test_that("files with other number formats or EBCDIC stop with an error", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(mtcars, fl)
+  file <- readBin(fl, "raw", file.size(fl))
+
+  for (format in c(1, 4)) {
+    x <- file
+    x[39] <- as.raw(format)
+    writeBin(x, fl)
+    expect_error(read.sas(fl), "not supported")
+  }
+
+  x <- file
+  x[85:92] <- as.raw(c(0xe2, 0xc1, 0xe2, 0x40, 0xc6, 0xc9, 0xd3, 0xc5))
+  writeBin(x, fl)
+  expect_error(read.sas(fl), "EBCDIC")
+})
