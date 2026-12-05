@@ -809,7 +809,8 @@ Rcpp::List readsas(const char * filePath,
             }
           }
 
-          std::string sas_hex = int_to_hex(sas_offset);
+          // compressed rows have no signature, formatting one for each of them is slow
+          std::string const sas_hex = potabs[sc].COMPRESSION == 4 ? std::string() : int_to_hex(sas_offset);
 
           // #nocov start
           if (debug)
