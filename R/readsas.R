@@ -36,8 +36,9 @@
 #' @param where a named list or data frame of values. Only rows with these values
 #' are read. The names are variables, each position or row is one combination of
 #' values, `NA` finds all kinds of missing values. An index of the data set is used
-#' if it contains the variables and can be relied on, see [sas_index_rows()].
-#' Otherwise the variables are read and compared. Cannot be used with `select.rows`.
+#' if it contains the variables and passes some checks. It cannot be guaranteed
+#' that it matches the data, see [sas_index_rows()]. Otherwise the variables are
+#' read and compared. Cannot be used with `select.rows`.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
