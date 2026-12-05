@@ -1097,35 +1097,22 @@ Rcpp::List readsas(const char * filePath,
                 rowsonpg = readbin(rowsonpg, sas, swapit);
 
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 01. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 04. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 05. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 06. expected 0 is %d", unk16);
                 unk32 = readbin(unk32, sas, swapit);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 09. expected 0 is %d", unk16);
                 unk32 = readbin(unk32, sas, swapit);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 12. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 13. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 14. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 15. expected 0 is %d", unk16);
                 // 794 / 466: (1 + n) * 256, n padding bytes in front of the rows of the mix page
                 dataoffset = readbin(dataoffset, sas, swapit);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 17. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 18. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 19. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 20. expected 0 is %d", unk16);
 
               } else {
                 // f1: 240 uncompressed, 305 compressed (larger in files written on Windows)
@@ -1331,36 +1318,23 @@ Rcpp::List readsas(const char * filePath,
                 rowsonpg = readbin(rowsonpg, sas, swapit);
 
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 01. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 04. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 05. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 06. expected 0 is %d", unk16);
                 unk32 = readbin(unk32, sas, swapit);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 09. expected 0 is %d", unk16);
                 unk64 = readbin((int32_t)unk64, sas, swapit);
                 if (debug) Rcpp::Rcout << "delobs "<< unk64 << std::endl;
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 12. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 13. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 14. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 15. expected 0 is %d", unk16);
                 // 794 / 466: (1 + n) * 256, n padding bytes in front of the rows of the mix page
                 dataoffset = readbin(dataoffset, sas, swapit);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 17. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 18. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 19. expected 0 is %d", unk16);
                 unk16 = readbin(unk16, sas, swapit);
-                if (unk16 != 0) Rcpp::stop("unk16 20. expected 0 is %d", unk16);
               }
 
               // #nocov start
@@ -1684,11 +1658,8 @@ Rcpp::List readsas(const char * filePath,
               auto cmax = lenremain / div;
 
               unk16 = readbin(unk16, sas, swapit); // 0
-              if (unk16 != 0) Rcpp::stop("unk16 1. expected 0 is %d", unk16);
               unk16 = readbin(unk16, sas, swapit); // 0
-              if (unk16 != 0) Rcpp::stop("unk16 2. expected 0 is %d", unk16);
               unk16 = readbin(unk16, sas, swapit); // 0
-              if (unk16 != 0) Rcpp::stop("unk16 3. expected 0 is %d", unk16);
 
               /* Column Name Pointers */
               CN_Poi cnpoi;

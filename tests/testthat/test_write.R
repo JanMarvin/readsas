@@ -701,3 +701,14 @@ test_that("further date formats are converted", {
   expect_identical(format(x$a), "2021-01-02")
   expect_identical(format(x$b, "%Y-%m-%d %H:%M:%S", tz = "UTC"), "2021-01-02 03:04:05")
 })
+
+test_that("unknown words of the row size subheader do not stop reading", {
+  f <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1:10 + 0)
+  write.sas(d, f, bit32 = TRUE)
+  b <- readBin(f, "raw", file.size(f))
+  rowsize <- grepRaw(as.raw(rep(0xf7, 4)), b, fixed = TRUE)
+  b[rowsize + 440] <- as.raw(8)
+  writeBin(b, f)
+  expect_equal(read.sas(f)$a, d$a)
+})
