@@ -538,7 +538,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       else
         put<uint64_t>(block, at, col_offset[from + i]);
       put<int32_t>(block, at + il, colwidth[static_cast<R_xlen_t>(from + i)]);
-      // name flag: names of up to 8 bytes or longer ones
+      // name flag: 1 simple index, 2 part of a composite index, 8 unique index,
+      // 1024 name of up to 8 bytes, 2048 longer name
       put<uint16_t>(block, at + il + 4, name_ref[3 * (from + i) + 2] > 8 ? 2048 : 1024);
       put<uint8_t>(block, at + il + 6, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(from + i)]));
     }
@@ -721,6 +722,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // number of kinds present, the column list is optional
   put<uint32_t>(counts, 2 * il, first_list < first_format ? 4 : 3);
   put<uint16_t>(counts, 3 * il, 7);
+  // bytes: 12 (unknown) and the number of entries in the directory below
   put<uint32_t>(counts, bit32 ? 56 : 112, 1804);
 
   int32_t const signatures[7] = {-4, -3, -1, -2, -5, -6, -7};
@@ -796,10 +798,17 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
 
   // {index in units of the integer length, value}
-  //  1: 240 uncompressed, 305 compressed        2: close to the subheader count
-  //  4: flags, bit 0x20 for the observation index. 32 bit files need bit
-  //     0x04000000, without it SAS cannot access rows by number
-  //  5: row length   6: rows   8: index root page
+  //  1: minimum feature level SAS needs to open the file: 240 uncompressed,
+  //     305 compressed, 651 extendobscounter, 685 extended attributes
+  //  2: subheader count + 2 in new files, grows when SAS updates a file
+  //  4: flag bits
+  //      0        uncompressed
+  //      1, 3     compressed
+  //      4, 17    pointobs, access of rows by number
+  //      5        observation index of a compressed file
+  //      8        reuse
+  //     26        extendobscounter, 32 bit files need it to access rows by number
+  //  5: row length   6: rows   8: root page of the observation index
   //  9, 10: format subheaders on their first and second page
   // 11: length of the column list, 0 without one
   // 12: sum of the name lengths   13: page size
