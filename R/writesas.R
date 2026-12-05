@@ -6,7 +6,7 @@
 #' attributes of the data frame. Selecting columns with `[` removes them, selecting rows
 #' keeps them.
 #'
-#' Not carried over are indexes, sort information, constraints, passwords, deleted rows,
+#' Not carried over are sort information, constraints, passwords, deleted rows,
 #' fractions of seconds of times and the date part of values with a `TOD` format.
 #'
 #'@author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -50,6 +50,12 @@
 #' error. Columns named in `formats` are not changed. The catalog is not password protected.
 #' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
 #' @param platform the platform the catalog is written for, see [write.sas7bcat()]
+#' @param indexes optional indexes of the data set, a list of variable names, e.g.
+#' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
+#' name. The indexes are written into a file next to the data set, with the extension
+#' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
+#' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
+#' a file read with [read.sas()] are written again.
 #'
 #'@useDynLib readsas, .registration=TRUE
 #'
@@ -57,7 +63,8 @@
 write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
-                      password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32")) {
+                      password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
+                      indexes = NULL) {
 
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
@@ -93,7 +100,30 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       dataset_label <- attr(dat, "dataset_label")
   }
 
+  index_path <- paste0(sub(".sas7bdat", "", filepath, fixed = TRUE), ".sas7bndx")
+  index_wanted <- !missing(indexes)
+  if (!index_wanted && from_file) {
+    # indexes of the file, as far as their variables are still there
+    indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
+    if (length(indexes) && (bit32 || NROW(dat) == 0 || !endsWith(filepath, ".sas7bdat"))) {
+      warning("indexes are only written into 64 bit sas7bdat files with rows")
+      indexes <- NULL
+    }
+  }
+  indexes <- as.list(indexes)
+  if (length(indexes)) {
+    if (bit32) stop("indexes are only supported for 64 bit files")
+    if (!endsWith(filepath, ".sas7bdat")) stop("indexes need a file with the extension .sas7bdat")
+    if (NROW(dat) == 0) stop("indexes need at least one row")
+    if (!all(vapply(indexes, function(x) is.character(x) && length(x) > 0 && !anyDuplicated(x), NA)))
+      stop("indexes must be a list of variable names")
+    unknown <- setdiff(unlist(indexes), names(dat))
+    if (length(unknown)) stop("indexes refer to unknown columns: ", paste(unknown, collapse = ", "))
+    if (anyDuplicated(unname(indexes))) stop("an index is listed twice")
+  }
+
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
+  if (!overwrite && length(indexes) && file.exists(index_path)) stop("file already exists: ", index_path)
   if (!overwrite && catalog && file.exists(catalog_path)) stop("file already exists: ", catalog_path)
   # an existing catalog might contain other formats
   if (!in_place && catalog && file.exists(catalog_path))
@@ -220,6 +250,10 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     secs[negative] <- -secs[negative]
     if (all(!is.na(secs) | x %in% c(NA, ""))) dat[[i]] <- as.difftime(secs, units = "secs")
   }
+
+  index_columns <- lapply(unname(indexes), function(x) match(x, names(dat)) - 1L)
+  index_names <- names(indexes)
+  if (is.null(index_names)) index_names <- character(length(indexes))
 
   # convert from factor
   ff <- vapply(dat, is.factor, logical(1))
@@ -422,6 +456,21 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     # nocov end
   }
 
+  composite <- lengths(index_columns) > 1
+  index_names[!composite] <- ""
+  if (any(composite)) {
+    wanted <- enc2utf8(index_names[composite])
+    stored <- to_sas_encoding(wanted, to)
+    if (any(!nzchar(wanted)) || anyNA(stored) || any(nchar(stored, "bytes") > 32))
+      stop("composite indexes need a name of up to 32 bytes")
+    if (anyDuplicated(tolower(wanted)) || any(tolower(wanted) %in% tolower(short)))
+      stop("index names must be unique and differ from the variable names")
+    index_names[composite] <- stored
+  }
+  used <- unlist(index_columns) + 1L
+  if (any(vartypes[used] == 1 & colwidth[used] != 8))
+    stop("indexed numeric variables must be stored with 8 bytes")
+
   attr(dat, "vartypes")  <- as.integer(vartypes)
   attr(dat, "colwidth")  <- as.integer(colwidth)
   attr(dat, "formats")   <- column_formats
@@ -448,12 +497,20 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     on.exit(unlink(target))
   }
 
+  index_target <- index_path
+  if (!in_place && length(index_columns)) {
+    index_target <- tempfile(".readsas", tmpdir = dirname(filepath))
+    on.exit(unlink(index_target), add = TRUE)
+  }
+
   writesas(target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
-           dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords)
+           dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
+           indexes = index_columns, indexnames = index_names, indexpath = index_target)
 
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
+  if (index_target != index_path && !file.rename(index_target, index_path)) stop("could not write ", index_path)
   if (catalog) write.sas7bcat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
   invisible()
 }

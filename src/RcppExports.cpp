@@ -22,8 +22,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readsas
-Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert);
-RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP) {
+Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert, Rcpp::NumericVector rids);
+RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP, SEXP ridsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -34,7 +34,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type empty_to_na(empty_to_naSEXP);
     Rcpp::traits::input_parameter< std::string >::type tempstr(tempstrSEXP);
     Rcpp::traits::input_parameter< const bool >::type convert(convertSEXP);
-    rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert));
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rids(ridsSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -46,6 +47,34 @@ BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const std::string >::type filePath(filePathSEXP);
     rcpp_result_gen = Rcpp::wrap(readsas7bcat(filePath));
+    return rcpp_result_gen;
+END_RCPP
+}
+// readsasndx
+Rcpp::List readsasndx(const char * filePath);
+RcppExport SEXP _readsas_readsasndx(SEXP filePathSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsasndx(filePath));
+    return rcpp_result_gen;
+END_RCPP
+}
+// readsasndx_rids
+Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector tree, int keylen, Rcpp::IntegerVector offsets, Rcpp::IntegerVector widths, Rcpp::IntegerVector types, Rcpp::List values);
+RcppExport SEXP _readsas_readsasndx_rids(SEXP filePathSEXP, SEXP treeSEXP, SEXP keylenSEXP, SEXP offsetsSEXP, SEXP widthsSEXP, SEXP typesSEXP, SEXP valuesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type tree(treeSEXP);
+    Rcpp::traits::input_parameter< int >::type keylen(keylenSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type offsets(offsetsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type widths(widthsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type types(typesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type values(valuesSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsasndx_rids(filePath, tree, keylen, offsets, widths, types, values));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -61,8 +90,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // writesas
-void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress, bool debug, bool bit32, int32_t headersize, int32_t pagesize, double dateval, int32_t encoding32, Rcpp::CharacterVector passwords);
-RcppExport SEXP _readsas_writesas(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP bit32SEXP, SEXP headersizeSEXP, SEXP pagesizeSEXP, SEXP datevalSEXP, SEXP encoding32SEXP, SEXP passwordsSEXP) {
+void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress, bool debug, bool bit32, int32_t headersize, int32_t pagesize, double dateval, int32_t encoding32, Rcpp::CharacterVector passwords, Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath);
+RcppExport SEXP _readsas_writesas(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP bit32SEXP, SEXP headersizeSEXP, SEXP pagesizeSEXP, SEXP datevalSEXP, SEXP encoding32SEXP, SEXP passwordsSEXP, SEXP indexesSEXP, SEXP indexnamesSEXP, SEXP indexpathSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
@@ -75,7 +104,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type dateval(datevalSEXP);
     Rcpp::traits::input_parameter< int32_t >::type encoding32(encoding32SEXP);
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type passwords(passwordsSEXP);
-    writesas(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords);
+    Rcpp::traits::input_parameter< Rcpp::List >::type indexes(indexesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type indexnames(indexnamesSEXP);
+    Rcpp::traits::input_parameter< const char * >::type indexpath(indexpathSEXP);
+    writesas(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath);
     return R_NilValue;
 END_RCPP
 }
@@ -95,10 +127,12 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
-    {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 7},
+    {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 8},
     {"_readsas_readsas7bcat", (DL_FUNC) &_readsas_readsas7bcat, 1},
+    {"_readsas_readsasndx", (DL_FUNC) &_readsas_readsasndx, 1},
+    {"_readsas_readsasndx_rids", (DL_FUNC) &_readsas_readsasndx_rids, 7},
     {"_readsas_password_hash", (DL_FUNC) &_readsas_password_hash, 1},
-    {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 10},
+    {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 13},
     {"_readsas_writesas7bcat", (DL_FUNC) &_readsas_writesas7bcat, 3},
     {NULL, NULL, 0}
 };

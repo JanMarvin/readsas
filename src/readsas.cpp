@@ -112,6 +112,7 @@ std::string sas_encoding(uint8_t encval) {
 //' @param empty_to_na logical convert '' to NA_character_
 //' @param tempstr filepath used for temp output when uncompressing
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
+//' @param rids sorted record references of an index (page * 65536 + record)
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -122,7 +123,8 @@ Rcpp::List readsas(const char * filePath,
                    Rcpp::Nullable<Rcpp::CharacterVector> selectcols_,
                    const bool empty_to_na,
                    std::string tempstr,
-                   const bool convert)
+                   const bool convert,
+                   Rcpp::NumericVector rids)
 {
 
   std::ifstream sas(filePath, std::ios::in | std::ios::binary | std::ios::ate);
@@ -542,13 +544,24 @@ Rcpp::List readsas(const char * filePath,
     if (selecting)
       wanted = selectrows_.get();
     int64_t outrow = 0;
-    auto keep_row = [&]() {
+    // row numbers of the requested record references, 0 if there is no such row
+    Rcpp::NumericVector ridrows(rids.size());
+    Rcpp::List indexes;
+    std::vector<idxofflen> index_ref;
+    std::vector<uint16_t> page_sc(npages);
+    auto keep_row = [&](size_t page_index, size_t pointer) {
       int64_t const row = outrow++;
+      if (rids.size() > 0) {
+        double const rid = static_cast<double>(page_index + 1) * 65536.0 + static_cast<double>(pointer + 1);
+        Rcpp::NumericVector::iterator const it = std::lower_bound(rids.begin(), rids.end(), rid);
+        if (it != rids.end() && !(rid < *it))
+          ridrows[it - rids.begin()] = static_cast<double>(row + 1);
+      }
       return !selecting || any_keepr(wanted, row);
     };
 
     // without rows, reading can stop once all columns are described
-    bool const header_only = selecting && wanted.size() == 1 && wanted[0] < 0;
+    bool const header_only = selecting && wanted.size() == 1 && wanted[0] < 0 && rids.size() == 0;
     auto columns_complete = [&]() {
       size_t const ncol = static_cast<size_t>(k);
       if (k <= 0 || cnpois.size() < ncol || vartyps.size() < ncol || fmt.size() < ncol)
@@ -627,6 +640,7 @@ Rcpp::List readsas(const char * filePath,
       page_type.push_back(PAGE_TYPE);
 
       rowsperpage[pg] = BLOCK_COUNT - SUBHEADER_COUNT;
+      page_sc[pg] = SUBHEADER_COUNT;
       totalrows += rowsperpage[pg];
       totalrowsvec[pg] = static_cast<uint32_t>(totalrows);
 
@@ -729,7 +743,7 @@ Rcpp::List readsas(const char * filePath,
 
           if (compr > 0 && sh_compr == 3) {
 
-            if (!keep_row())
+            if (!keep_row(pg, static_cast<size_t>(sc)))
               continue;
 
             uint64_t const mpage = potabs[sc].SH_OFF, midx = potabs[sc].SH_LEN;
@@ -770,7 +784,7 @@ Rcpp::List readsas(const char * filePath,
           if (compr > 0 && (sh_compr == 2 || sh_compr == 5 || sh_compr == 6 || sh_compr == 9 || sh_compr == 13))
             continue;
 
-          if (compr > 0 && sh_compr == 4 && !keep_row())
+          if (compr > 0 && sh_compr == 4 && !keep_row(pg, static_cast<size_t>(sc)))
             continue;
 
           // rows of compressed files are read from a copy of the page, because
@@ -846,6 +860,9 @@ Rcpp::List readsas(const char * filePath,
           if (sas_hex.compare("fffffffe") == 0 ||
               sas_hex.compare("fffffffffffffffe") == 0)
             sas_offset_table = 8;
+          if (sas_hex.compare("fffffffa") == 0 ||
+              sas_hex.compare("fffffffffffffffa") == 0)
+            sas_offset_table = 11;
           if (potabs[sc].COMPRESSION == 4)
             sas_offset_table = 9;
           // metadata can be as long as a row, only data without a known signature is a row
@@ -861,7 +878,7 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::Rcout << "-------- case 0 "<< sas.tellg()  << std::endl;
             // #nocov end
 
-            if (!keep_row())
+            if (!keep_row(pg, static_cast<size_t>(sc)))
               continue;
 
             src.seekg(srcpos, src.beg);
@@ -1833,6 +1850,48 @@ Rcpp::List readsas(const char * filePath,
               break;
             }
 
+          case 11:
+            {
+
+              // #nocov start
+              if (debug)
+                Rcpp::Rcout << "-------- case 11 "<< sas.tellg() << std::endl;
+              // #nocov end
+
+              // declaration of an index: number and columns, 1 based
+              uint64_t const word = alignval;
+              uint64_t const colspos = 2 * word + 12;
+              if (potabs[sc].SH_LEN < colspos + 2)
+                break;
+
+              int32_t number = 0;
+              number = readbin(number, sas, swapit);
+
+              idxofflen name;
+              sas.seekg(static_cast<std::streamoff>(pagepos + 2 * word), sas.beg);
+              name.IDX = readbin(name.IDX, sas, swapit);
+              name.OFF = readbin(name.OFF, sas, swapit);
+              name.LEN = readbin(name.LEN, sas, swapit);
+              sas.seekg(static_cast<std::streamoff>(pagepos + colspos), sas.beg);
+
+              uint16_t ncols = 0;
+              ncols = readbin(ncols, sas, swapit);
+              if (potabs[sc].SH_LEN < colspos + 2 + 2 * static_cast<uint64_t>(ncols))
+                break;
+
+              Rcpp::IntegerVector declared(1 + ncols);
+              declared[0] = number;
+              for (uint16_t i = 0; i < ncols; ++i) {
+                uint16_t col = 0;
+                col = readbin(col, sas, swapit);
+                declared[1 + i] = col;
+              }
+              indexes.push_back(declared);
+              index_ref.push_back(name);
+
+              break;
+            }
+
             // not implemented ----------------------------------------------
           default:
             {
@@ -1924,6 +1983,20 @@ Rcpp::List readsas(const char * filePath,
     }
 
     out.close();
+
+    // in uncompressed files the records follow the subheader pointers of a page
+    if (compr == 0) {
+      for (R_xlen_t r = 0; r < rids.size(); ++r) {
+        int64_t const page_index = static_cast<int64_t>(rids[r] / 65536.0) - 1;
+        if (page_index < 0 || page_index >= static_cast<int64_t>(npages))
+          continue;
+        size_t const p = static_cast<size_t>(page_index);
+        int64_t const rec = static_cast<int64_t>(rids[r] - static_cast<double>(page_index + 1) * 65536.0);
+        int64_t const on_page = rec - page_sc[p];
+        if (on_page >= 1 && on_page <= static_cast<int64_t>(rowsperpage[p]))
+          ridrows[r] = static_cast<double>(static_cast<int64_t>(totalrowsvec[p]) - static_cast<int64_t>(rowsperpage[p]) + on_page);
+      }
+    }
 
     // #nocov start
     if (debug)
@@ -2133,6 +2206,18 @@ Rcpp::List readsas(const char * filePath,
           ifmt_decim_kk.push_back(found ? ifmt_decim[i] : 0);
         }
       }
+    }
+
+    // names of composite indexes
+    Rcpp::CharacterVector indexnames(static_cast<R_xlen_t>(index_ref.size()));
+    for (size_t i = 0; i < index_ref.size(); ++i) {
+      idxofflen const &ref = index_ref[i];
+      if (ref.LEN <= 0 || ref.OFF < 0 || ref.IDX < 0 || static_cast<size_t>(ref.IDX) >= varname_pos.size())
+        continue;
+      std::string name(static_cast<size_t>(ref.LEN), '\0');
+      uint64_t const at = varname_pos[static_cast<size_t>(ref.IDX)] + static_cast<uint64_t>(ref.OFF);
+      sas.seekg(static_cast<std::streamoff>(at), sas.beg);
+      indexnames[static_cast<R_xlen_t>(i)] = readstring(name, sas);
     }
 
     // 2. fill it with data
@@ -2460,6 +2545,10 @@ Rcpp::List readsas(const char * filePath,
 
     df.attr("cvec") = cvec;
     df.attr("rvec") = rvec;
+    df.attr("ridrows") = ridrows;
+    df.attr("indexes") = indexes;
+    df.attr("indexnames") = indexnames;
+    df.attr("obs") = static_cast<double>(n);
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;
 

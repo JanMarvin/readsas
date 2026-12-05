@@ -289,12 +289,16 @@ uint32_t password_hash(const std::string& pw) {
 //' @param bit32 write smaller 32 bit file
 //' @param headersize,pagesize size parameters 512 / 1024 times x
 //' @param dateval timestamp
+//' @param indexes list of 0 based column numbers, one entry per index
+//' @param indexnames names of the indexes
+//' @param indexpath index file to write, if there are indexes
 //' @keywords internal
 //' @noRd
 // [[Rcpp::export]]
 void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
-              double dateval, int32_t encoding32, Rcpp::CharacterVector passwords) {
+              double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
+              Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath) {
 
   int8_t const encoding = static_cast<int8_t>(encoding32);
   uint32_t const k = static_cast<uint32_t>(dat.size());
@@ -410,7 +414,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       uint64_t head = 0;
       std::memcpy(&head, row.data(), il);
       uint32_t const low = static_cast<uint32_t>(head), high = static_cast<uint32_t>(head >> 32);
-      bool const marker = low >= 0xFFFFFFFCU || low == 0xFFFFFC00U || low == 0xFFFFFBFEU ||
+      bool const marker = low >= 0xFFFFFFFAU || low == 0xFFFFFC00U || low == 0xFFFFFBFEU ||
         low == 0xF7F7F7F7U || low == 0xF6F6F6F6U;
       if ((marker && (high == 0 || high == 0xFFFFFFFFU)) ||
           ((high == 0xF7F7F7F7U || high == 0xF6F6F6F6U) && (low == 0 || low == 0xFFFFFBFEU))) {
@@ -472,6 +476,15 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     }
   }
 
+  // 1 part of a simple index, 2 part of a composite index
+  std::vector<uint16_t> indexed_flag(k, 0);
+  std::vector<std::vector<uint32_t>> index_columns(static_cast<size_t>(indexes.size()));
+  for (size_t i = 0; i < index_columns.size(); ++i) {
+    index_columns[i] = Rcpp::as<std::vector<uint32_t>>(indexes[static_cast<R_xlen_t>(i)]);
+    for (uint32_t col : index_columns[i])
+      indexed_flag.at(col) = static_cast<uint16_t>(indexed_flag.at(col) | (index_columns[i].size() > 1 ? 2 : 1));
+  }
+
   // subheaders in the order of their pointers
   std::vector<std::string> sh;
   std::vector<uint8_t> sh_type;
@@ -487,6 +500,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   sh_type.push_back(0);
   put<uint32_t>(sh.back(), 0, 0xF6F6F6F6U);
   put<uint32_t>(sh.back(), il, k);
+  put<uint32_t>(sh.back(), 2 * il, static_cast<uint32_t>(index_columns.size()));
 
   sh.emplace_back(counts_len, '\0');
   sh_type.push_back(0);
@@ -540,7 +554,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       put<int32_t>(block, at + il, colwidth[static_cast<R_xlen_t>(from + i)]);
       // name flag: 1 simple index, 2 part of a composite index, 8 unique index,
       // 1024 name of up to 8 bytes, 2048 longer name
-      put<uint16_t>(block, at + il + 4, name_ref[3 * (from + i) + 2] > 8 ? 2048 : 1024);
+      uint16_t const name_flag = name_ref[3 * (from + i) + 2] > 8 ? 2048 : 1024;
+      put<uint16_t>(block, at + il + 4, static_cast<uint16_t>(name_flag | indexed_flag[from + i]));
       put<uint8_t>(block, at + il + 6, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(from + i)]));
     }
     sh.push_back(block);
@@ -687,6 +702,67 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     }
   }
 
+  // indexes are declared on a page of their own at the end of the file. The
+  // names of composite indexes are in a further text block, which is a heap:
+  // {length, free bytes, used bytes, 0}, the names, {1, 0, free bytes}
+  std::vector<std::string> amd;
+  std::vector<uint16_t> index_ref(3 * index_columns.size(), 0);
+  std::string index_text(8, '\0');
+  for (size_t i = 0; i < index_columns.size(); ++i) {
+    if (index_columns[i].size() == 1)
+      continue;
+    std::string name = Rcpp::as<std::string>(indexnames[static_cast<R_xlen_t>(i)]);
+    index_ref[3 * i] = static_cast<uint16_t>(text.size());
+    index_ref[3 * i + 1] = static_cast<uint16_t>(index_text.size());
+    index_ref[3 * i + 2] = static_cast<uint16_t>(name.size());
+    name.resize((name.size() + 3) / 4 * 4, '\0');
+    index_text += name;
+  }
+  if (index_text.size() > 8) {
+    size_t const used_text = index_text.size();
+    // SAS allocates 916 bytes, less is used on small pages
+    size_t length = std::max<size_t>(916, used_text + 8);
+    uint64_t others = page_header + 2 * pointer_size + il + trail;
+    for (std::vector<uint32_t> const &cols : index_columns)
+      others += pointer_size + 3 * il + 18 + 2 * cols.size();
+    if (others + length > page_size)
+      length = used_text + 8;
+    index_text.resize(length, '\0');
+    put<uint16_t>(index_text, 0, static_cast<uint16_t>(length));
+    put<uint16_t>(index_text, 2, static_cast<uint16_t>(length - used_text));
+    put<uint16_t>(index_text, 4, static_cast<uint16_t>(used_text));
+    put<uint16_t>(index_text, used_text, 1);
+    put<uint16_t>(index_text, used_text + 4, static_cast<uint16_t>(length - used_text));
+    std::string block(il + length + trail, '\0');
+    put<uint32_t>(block, 0, 0xFFFFFFFDU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    block.replace(il, length, index_text);
+    max_block = std::max(max_block, static_cast<uint16_t>(length));
+    amd.push_back(block);
+  }
+  size_t const amd_texts = amd.size();
+  // {number, name, flags, 0, 5, number of columns, columns}, last index first
+  for (size_t i = index_columns.size(); i > 0; --i) {
+    std::vector<uint32_t> const &cols = index_columns[i - 1];
+    std::string block(3 * il + 18 + 2 * cols.size(), '\0');
+    put<uint32_t>(block, 0, 0xFFFFFFFAU);
+    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put<uint32_t>(block, il, static_cast<uint32_t>(i));
+    for (uint32_t z = 0; z < 3; ++z)
+      put<uint16_t>(block, 2 * il + 2 * z, index_ref[3 * (i - 1) + z]);
+    put<uint16_t>(block, 2 * il + 6, 16);
+    put<uint16_t>(block, 2 * il + 10, 5);
+    put<uint16_t>(block, 2 * il + 12, static_cast<uint16_t>(cols.size()));
+    for (size_t c = 0; c < cols.size(); ++c)
+      put<uint16_t>(block, 2 * il + 14 + 2 * c, static_cast<uint16_t>(cols[c] + 1));
+    amd.push_back(block);
+  }
+  uint64_t amd_used = page_header + (amd.size() + 1) * pointer_size;
+  for (size_t i = 0; i < amd.size(); ++i)
+    amd_used += amd[i].size();
+  if (!amd.empty() && amd_used > page_size)
+    Rcpp::stop("pagesize is too small for the indexes");
+
   // the last metadata page is filled up with rows
   uint32_t const meta_pages = static_cast<uint32_t>(page_first.size());
   uint32_t const mix_pointers = static_cast<uint32_t>(sh.size() - page_first.back() + 1);
@@ -714,7 +790,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     rows_on_last = n - rows_on_mix - (data_pages - 1) * rows_per_page;
   }
   uint64_t const pagecount = meta_pages + data_pages;
-  uint64_t const total_pages = pagecount + index.size();
+  uint64_t const amd_page = pagecount + index.size() + 1;
+  uint64_t const total_pages = pagecount + index.size() + (amd.empty() ? 0 : 1);
 
   if (compress) {
     uint64_t const meta_used = page_header + (meta_end + 1) * pointer_size + meta_bytes;
@@ -731,6 +808,13 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // number of text, name, attribute and list subheaders
   put<uint32_t>(counts, 2 * il, static_cast<uint32_t>(first_format - first_text));
   put<uint16_t>(counts, 3 * il, 7);
+  if (!amd.empty()) {
+    // appended pages: their number, the last one and its free bytes
+    put<uint32_t>(counts, 2 * il, static_cast<uint32_t>(first_format - first_text + amd.size()));
+    put<uint16_t>(counts, 3 * il + 2, 1);
+    put<uint32_t>(counts, 6 * il, static_cast<uint32_t>(amd_page));
+    put<uint32_t>(counts, 10 * il, static_cast<uint32_t>(page_size - amd_used));
+  }
   // bytes: slots of the directory below and the number of slots in use
   put<uint32_t>(counts, bit32 ? 56 : 112, 1804);
 
@@ -753,6 +837,20 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     put<uint16_t>(counts, at + 2 * il, static_cast<uint16_t>(sh_pos[begin[e]]));
     put<uint32_t>(counts, at + 3 * il, sh_page[end[e] - 1]);
     put<uint16_t>(counts, at + 4 * il, static_cast<uint16_t>(sh_pos[end[e] - 1]));
+  }
+
+  if (!amd.empty()) {
+    size_t const directory = counts_len - 12 * entry_size;
+    // the text blocks end there
+    if (amd_texts > 0) {
+      put<uint32_t>(counts, directory + entry_size + 3 * il, static_cast<uint32_t>(amd_page));
+      put<uint16_t>(counts, directory + entry_size + 4 * il, 1);
+    }
+    size_t const at = directory + 5 * entry_size;
+    put<uint32_t>(counts, at + il, static_cast<uint32_t>(amd_page));
+    put<uint16_t>(counts, at + 2 * il, static_cast<uint16_t>(amd_texts + 1));
+    put<uint32_t>(counts, at + 3 * il, static_cast<uint32_t>(amd_page));
+    put<uint16_t>(counts, at + 4 * il, static_cast<uint16_t>(amd.size()));
   }
 
   // row size
@@ -824,7 +922,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // 15: row capacity of the mix page, zero breaks access by row number
   uint32_t const indexed = bit32 ? 69349434U : 2240570U;
   uint64_t const fields[14][2] = {
-    {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size()) + (compress ? 0 : meta_pages) + 2},
+    {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size() + amd.size() - amd_texts) + (compress ? 0 : meta_pages) + 2},
     {4, index.empty() ? (compress ? 2240538U : 2240529U) : indexed}, {5, rowlength}, {6, n},
     {8, index.empty() ? 0 : root_at},
     {9, formats_first}, {10, formats_second}, {11, list_used}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
@@ -848,7 +946,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
   // number of text blocks, longest name and label, rows per data page,
   // signature of the first page and (1 + padding of the mix page) * 256
-  put<uint16_t>(rowsize, rowsize_len - 60, static_cast<uint16_t>(text.size()));
+  put<uint16_t>(rowsize, rowsize_len - 60, static_cast<uint16_t>(text.size() + amd_texts));
   put<uint16_t>(rowsize, rowsize_len - 58, max_name_len);
   put<uint16_t>(rowsize, rowsize_len - 56, max_label_len);
   if (!compress)
@@ -1149,8 +1247,88 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   for (size_t i = 1; i < index.size(); ++i)
     sas.write(index[i].data(), static_cast<std::streamsize>(page_size));
 
+  if (!amd.empty()) {
+    std::string page(page_size, '\0');
+    put<uint32_t>(page, 0, page_mask ^ static_cast<uint32_t>(amd_page));
+    put<uint32_t>(page, bit32 ? 12 : 24, static_cast<uint32_t>(page_size - amd_used));
+    uint16_t const pointers = static_cast<uint16_t>(amd.size() + 1);
+    put<uint16_t>(page, page_header - 8, 1024);
+    put<uint16_t>(page, page_header - 6, pointers);
+    put<uint16_t>(page, page_header - 4, pointers);
+
+    uint64_t at = page_size;
+    for (size_t i = 0; i <= amd.size(); ++i) {
+      bool const last = i == amd.size();
+      size_t const ptr = page_header + i * pointer_size;
+      // the closing pointer spans the free space
+      uint64_t const len = last ? page_size - amd_used : amd[i].size();
+      uint64_t const start = last ? page_header + pointers * pointer_size : at - len;
+      if (!last) {
+        at = start;
+        page.replace(static_cast<size_t>(at), static_cast<size_t>(len), amd[i]);
+      }
+      if (bit32) {
+        put<uint32_t>(page, ptr, static_cast<uint32_t>(start));
+        put<uint32_t>(page, ptr + 4, static_cast<uint32_t>(len));
+      } else {
+        put<uint64_t>(page, ptr, start);
+        put<uint64_t>(page, ptr + 8, len);
+      }
+      put<uint8_t>(page, ptr + 2 * il, last ? 1 : 0);
+      put<uint8_t>(page, ptr + 2 * il + 1, 1);
+    }
+    sas.write(page.data(), static_cast<std::streamsize>(page.size()));
+  }
+
   // closing flushes the buffer, which can fail as well
   sas.close();
   if (!sas)
     Rcpp::stop("could not write file");
+
+  if (index_columns.empty())
+    return;
+
+  // only the indexed columns of the rows are kept
+  std::vector<uint64_t> key_offset(k, 0);
+  size_t key_rowlength = 0;
+  for (uint32_t j = 0; j < k; ++j) {
+    if (!indexed_flag[j])
+      continue;
+    key_offset[j] = key_rowlength;
+    key_rowlength += static_cast<size_t>(colwidth[static_cast<R_xlen_t>(j)]);
+  }
+
+  std::string key_rows(static_cast<size_t>(n) * key_rowlength, '\0');
+  std::string one(static_cast<size_t>(rowlength), '\0');
+  std::vector<uint32_t> row_page(n), row_record(n);
+  for (uint32_t r = 0; r < n; ++r) {
+    if (r % 10000 == 0)
+      Rcpp::checkUserInterrupt();
+    put_row(one, 0, r);
+    for (uint32_t j = 0; j < k; ++j)
+      if (indexed_flag[j])
+        key_rows.replace(r * key_rowlength + static_cast<size_t>(key_offset[j]), static_cast<size_t>(colwidth[static_cast<R_xlen_t>(j)]),
+                         one, static_cast<size_t>(col_offset[j]), static_cast<size_t>(colwidth[static_cast<R_xlen_t>(j)]));
+
+    // rows are located by page and record, both counted from 1
+    if (compress) {
+      row_page[r] = sh_page[meta_end + r];
+      row_record[r] = sh_pos[meta_end + r];
+    } else if (r < rows_on_mix) {
+      row_page[r] = meta_pages;
+      row_record[r] = mix_pointers + r + 1;
+    } else {
+      uint64_t const rest = r - rows_on_mix;
+      row_page[r] = static_cast<uint32_t>(meta_pages + 1 + rest / rows_per_page);
+      row_record[r] = static_cast<uint32_t>(rest % rows_per_page + 1);
+    }
+  }
+
+  std::string header(512, '\0');
+  std::ifstream written(filePath, std::ios::in | std::ios::binary);
+  if (!written.read(&header[0], static_cast<std::streamsize>(header.size())))
+    Rcpp::stop("could not read the written file");
+
+  writesasndx(indexpath, header, key_rows, key_rowlength, index_columns, key_offset, colwidth, vartypes,
+              row_page, row_record, page_mask);
 }

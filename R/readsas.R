@@ -37,6 +37,12 @@
 #' missing.
 #' @param password a password of a protected data set. A message is printed if it matches neither
 #' the read, write nor alter password. The data is read either way, as it is not encrypted.
+#' @param where a named list or data frame of values. Only rows with these values
+#' are read. The names are variables, each position or row is one combination of
+#' values, `NA` finds all kinds of missing values. An index of the data set is used
+#' if it contains the variables and passes some checks. It cannot be guaranteed
+#' that it matches the data, see [sas_index_rows()]. Otherwise the variables are
+#' read and compared. Cannot be used with `select.rows`.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
@@ -52,7 +58,7 @@
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
-                     catalog = NULL, password = NULL) {
+                     catalog = NULL, password = NULL, where = NULL) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -80,6 +86,12 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
 
+  if (!is.null(where)) {
+    if (!is.null(select.rows)) stop("use either select.rows or where")
+    select.rows <- lookup_rows(filepath, where, NULL, scan = TRUE)
+    if (!length(select.rows)) select.rows <- 0
+  }
+
   # some select.row checks
   if (!is.null(select.rows)) {
 
@@ -99,7 +111,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (is.numeric(select.cols)) {
     # no rows are read, only the names of the variables
-    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE))
+    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, numeric(0)))
     select.cols <- variables[select.cols]
     if (anyNA(select.cols)) stop("select.cols is out of range")
   }
@@ -109,7 +121,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert)
+                  tempstr, convert, numeric(0))
 
   cvec <- ifelse(rownames, -1, substitute())
 
@@ -131,6 +143,16 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
 
   encoding <- attr(data, "encoding")
+
+  # variables of the declared indexes, by index number, composite indexes are named
+  declared <- attr(data, "indexes")
+  by_number <- order(vapply(declared, function(x) x[1], 0L))
+  # positions of the columns of data in the file
+  in_file <- which(attr(data, "cvec") >= 0)
+  indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
+  names(indexes) <- attr(data, "indexnames")[by_number]
+  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
+  attr(data, "ridrows") <- attr(data, "obs") <- NULL
 
   ## shorten attributes and reassign
   labels  <- attr(data, "labels")  <- attr(data, "labels")[cvec]
@@ -208,7 +230,13 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     names(data) <- stringi::stri_encode(names(data), from = encoding)
 
+    indexes <- lapply(indexes, stringi::stri_encode, from = encoding)
+    if (length(indexes)) names(indexes) <- stringi::stri_encode(names(indexes), from = encoding)
+
   }
+
+  indexes <- Filter(function(x) all(x %in% names(data)), indexes)
+  if (length(indexes)) attr(data, "indexes") <- indexes
 
   created    <- attr(data, "created")
   modified   <- attr(data, "modified")

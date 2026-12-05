@@ -14,15 +14,24 @@ sas_encoding <- function(encval) {
 #' @param empty_to_na logical convert '' to NA_character_
 #' @param tempstr filepath used for temp output when uncompressing
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
+#' @param rids sorted record references of an index (page * 65536 + record)
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert) {
-    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert)
+readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids) {
+    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids)
 }
 
 readsas7bcat <- function(filePath) {
     .Call(`_readsas_readsas7bcat`, filePath)
+}
+
+readsasndx <- function(filePath) {
+    .Call(`_readsas_readsasndx`, filePath)
+}
+
+readsasndx_rids <- function(filePath, tree, keylen, offsets, widths, types, values) {
+    .Call(`_readsas_readsasndx_rids`, filePath, tree, keylen, offsets, widths, types, values)
 }
 
 #' @keywords internal
@@ -40,10 +49,13 @@ password_hash <- function(pw) {
 #' @param bit32 write smaller 32 bit file
 #' @param headersize,pagesize size parameters 512 / 1024 times x
 #' @param dateval timestamp
+#' @param indexes list of 0 based column numbers, one entry per index
+#' @param indexnames names of the indexes
+#' @param indexpath index file to write, if there are indexes
 #' @keywords internal
 #' @noRd
-writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords) {
-    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords))
+writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath) {
+    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath))
 }
 
 writesas7bcat <- function(formats, platform, created) {
