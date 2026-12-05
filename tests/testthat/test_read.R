@@ -369,7 +369,7 @@ test_that("rows can be selected by value", {
   fl <- tempfile(fileext = ".sas7bdat")
   x <- data.frame(
     id = c(1, 2, NA, 4, 2, 6),
-    grp = c("a", "b", "b", "", "Müller", "a"),
+    grp = c("a", "b", "b", "", "M\u00fcller", "a"),
     day = as.Date("2020-01-01") + 0:5,
     pad = strrep("x", 100)
   )
@@ -378,7 +378,7 @@ test_that("rows can be selected by value", {
     write.sas(x, fl, compress = compress)
     expect_equal(read.sas(fl, where = list(id = c(2, 6)))$day, x$day[c(2, 5, 6)])
     expect_equal(read.sas(fl, where = list(id = NA))$day, x$day[3])
-    expect_equal(read.sas(fl, where = list(grp = c("Müller", NA)))$day, x$day[4:5])
+    expect_equal(read.sas(fl, where = list(grp = c("M\u00fcller", NA)))$day, x$day[4:5])
     expect_equal(read.sas(fl, where = data.frame(grp = c("a", "b"), id = c(6, 2)))$day, x$day[c(2, 6)])
     expect_equal(read.sas(fl, where = list(day = x$day[4]))$id, 4)
     expect_equal(nrow(read.sas(fl, where = list(id = 100))), 0)
@@ -392,7 +392,7 @@ test_that("rows can be selected by value", {
 
 test_that("equal strings, blanks and leading nuls are read as before", {
   fil <- tempfile(fileext = ".sas7bdat")
-  dat <- data.frame(a = c("xx", "xx", "", "", "yy", "xx", "ü", "ü"), b = c("", "q", "q ", " q", "q", "qq", "q", ""))
+  dat <- data.frame(a = c("xx", "xx", "", "", "yy", "xx", "\u00fc", "\u00fc"), b = c("", "q", "q ", " q", "q", "qq", "q", ""))
   write.sas(dat, fil)
   exp <- dat
   exp$b[3] <- "q"

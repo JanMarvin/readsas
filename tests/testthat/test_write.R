@@ -412,8 +412,8 @@ test_that("values that would be lost are rejected", {
 
   x <- data.frame(x = structure(0, class = "integer64"))
   expect_error(write.sas(x, fl), "unsupported column type")
-  expect_error(write.sas(data.frame(a = 1), fl, varlabels = "中", encoding = 62), "represented")
-  expect_error(write.sas(setNames(data.frame(1), "中"), fl, encoding = 62), "represented")
+  expect_error(write.sas(data.frame(a = 1), fl, varlabels = "\u4e2d", encoding = 62), "represented")
+  expect_error(write.sas(setNames(data.frame(1), "\u4e2d"), fl, encoding = 62), "represented")
   expect_false(file.exists(fl))
 
 })
@@ -740,7 +740,7 @@ test_that("indexes are written and read back", {
   n <- 20000
   dat <- data.frame(
     id = as.double(c(NA, -1.5, 0, seq_len(n - 3))),
-    grp = c("", "Müller", rep(c("a", "b"), length.out = n - 2)),
+    grp = c("", "M\u00fcller", rep(c("a", "b"), length.out = n - 2)),
     one = 1,
     k = sprintf("%0700d", n:1)
   )
@@ -754,7 +754,7 @@ test_that("indexes are written and read back", {
     expect_identical(attr(got, "indexes"), indexes)
     expect_equal(sas_index(fil)$variables, c("id", "grp", "grp, id", "one", "k"))
     expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n))), c(1L, 20L))
-    expect_identical(sas_index_rows(fil, list(grp = "Müller")), 2L)
+    expect_identical(sas_index_rows(fil, list(grp = "M\u00fcller")), 2L)
     expect_identical(sas_index_rows(fil, list(grp = c("a", ""), id = c(0, NA))), c(1L, 3L))
     # more rows than fit on a page of the index
     expect_identical(sas_index_rows(fil, list(one = 1)), seq_len(n))
