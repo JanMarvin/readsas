@@ -165,8 +165,8 @@ missing.</p></dd>
     <div id="details">
     <h2>Details</h2>
     <p>Variables with a date, datetime or time format are converted to <code>Date</code>,
-<code>POSIXct</code> and seconds (an <code>hms</code> object if the package hms is loaded), see
-<code><a href="converttimedate.html">convert_to_date()</a></code>. This can be switched off with <code>convert_dates</code>. All other
+<code>POSIXct</code> and times (text like <code>"02:14:13"</code>, or an <code>hms</code> object if the package
+hms is loaded), see <code><a href="converttimedate.html">convert_to_date()</a></code>. This can be switched off with <code>convert_dates</code>. All other
 variables keep their SAS values.</p>
 <p>Rows which were deleted in SAS but are still stored in the file are removed.</p>
 <p>The data frame has the attributes <code>labels</code> (variable labels), <code>formats</code> and
