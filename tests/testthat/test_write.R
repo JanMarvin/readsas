@@ -864,3 +864,54 @@ test_that("index lookups without matching rows", {
   expect_identical(nrow(read.sas(fil, where = list(id = 99))), 0L)
 
 })
+
+test_that("rows are read in blocks", {
+
+  set.seed(42)
+  n <- 3000
+  df <- data.frame(
+    x = rnorm(n),
+    i = sample(c(1:5, NA), n, TRUE),
+    s = sample(c("a", "bb", "\u00e4\u00f6", "", strrep("z", 30)), n, TRUE),
+    d = as.Date("2020-01-01") + seq_len(n)
+  )
+
+  fil <- tempfile(fileext = ".sas7bdat")
+
+  for (compress in 0:2) {
+    write.sas(df, fil, compress = compress)
+
+    got <- read.sas(fil)
+    expect_equal(got$x, df$x)
+    expect_equal(got$i, df$i)
+    expect_identical(got$d, df$d)
+    expect_identical(got$s, df$s)
+
+    rows <- c(1, 7, 64, 65, 1500, 3000)
+    expect_identical(read.sas(fil, select.rows = rows)$s, df$s[rows])
+    expect_identical(read.sas(fil, select.cols = "s")$s, got$s)
+  }
+
+})
+
+test_that("numbers stored with less than 8 bytes are read", {
+
+  # values that are kept if the low bytes are dropped
+  vals <- c(1, -2.5, NA, 1024, 0.5, 0)
+  df <- data.frame(a3 = vals, a4 = vals, a5 = vals, a6 = vals, a7 = vals)
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  write.sas(df, fil, compress = 0)
+
+  short <- read.sas(fil)
+  attr(short, "colwidth") <- 3:7
+
+  for (compress in 0:2) {
+    write.sas(short, fil, compress = compress)
+    expect_identical(attr(read.sas(fil, select.rows = 0), "colwidth"), 3:7)
+
+    got <- read.sas(fil)
+    expect_equal(got[names(df)], df, ignore_attr = TRUE)
+  }
+
+})
