@@ -10,11 +10,11 @@
 #' ranges.
 #'
 #' @details Only value formats are written, not picture formats and informats.
-#' A catalog returned by [read.sas7bcat()] can be written again, the other parts
+#' A catalog returned by [read.cat()] can be written again, the other parts
 #' are ignored.
 #'
 #' @param x a named list of data frames, one per format, as returned by
-#' [read.sas7bcat()]. Names of character formats start with `$`. The columns
+#' [read.cat()]. Names of character formats start with `$`. The columns
 #' `start` and `label` are required. `end` defaults to `start`. `start_excl`,
 #' `end_excl` and `other` default to `FALSE`, `missing` and `nested` to `NA`. For
 #' numeric formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA`
@@ -27,9 +27,9 @@
 #' renamed once it is complete. If `TRUE` the file is written directly.
 #' @param encoding encoding of labels and character values, see [write.sas()]. It has to match the
 #' encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
-#' name to [read.sas7bcat()].
+#' name to [read.cat()].
 #' @return Nothing, the file is written.
-#' @seealso [read.sas7bcat()], [write.sas()]
+#' @seealso [read.cat()], [write.sas()]
 #'
 #' @examples
 #' labels <- list(
@@ -48,7 +48,7 @@
 #' )
 #' tmp <- tempfile(fileext = ".sas7bcat")
 #' write.sas7bcat(labels, tmp)
-#' read.sas7bcat(tmp)
+#' read.cat(tmp)
 #'
 #' @export
 write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,

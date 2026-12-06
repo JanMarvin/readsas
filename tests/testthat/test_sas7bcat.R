@@ -2,7 +2,7 @@ fmt <- system.file("extdata", "formats.sas7bcat", package = "readsas")
 
 test_that("format catalogs are read", {
 
-  res <- read.sas7bcat(fmt)
+  res <- read.cat(fmt)
 
   # informats and picture formats are no value formats
   expect_false(any(c("INF", "@INF", "PCT") %in% names(res)))
@@ -61,7 +61,7 @@ test_that("a catalog is applied to the data", {
   )
   expect_equal(levels(df$n), c("zero", "one", "two", "three and a half", "4"))
 
-  expect_identical(read.sas(tmp, catalog = read.sas7bcat(fmt)), df)
+  expect_identical(read.sas(tmp, catalog = read.cat(fmt)), df)
   expect_equal(read.sas(tmp, catalog = fmt, select.cols = "s", select.rows = 3)$s, factor("x to z"))
 
 })
@@ -75,7 +75,7 @@ test_that("catalogs of older releases are read", {
   tmp <- tempfile(fileext = ".sas7bcat")
   download.file(url, tmp, quiet = TRUE, mode = "wb")
 
-  res <- read.sas7bcat(tmp)
+  res <- read.cat(tmp)
   expect_equal(res$XFMT$missing, c(".A", ".Z"))
 
 })
@@ -83,19 +83,19 @@ test_that("catalogs of older releases are read", {
 test_that("other files are rejected", {
 
   fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
-  expect_error(read.sas7bcat(fl), "not a SAS catalog file")
+  expect_error(read.cat(fl), "not a SAS catalog file")
 
   fmt <- system.file("extdata", "formats.sas7bcat", package = "readsas")
   tmp <- tempfile(fileext = ".sas7bcat")
   writeBin(readBin(fmt, "raw", 16384), tmp)
-  expect_error(read.sas7bcat(tmp), "invalid catalog")
+  expect_error(read.cat(tmp), "invalid catalog")
 
 })
 
 test_that("ranges and fuzz match SAS", {
 
   fmt <- system.file("extdata", "formats_ranges.sas7bcat", package = "readsas")
-  res <- read.sas7bcat(fmt)
+  res <- read.cat(fmt)
 
   long <- res[["$LONG"]]
   expect_equal(long$start[3], "b")
@@ -135,18 +135,18 @@ test_that("written catalogs are read back", {
   for (platform in c("linux", "windows")) {
 
     for (fl in c("formats.sas7bcat", "formats_ranges.sas7bcat")) {
-      res <- read.sas7bcat(system.file("extdata", fl, package = "readsas"))
+      res <- read.cat(system.file("extdata", fl, package = "readsas"))
       write.sas7bcat(res, tmp, platform = platform)
       # only value formats are written
       attributes(res) <- attributes(res)["names"]
-      expect_identical(unclass(read.sas7bcat(tmp)), res)
+      expect_identical(unclass(read.cat(tmp)), res)
     }
 
     write.sas7bcat(list(), tmp, platform = platform)
-    expect_equal(unname(unclass(read.sas7bcat(tmp))), list())
+    expect_equal(unname(unclass(read.cat(tmp))), list())
 
     write.sas7bcat(many, tmp, platform = platform)
-    res <- read.sas7bcat(tmp)
+    res <- read.cat(tmp)
     expect_setequal(names(res), toupper(names(many)))
     expect_equal(res$MANY200X$label, "value 200")
     expect_equal(res$LONG$label, strrep("a", 10000))
@@ -159,13 +159,13 @@ test_that("32 bit Windows catalogs are written", {
 
   tmp <- tempfile(fileext = ".sas7bcat")
 
-  res <- read.sas7bcat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
+  res <- read.cat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
   single <- vapply(res, function(d) !is.character(d$start) || identical(d$start, d$end), logical(1))
   res <- res[single]
   res[["$ONE"]] <- data.frame(start = c("a", strrep("b", 30)), label = c("short", "long"))
 
   write.sas7bcat(res, tmp, platform = "windows32")
-  out <- read.sas7bcat(tmp)
+  out <- read.cat(tmp)
   expect_equal(out[["$ONE"]]$start, c("a", strrep("b", 30)))
   expect_identical(out[names(res)[-length(res)]], res[-length(res)])
 
@@ -187,7 +187,7 @@ test_that("32 bit Windows catalogs are read", {
   download.file(paste0(url, "formats.sas7bcat"), fmt, quiet = TRUE, mode = "wb")
   download.file(paste0(url, "dataset_format.sas7bdat"), tmp, quiet = TRUE, mode = "wb")
 
-  res <- read.sas7bcat(fmt, encoding = "windows-1252")
+  res <- read.cat(fmt, encoding = "windows-1252")
   expect_equal(res[["$A"]]$start, c("\u00e01", "\u00e02"))
   expect_equal(res[["$B"]]$label, paste0("modalit\u00e9 b", 1:3))
 
@@ -205,11 +205,11 @@ test_that("catalogs created on Windows are rewritten", {
   tmp <- tempfile(fileext = ".sas7bcat")
   download.file(url, tmp, quiet = TRUE, mode = "wb")
 
-  res <- read.sas7bcat(tmp)
+  res <- read.cat(tmp)
   out <- tempfile(fileext = ".sas7bcat")
   write.sas7bcat(res, out, platform = "windows")
 
-  expect_identical(read.sas7bcat(out), res)
+  expect_identical(read.cat(out), res)
   expect_equal(file.size(out), file.size(tmp))
 
 })
@@ -234,7 +234,7 @@ test_that("invalid formats are not written", {
 
 test_that("picture formats and informats are read", {
 
-  res <- read.sas7bcat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
+  res <- read.cat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
   expect_length(res, 0)
 
   pic <- attr(res, "pictures")
@@ -271,19 +271,19 @@ test_that("nested formats with decimals are written", {
   tmp <- tempfile(fileext = ".sas7bcat")
   x <- list(a = data.frame(start = 1:2, label = NA_character_, nested = c("DOLLAR12.2", "COMMA9.")))
   write.sas7bcat(x, tmp)
-  expect_equal(read.sas7bcat(tmp)$A$nested, c("DOLLAR12.2", "COMMA9."))
+  expect_equal(read.cat(tmp)$A$nested, c("DOLLAR12.2", "COMMA9."))
 
 })
 
 test_that("catalogs are printed", {
 
-  res <- read.sas7bcat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
+  res <- read.cat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
   out <- capture.output(print(res))
   expect_match(out[1], "0 value formats, 8 picture formats, 8 informats")
   expect_true(any(grepl("NINF", out)))
   expect_length(out, 19)
 
-  res <- read.sas7bcat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
+  res <- read.cat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
   expect_s3_class(res, "sas7bcat")
   capture.output(expect_identical(print(res), res))
 

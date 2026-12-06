@@ -41,26 +41,26 @@
 #' @param file path to a sas7bcat file or a URL
 #' @param encoding encoding of the strings, used if the catalog does not record
 #' one. By default such strings are returned as stored.
-#' @param x a catalog returned by `read.sas7bcat()`
+#' @param x a catalog returned by `read.cat()`
 #' @param ... not used
 #' @return A list of class `sas7bcat`, see details.
 #' @seealso [write.sas7bcat()], [read.sas()]
 #'
 #' @examples
 #' fl <- system.file("extdata", "formats.sas7bcat", package = "readsas")
-#' fmts <- read.sas7bcat(fl)
+#' fmts <- read.cat(fl)
 #' fmts
 #' fmts[[1]]
 #'
 #' # a catalog with picture formats and informats
 #' fl <- system.file("extdata", "formats_informats.sas7bcat", package = "readsas")
-#' fmts <- read.sas7bcat(fl)
+#' fmts <- read.cat(fl)
 #' fmts
 #' attr(fmts, "pictures")$PSEP
 #' attr(fmts, "informats")$NINF
 #'
 #' @export
-read.sas7bcat <- function(file, encoding = NULL) {
+read.cat <- function(file, encoding = NULL) {
 
   if (length(grep("^(http|ftp|https)://", file))) {
     filepath <- tempfile()
@@ -130,7 +130,7 @@ read.sas7bcat <- function(file, encoding = NULL) {
   res
 }
 
-#' @rdname read.sas7bcat
+#' @rdname read.cat
 #' @export
 print.sas7bcat <- function(x, ...) {
 

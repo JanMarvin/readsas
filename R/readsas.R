@@ -22,7 +22,7 @@
 #' table or a variable name contains characters it cannot be checked for.
 #'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
-#' Pass it as `catalog` to get factors, see [read.sas7bcat()].
+#' Pass it as `catalog` to get factors, see [read.cat()].
 #'
 #' @param file path to a sas7bdat file or a URL
 #' @param debug print debug information
@@ -47,7 +47,7 @@
 #' `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by `convert` are not
 #' missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
-#' result of [read.sas7bcat()] or `TRUE` for the file with the name of the data set
+#' result of [read.cat()] or `TRUE` for the file with the name of the data set
 #' and the extension `.sas7bcat`. Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
@@ -60,7 +60,7 @@
 #' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
 #' read and compared. Cannot be used together with `select.rows`.
 #' @return A data frame.
-#' @seealso [write.sas()], [read.sas7bcat()], [sas_index()]
+#' @seealso [write.sas()], [read.cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
 #'
@@ -385,7 +385,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # catalogs without an encoding use the one of the data file
     if (is.character(catalog))
-      catalog <- read.sas7bcat(catalog, encoding = if (recode) encoding)
+      catalog <- read.cat(catalog, encoding = if (recode) encoding)
 
     formats <- toupper(attr(data, "formats"))
 

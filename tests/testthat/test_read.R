@@ -415,7 +415,7 @@ test_that("data sets and catalogs are read from a url", {
   expect_identical(read.sas(paste0(base, "cars.sas7bdat")), read.sas(local))
 
   local <- system.file("extdata", "formats.sas7bcat", package = "readsas")
-  expect_identical(read.sas7bcat(paste0(base, "formats.sas7bcat")), read.sas7bcat(local))
+  expect_identical(read.cat(paste0(base, "formats.sas7bcat")), read.cat(local))
 
 })
 

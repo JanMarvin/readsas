@@ -15,7 +15,7 @@ write.sas7bcat(
 }
 \arguments{
 \item{x}{a named list of data frames, one per format, as returned by
-\code{\link[=read.sas7bcat]{read.sas7bcat()}}. Names of character formats start with \code{$}. The columns
+\code{\link[=read.cat]{read.cat()}}. Names of character formats start with \code{$}. The columns
 \code{start} and \code{label} are required. \code{end} defaults to \code{start}. \code{start_excl},
 \code{end_excl} and \code{other} default to \code{FALSE}, \code{missing} and \code{nested} to \code{NA}. For
 numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character formats \code{NA}
@@ -33,7 +33,7 @@ renamed once it is complete. If \code{TRUE} the file is written directly.}
 
 \item{encoding}{encoding of labels and character values, see \code{\link[=write.sas]{write.sas()}}. It has to match the
 encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
-name to \code{\link[=read.sas7bcat]{read.sas7bcat()}}.}
+name to \code{\link[=read.cat]{read.cat()}}.}
 }
 \value{
 Nothing, the file is written.
@@ -50,7 +50,7 @@ ranges.
 }
 \details{
 Only value formats are written, not picture formats and informats.
-A catalog returned by \code{\link[=read.sas7bcat]{read.sas7bcat()}} can be written again, the other parts
+A catalog returned by \code{\link[=read.cat]{read.cat()}} can be written again, the other parts
 are ignored.
 }
 \examples{
@@ -70,9 +70,9 @@ labels <- list(
 )
 tmp <- tempfile(fileext = ".sas7bcat")
 write.sas7bcat(labels, tmp)
-read.sas7bcat(tmp)
+read.cat(tmp)
 
 }
 \seealso{
-\code{\link[=read.sas7bcat]{read.sas7bcat()}}, \code{\link[=write.sas]{write.sas()}}
+\code{\link[=read.cat]{read.cat()}}, \code{\link[=write.sas]{write.sas()}}
 }

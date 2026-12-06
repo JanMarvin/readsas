@@ -48,7 +48,7 @@ strings are returned as \code{NA}.}
 \code{Inf} and \code{-Inf}. All other missing values are \code{NA}.}
 
 \item{catalog}{a SAS format catalog: the path or URL of a sas7bcat file, the
-result of \code{\link[=read.sas7bcat]{read.sas7bcat()}} or \code{TRUE} for the file with the name of the data set
+result of \code{\link[=read.cat]{read.cat()}} or \code{TRUE} for the file with the name of the data set
 and the extension \code{.sas7bcat}. Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.}
@@ -98,7 +98,7 @@ hash table of the names stored in the file. It is \code{NA} if the file has no s
 table or a variable name contains characters it cannot be checked for.
 
 Value labels are not part of a data set, SAS keeps them in a format catalog.
-Pass it as \code{catalog} to get factors, see \code{\link[=read.sas7bcat]{read.sas7bcat()}}.
+Pass it as \code{catalog} to get factors, see \code{\link[=read.cat]{read.cat()}}.
 }
 \examples{
 fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
@@ -130,5 +130,5 @@ head(read.sas(url))
 
 }
 \seealso{
-\code{\link[=write.sas]{write.sas()}}, \code{\link[=read.sas7bcat]{read.sas7bcat()}}, \code{\link[=sas_index]{sas_index()}}
+\code{\link[=write.sas]{write.sas()}}, \code{\link[=read.cat]{read.cat()}}, \code{\link[=sas_index]{sas_index()}}
 }

@@ -24,7 +24,7 @@ R package using Rcpp to read and write SAS files without SAS: data sets
   compressed, 32 or 64 bit, in many encodings, with passwords, SAS
   formats, labels, a format catalog and indexes. A data set read with
   `read.sas()` is written the way it was read.
-- `read.sas7bcat()` and `write.sas7bcat()` read and write format
+- `read.cat()` and `write.sas7bcat()` read and write format
   catalogs: value formats, with ranges, multiple labels and nested
   formats. Picture formats, informats and the names of other catalog
   entries are returned for information.
@@ -156,11 +156,11 @@ read.sas(tmp, catalog = TRUE)$group
 #> Levels: first second
 ```
 
-`read.sas7bcat()` returns the catalog. Printing it gives an overview.
+`read.cat()` returns the catalog. Printing it gives an overview.
 
 ``` r
 fl <- system.file("extdata", "formats_informats.sas7bcat", package = "readsas")
-fmts <- read.sas7bcat(fl)
+fmts <- read.cat(fl)
 fmts
 #> SAS catalog with 0 value formats, 8 picture formats, 8 informats and 0 other entries
 #>  name   kind     rows labels            
@@ -196,7 +196,7 @@ attr(fmts, "informats")$NINF
 labels <- list(sex = data.frame(start = c(1, 2), label = c("male", "female")))
 cat_file <- tempfile(fileext = ".sas7bcat")
 write.sas7bcat(labels, cat_file)
-read.sas7bcat(cat_file)$SEX
+read.cat(cat_file)$SEX
 #>   start end  label start_excl end_excl other missing nested
 #> 1     1   1   male      FALSE    FALSE FALSE    <NA>   <NA>
 #> 2     2   2 female      FALSE    FALSE FALSE    <NA>   <NA>

@@ -568,7 +568,7 @@ test_that("factors and labelled columns are written with a catalog", {
   expect_equal(read.sas(tmp)$sex, c("m", "f", "", "m"))
 
   expect_silent(write.sas(df, tmp, catalog = TRUE))
-  expect_named(read.sas7bcat(bcat), c("DATE_", "Q1_", "SEX", "$YN"), ignore.order = TRUE)
+  expect_named(read.cat(bcat), c("DATE_", "Q1_", "SEX", "$YN"), ignore.order = TRUE)
 
   raw <- read.sas(tmp)
   expect_equal(raw$sex, c(2, 1, NA, 2))
@@ -590,13 +590,13 @@ test_that("factors and labelled columns are written with a catalog", {
   expect_identical(readBin(bcat, "raw", file.size(bcat)), before)
   expect_error(write.sas(df, tmp, catalog = TRUE, in_place = TRUE, overwrite = FALSE), "already exists")
   expect_silent(write.sas(df["sex"], tmp, catalog = TRUE, in_place = TRUE))
-  expect_named(read.sas7bcat(bcat), "SEX")
+  expect_named(read.cat(bcat), "SEX")
   unlink(bcat)
 
   # a given format is kept
   write.sas(df["sex"], tmp, catalog = TRUE, formats = c(sex = "$char1."))
   expect_equal(read.sas(tmp)$sex, c("m", "f", "", "m"))
-  expect_length(read.sas7bcat(bcat), 0)
+  expect_length(read.cat(bcat), 0)
   expect_equal(read.sas(tmp, catalog = TRUE)$sex, c("m", "f", "", "m"))
 })
 
@@ -648,7 +648,7 @@ test_that("further encodings are written", {
   # character values of formats are compared in the target encoding
   fmt <- list("$cur" = data.frame(start = c("\u20ac", "\u00e4", "z"), label = c("euro", "ae", "zed")))
   write.sas7bcat(fmt, bcat, encoding = "windows-1252")
-  got <- read.sas7bcat(bcat, encoding = "windows-1252")
+  got <- read.cat(bcat, encoding = "windows-1252")
   expect_equal(got[["$CUR"]]$start, c("z", "\u20ac", "\u00e4"))
 })
 
