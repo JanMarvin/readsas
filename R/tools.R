@@ -132,7 +132,8 @@ to_utf8 <- function(x, encoding) {
   if (!recode_supported(encoding)) {
     if (!requireNamespace("stringi", quietly = TRUE))
       stop("converting from ", encoding, " requires the package stringi")
-    return(stringi::stri_encode(x, from = encoding))
+    # without a target, stringi converts to the encoding of the session
+    return(stringi::stri_encode(x, from = encoding, to = "UTF-8"))
   }
 
   out <- recode_strings(as.character(x), encoding, TRUE, TRUE)

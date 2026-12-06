@@ -225,7 +225,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     # stateful encodings like ISO-2022 warn about the shift and escape bytes here,
     # which only means that they do not keep them
     ascii <- rawToChar(as.raw(1:127))
-    ascii_kept <- suppressWarnings(identical(stringi::stri_encode(ascii, from = encoding), ascii))
+    ascii_kept <- suppressWarnings(identical(stringi::stri_encode(ascii, from = encoding, to = "UTF-8"), ascii))
 
     if (rownames) non_ascii <- non_ascii[-1]
     if (ascii_kept) vars <- vars[non_ascii[vars]]
@@ -233,7 +233,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     for (var in vars) {
       x <- data[[var]]
       todo <- if (ascii_kept) which(!stringi::stri_enc_isascii(x)) else seq_along(x)
-      x[todo] <- stringi::stri_encode(x[todo], from = encoding)
+      # without a target, stringi converts to the encoding of the session
+      x[todo] <- stringi::stri_encode(x[todo], from = encoding, to = "UTF-8")
       data[[var]] <- x
     }
 
