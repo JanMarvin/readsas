@@ -74,7 +74,7 @@ files are supported, as written by SAS or <code><a href="write.sas.html">write.s
 
 
 <dt id="arg-password">password<a class="anchor" aria-label="anchor" href="#arg-password"></a></dt>
-<dd><p>a password of a protected data set, see <code><a href="read.sas.html">read.sas()</a></code></p></dd>
+<dd><p>the password of a protected data set, see <code><a href="read.sas.html">read.sas()</a></code></p></dd>
 
 
 <dt id="arg-keys">keys<a class="anchor" aria-label="anchor" href="#arg-keys"></a></dt>
@@ -101,11 +101,26 @@ matters, read the data without the index and select the rows afterwards.</p>
 
     <div id="ref-examples">
     <h2>Examples</h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># \dontrun{</span></span></span>
-<span class="r-in"><span><span class="fu">sas_index</span><span class="op">(</span><span class="st">"data.sas7bdat"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">rows</span> <span class="op">&lt;-</span> <span class="fu">sas_index_rows</span><span class="op">(</span><span class="st">"data.sas7bdat"</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">17</span>, <span class="fl">42</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="read.sas.html">read.sas</a></span><span class="op">(</span><span class="st">"data.sas7bdat"</span>, select.rows <span class="op">=</span> <span class="va">rows</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">tmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".sas7bdat"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">dat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="fl">3</span>, <span class="fl">8</span>, <span class="fl">3</span><span class="op">)</span>, grp <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"a"</span>, <span class="st">"b"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="write.sas.html">write.sas</a></span><span class="op">(</span><span class="va">dat</span>, <span class="va">tmp</span>, indexes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"id"</span>, ig <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"grp"</span>, <span class="st">"id"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="fu">sas_index</span><span class="op">(</span><span class="va">tmp</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   index variables</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     1        id</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     2   grp, id</span>
+<span class="r-in"><span><span class="va">rows</span> <span class="op">&lt;-</span> <span class="fu">sas_index_rows</span><span class="op">(</span><span class="va">tmp</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>id <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">rows</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 2 4</span>
+<span class="r-in"><span><span class="fu"><a href="read.sas.html">read.sas</a></span><span class="op">(</span><span class="va">tmp</span>, select.rows <span class="op">=</span> <span class="va">rows</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   id grp</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  3   b</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4  3   b</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># the same, with where</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="read.sas.html">read.sas</a></span><span class="op">(</span><span class="va">tmp</span>, where <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>grp <span class="op">=</span> <span class="st">"a"</span>, id <span class="op">=</span> <span class="fl">8</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   id grp</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3  8   a</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>
