@@ -825,3 +825,26 @@ test_that("files with other number formats or EBCDIC stop with an error", {
   writeBin(x, fl)
   expect_error(read.sas(fl), "EBCDIC")
 })
+
+test_that("index and data set have the same update cycle", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  ndx <- sub("sas7bdat$", "sas7bndx", fl)
+  df <- data.frame(a = as.double(1:100), b = as.double(100:1), c = strrep("x", 40))
+  cycle <- function(file, at) readBin(readBin(file, "raw", at + 4)[at + 1:4], "integer", size = 4, endian = "little")
+
+  for (indexes in list("a", list("a", "b"), list("a", "b", "c", d = c("a", "b")))) {
+    for (compress in 0:1) {
+      write.sas(df, fl, indexes = indexes, compress = compress)
+      expect_equal(sas_index_rows(fl, list(a = 5)), 5L)
+
+      bytes <- readBin(fl, "raw", file.size(fl))
+      rowsize <- grepRaw(as.raw(c(0xf7, 0xf7, 0xf7, 0xf7, 0, 0, 0, 0)), bytes, offset = 8192, fixed = TRUE)
+      expect_equal(cycle(ndx, 8192 + 88), cycle(fl, rowsize - 1 + 16))
+    }
+  }
+
+  x <- readBin(ndx, "raw", file.size(ndx))
+  x[8192 + 89] <- as.raw(as.integer(x[8192 + 89]) + 1L)
+  writeBin(x, ndx)
+  expect_error(sas_index_rows(fl, list(a = 5)), "update cycles")
+})

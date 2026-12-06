@@ -33,8 +33,8 @@ files are supported, as written by SAS or \code{\link[=write.sas]{write.sas()}}.
 \details{
 It cannot be guaranteed that an index belongs to a data set, as
 neither file identifies the other. An index is only used if the data set
-declares an index with this number and these variables, the time stamps of
-both files fit and the rows it lists exist. A warning is given if its
+declares an index with this number and these variables, the update cycles and
+time stamps of both files fit and the rows it lists exist. A warning is given if its
 number of entries does not match the number of rows. An index passing these
 checks can still be a wrong one and list wrong rows or miss some. If this
 matters, read the data without the index and select the rows afterwards.

@@ -11,9 +11,10 @@
  *
  * Header (its size at 200, the page size at 204, the number of pages at 208),
  * followed by the pages, numbered from 1. Page 1 lists the indexes: their number
- * at 56, from 184 on a description of each. It contains the variables (number,
- * width and type 1 numeric, 2 character), the tree depth and the root page. 21
- * keys follow (centiles), after them the next description.
+ * at 56, the update cycle of the data set at 88, from 184 on a description of
+ * each. It contains the variables (number, width and type 1 numeric, 2
+ * character), the tree depth and the root page. 21 keys follow (centiles), after
+ * them the next description.
  *
  * Tree pages: next leaf at 16, index number at 24, entry count at 36, free
  * bytes at 38, entry offsets at 48. Leaves with unique keys of one length have
@@ -272,5 +273,6 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
   out.attr("entries") = entries;
   out.attr("created") = ndx.created;
   out.attr("modified") = ndx.modified;
+  out.attr("update_cycle") = static_cast<double>(get_le(ndx.page(1), 88, 8));
   return out;
 }

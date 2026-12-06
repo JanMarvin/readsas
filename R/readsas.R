@@ -152,7 +152,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
   names(indexes) <- attr(data, "indexnames")[by_number]
   attr(data, "indexes") <- attr(data, "indexnames") <- NULL
-  attr(data, "ridrows") <- attr(data, "obs") <- NULL
+  attr(data, "ridrows") <- attr(data, "obs") <- attr(data, "update_cycle") <- NULL
   non_ascii <- attr(data, "non_ascii")
   attr(data, "non_ascii") <- NULL
 

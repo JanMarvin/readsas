@@ -9,8 +9,8 @@
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
 #' neither file identifies the other. An index is only used if the data set
-#' declares an index with this number and these variables, the time stamps of
-#' both files fit and the rows it lists exist. A warning is given if its
+#' declares an index with this number and these variables, the update cycles and
+#' time stamps of both files fit and the rows it lists exist. A warning is given if its
 #' number of entries does not match the number of rows. An index passing these
 #' checks can still be a wrong one and list wrong rows or miss some. If this
 #' matters, read the data without the index and select the rows afterwards.
@@ -148,6 +148,10 @@ lookup_rows <- function(filepath, keys, password, scan) {
     # number and columns of the index
     if (!any(vapply(attr(data, "indexes"), identical, NA, as.integer(c(index$tree[3], index$variables)))))
       stop("the data set does not declare this index")
+
+    # SAS rejects an index which was not updated together with the data set
+    if (attr(rids, "update_cycle") != attr(data, "update_cycle"))
+      stop("the update cycles of the index and the data set do not match")
 
     live <- attr(data, "obs") - attr(data, "deleted_rows")
     if (attr(rids, "entries") != live) {

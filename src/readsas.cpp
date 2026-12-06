@@ -528,7 +528,7 @@ Rcpp::List readsas(const char * filePath,
     uint8_t alignval = 8;
     if (u64 != 4) alignval = 4;
 
-    uint64_t rowlength = 0, delobs = 0;
+    uint64_t rowlength = 0, delobs = 0, update_cycle = 0;
     int64_t colf_p1 = 0, colf_p2 = 0;
     int64_t n = 0, k = 0;
 
@@ -933,7 +933,7 @@ Rcpp::List readsas(const char * filePath,
               if (u64 == 4) {
 
                 // f1: 240 uncompressed, 305 compressed (larger in files written on Windows)
-                // f2: close to the number of subheaders
+                // f2: update cycle, close to the number of subheaders. The index has the same one
                 // f3: unknown
                 // f4: flags. 0x223011 uncompressed, 0x22301A compressed, bit 0x20 is set if
                 //     there is an observation index. 32 bit files need bit 0x04000000 too,
@@ -941,8 +941,8 @@ Rcpp::List readsas(const char * filePath,
                 // f5 to f7: row length, rows, deleted rows
                 unk64 = readbin(unk64, sas, swapit);
                 if (debug) Rcpp::Rcout << unk64 << std::endl;
-                unk64 = readbin(unk64, sas, swapit);
-                if (debug) Rcpp::Rcout << unk64 << std::endl;
+                update_cycle = readbin(update_cycle, sas, swapit);
+                if (debug) Rcpp::Rcout << update_cycle << std::endl;
                 unk64 = readbin(unk64, sas, swapit);
                 if (debug) Rcpp::Rcout << unk64 << std::endl;
                 unk64 = readbin(unk64, sas, swapit);
@@ -1150,7 +1150,7 @@ Rcpp::List readsas(const char * filePath,
 
               } else {
                 // f1: 240 uncompressed, 305 compressed (larger in files written on Windows)
-                // f2: close to the number of subheaders
+                // f2: update cycle, close to the number of subheaders. The index has the same one
                 // f3: unknown
                 // f4: flags. 0x223011 uncompressed, 0x22301A compressed, bit 0x20 is set if
                 //     there is an observation index. 32 bit files need bit 0x04000000 too,
@@ -1158,8 +1158,8 @@ Rcpp::List readsas(const char * filePath,
                 // f5 to f7: row length, rows, deleted rows
                 unk32 = readbin(unk32, sas, swapit);
                 if (debug) Rcpp::Rcout << unk32 << std::endl;
-                unk32 = readbin(unk32, sas, swapit);
-                if (debug) Rcpp::Rcout << unk32 << std::endl;
+                update_cycle = readbin(static_cast<uint32_t>(update_cycle), sas, swapit);
+                if (debug) Rcpp::Rcout << update_cycle << std::endl;
                 unk32 = readbin(unk32, sas, swapit);
                 if (debug) Rcpp::Rcout << unk32 << std::endl;
                 unk32 = readbin(unk32, sas, swapit);
@@ -2578,6 +2578,7 @@ Rcpp::List readsas(const char * filePath,
     df.attr("indexes") = indexes;
     df.attr("indexnames") = indexnames;
     df.attr("obs") = static_cast<double>(n);
+    df.attr("update_cycle") = static_cast<double>(update_cycle);
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;
     df.attr("non_ascii") = Rcpp::LogicalVector(non_ascii.begin(), non_ascii.end());
