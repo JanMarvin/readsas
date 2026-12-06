@@ -39,6 +39,13 @@
 #' strings are returned as `NA`.
 #' @param convert if `TRUE` the special missing values `.I` and `.M` are returned as
 #' `Inf` and `-Inf`. All other missing values are `NA`.
+#' @param missing.type if `TRUE` the attribute `missing` is added. SAS knows 28
+#' kinds of missing values: `.`, `.A` to `.Z` and `._`. In R all of them are `NA`.
+#' The attribute is a list with a vector for each numeric variable (`NULL` for
+#' strings). The vectors are `NA` for values which are not missing and otherwise
+#' contain the kind of the missing value: `0` for `.`, `1` to `26` for `.A` to
+#' `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by `convert` are not
+#' missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
 #' result of [read.sas7bcat()] or `TRUE` for the file with the name of the data set
 #' and the extension `.sas7bcat`. Variables using one of its formats are returned
@@ -89,7 +96,8 @@
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
-                     catalog = NULL, password = NULL, where = NULL) {
+                     catalog = NULL, password = NULL, where = NULL,
+                     missing.type = FALSE) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -152,7 +160,10 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert, numeric(0), recode)
+                  tempstr, convert, numeric(0), recode, missing.type)
+
+  missing_types <- attr(data, "mtype")
+  attr(data, "mtype") <- NULL
 
   cvec <- ifelse(rownames, -1, substitute())
 
@@ -170,6 +181,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
+    missing_types[1] <- NULL
   }
 
 
@@ -334,6 +346,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[val, , drop = FALSE]
+        missing_types <- lapply(missing_types, function(x) x[val])
 
       } else {
 
@@ -341,6 +354,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[!del, , drop = FALSE]
+        missing_types <- lapply(missing_types, function(x) x[!del])
       }
 
     }
@@ -351,6 +365,11 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     if (all_rows && del_rows == 0 && (any(del) || !all(val)))
       warning("file indicated no deleted rows, but some were found")
+  }
+
+  if (missing.type) {
+    names(missing_types) <- names(data)
+    attr(data, "missing") <- missing_types
   }
 
   if (!debug) {

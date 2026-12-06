@@ -502,6 +502,16 @@ inline double check_na(double value, bool convert, bool debug) {
   return NA_REAL; // leave unchanged
 }
 
+// 0 is `.`, 1 to 26 are `.A` to `.Z` and 27 is `._`
+inline int missing_type(double value) {
+  uint64_t bits;
+  std::memcpy(&bits, &value, sizeof(bits));
+  uint32_t const tag = static_cast<uint32_t>((bits >> 40) & 0xff);
+  if (tag == 0xff) return 27;
+  if (tag <= 0xfd && tag >= 0xe4) return static_cast<int>(0xfd - tag) + 1;
+  return 0;
+}
+
 void writesasndx(const char *filePath, std::string header, std::string const &rows, size_t rowlength,
                  std::vector<std::vector<uint32_t>> const &columns, std::vector<uint64_t> const &offsets,
                  Rcpp::IntegerVector widths, Rcpp::IntegerVector types, std::vector<uint32_t> const &page,

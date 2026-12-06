@@ -17,7 +17,8 @@ read.sas(
   convert = FALSE,
   catalog = NULL,
   password = NULL,
-  where = NULL
+  where = NULL,
+  missing.type = FALSE
 )
 }
 \arguments{
@@ -61,6 +62,14 @@ values, \code{NA} finds all kinds of missing values. If the data set has an inde
 (a sas7bndx file next to it) containing these variables, the index is used
 to find the rows, see \code{\link[=sas_index_rows]{sas_index_rows()}} for the checks which are made. Otherwise the variables are
 read and compared. Cannot be used together with \code{select.rows}.}
+
+\item{missing.type}{if \code{TRUE} the attribute \code{missing} is added. SAS knows 28
+kinds of missing values: \code{.}, \code{.A} to \code{.Z} and \code{._}. In R all of them are \code{NA}.
+The attribute is a list with a vector for each numeric variable (\code{NULL} for
+strings). The vectors are \code{NA} for values which are not missing and otherwise
+contain the kind of the missing value: \code{0} for \code{.}, \code{1} to \code{26} for \code{.A} to
+\code{.Z} and \code{27} for \code{._}. Values returned as \code{Inf} or \code{-Inf} by \code{convert} are not
+missing.}
 }
 \value{
 A data frame.

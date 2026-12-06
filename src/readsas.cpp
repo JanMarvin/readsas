@@ -40,6 +40,7 @@ struct Target {
   size_t len = 0;
   R_xlen_t col = 0;
   double* numbers = nullptr; // numeric columns
+  int* missing = nullptr;    // type of the missing values of numeric columns, if requested
   SEXP strings = R_NilValue; // character columns
 };
 
@@ -72,7 +73,12 @@ static void parse_row(const std::string& row, const std::vector<Target>& targets
         Rcpp::Rcout << val_d << std::endl;
       // #nocov end
 
-      target.numbers[i] = std::isnan(val_d) ? check_na(val_d, convert, debug) : val_d;
+      if (std::isnan(val_d)) {
+        target.numbers[i] = check_na(val_d, convert, debug);
+        if (target.missing != nullptr && std::isnan(target.numbers[i])) target.missing[i] = missing_type(val_d);
+      } else {
+        target.numbers[i] = val_d;
+      }
 
     } else {
 
@@ -199,6 +205,7 @@ Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encodi
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 //' @param rids sorted record references of an index (page * 65536 + record)
 //' @param recode convert strings to UTF-8, if the encoding is known here
+//' @param keep_missing keep the type of the missing values in the attribute mtype
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -211,7 +218,8 @@ Rcpp::List readsas(const char * filePath,
                    std::string tempstr,
                    const bool convert,
                    Rcpp::NumericVector rids,
-                   bool recode = false)
+                   bool recode = false,
+                   bool keep_missing = false)
 {
 
   std::ifstream sas(filePath, std::ios::in | std::ios::binary | std::ios::ate);
@@ -2361,6 +2369,7 @@ Rcpp::List readsas(const char * filePath,
 
     // looked up once instead of for every value
     std::vector<Target> targets;
+    Rcpp::List mtype(kk);
     std::vector<int> non_ascii(kk, 0);
     Recoder const rec = recode ? make_recoder(enc) : Recoder();
     std::string converted;
@@ -2375,10 +2384,15 @@ Rcpp::List readsas(const char * filePath,
       target.col = static_cast<R_xlen_t>(cvec[ord]);
       target.len = static_cast<size_t>(column_bytes(wid, typ));
       target.pos = target.len > 0 ? static_cast<size_t>(coloffset.at(ord)) : 0;
-      if (typ == 1)
+      if (typ == 1) {
         target.numbers = REAL(VECTOR_ELT(df, target.col));
-      else
+        if (keep_missing) {
+          SET_VECTOR_ELT(mtype, target.col, Rcpp::IntegerVector(static_cast<R_xlen_t>(nn), NA_INTEGER));
+          target.missing = INTEGER(VECTOR_ELT(mtype, target.col));
+        }
+      } else {
         target.strings = VECTOR_ELT(df, target.col);
+      }
       targets.push_back(target);
 
       // #nocov start
@@ -2616,6 +2630,8 @@ Rcpp::List readsas(const char * filePath,
 
     if (varnames.size() > kk)
       df.attr("varnames") = varnames;
+
+    if (keep_missing) df.attr("mtype") = mtype;
 
     df.attr("labels") = labels;
     df.attr("formats") = formats;

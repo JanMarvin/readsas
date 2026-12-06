@@ -47,8 +47,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // readsas
-Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert, Rcpp::NumericVector rids, bool recode);
-RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP, SEXP ridsSEXP, SEXP recodeSEXP) {
+Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert, Rcpp::NumericVector rids, bool recode, bool keep_missing);
+RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP, SEXP ridsSEXP, SEXP recodeSEXP, SEXP keep_missingSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -61,7 +61,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type convert(convertSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rids(ridsSEXP);
     Rcpp::traits::input_parameter< bool >::type recode(recodeSEXP);
-    rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode));
+    Rcpp::traits::input_parameter< bool >::type keep_missing(keep_missingSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode, keep_missing));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -155,7 +156,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
     {"_readsas_recode_supported", (DL_FUNC) &_readsas_recode_supported, 1},
     {"_readsas_recode_strings", (DL_FUNC) &_readsas_recode_strings, 4},
-    {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 9},
+    {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 10},
     {"_readsas_readsas7bcat", (DL_FUNC) &_readsas_readsas7bcat, 1},
     {"_readsas_readsasndx", (DL_FUNC) &_readsas_readsasndx, 1},
     {"_readsas_readsasndx_rids", (DL_FUNC) &_readsas_readsasndx_rids, 7},

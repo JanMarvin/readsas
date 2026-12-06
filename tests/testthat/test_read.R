@@ -418,3 +418,32 @@ test_that("data sets and catalogs are read from a url", {
   expect_identical(read.sas7bcat(paste0(base, "formats.sas7bcat")), read.sas7bcat(local))
 
 })
+
+test_that("missing.type keeps the kind of missing values", {
+  df <- data.frame(x = c(1, NA, 3, NA), s = letters[1:4])
+  f <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(f))
+  write.sas(df, f)
+
+  raw_file <- readBin(f, "raw", file.size(f))
+  na_bytes <- as.raw(c(0, 0, 0, 0, 0, 0xfe, 0xff, 0xff))
+  hits <- which(vapply(seq_len(length(raw_file) - 7L),
+                       function(i) identical(raw_file[i:(i + 7L)], na_bytes), NA))
+  # tag byte of .A and ._
+  raw_file[hits[1] + 5L] <- as.raw(0xfd)
+  raw_file[hits[2] + 5L] <- as.raw(0xff)
+  writeBin(raw_file, f)
+
+  expect_null(attr(read.sas(f), "missing"))
+
+  dat <- read.sas(f, missing.type = TRUE)
+  expect_true(all(is.na(dat$x[c(2, 4)])))
+  miss <- attr(dat, "missing")
+  expect_equal(names(miss), c("x", "s"))
+  expect_null(miss$s)
+  expect_equal(sort(miss$x[!is.na(miss$x)]), c(1L, 27L))
+  expect_true(all(is.na(miss$x[c(1, 3)])))
+
+  sel <- read.sas(f, select.rows = c(2, 3), missing.type = TRUE)
+  expect_equal(attr(sel, "missing")$x, miss$x[2:3])
+})
