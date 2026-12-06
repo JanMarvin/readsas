@@ -388,11 +388,11 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     if (is.character(catalog))
       catalog <- read.cat(catalog, encoding = if (recode) encoding)
 
-    formats <- toupper(attr(data, "formats"))
+    catalog_formats <- toupper(attr(data, "formats"))
 
-    for (var in which(formats %in% names(catalog))) {
+    for (var in which(catalog_formats %in% names(catalog))) {
 
-      fmt <- catalog[[formats[var]]]
+      fmt <- catalog[[catalog_formats[var]]]
       x <- data[[var]]
       values <- unique(x[!is.na(x)])
 

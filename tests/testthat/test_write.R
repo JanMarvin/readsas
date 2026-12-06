@@ -810,6 +810,28 @@ test_that("index names are mapped with rownames", {
   unlink(c(fil, copy, sub(".sas7bdat", ".sas7bndx", c(fil, copy), fixed = TRUE)))
 })
 
+test_that("formats keep their case with and without a catalog", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(a = c(1, 2), s = factor(c("x", "y")))
+  write.sas(dat, fil, formats = c(a = "comma8.2"), catalog = TRUE)
+
+  # SAS accepts format names in lower case, the writer uses upper case
+  bytes <- readBin(fil, "raw", file.size(fil))
+  name <- charToRaw("COMMA")
+  for (pos in which(bytes == name[1])) {
+    if (identical(bytes[pos + 0:4], name)) bytes[pos + 0:4] <- charToRaw("comma")
+  }
+  writeBin(bytes, fil)
+
+  expect_identical(attr(read.sas(fil), "formats")[1], "comma8.2")
+  got <- read.sas(fil, catalog = TRUE)
+  expect_identical(attr(got, "formats")[1], "comma8.2")
+  expect_s3_class(got$s, "factor")
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
+})
+
 test_that("only columns with non-ASCII strings are converted", {
   fl <- tempfile(fileext = ".sas7bdat")
   df <- data.frame(a = c("x", "y"), b = c("x", "M\u00fcnchen"), c = c("K\u00f6ln", "y"),
