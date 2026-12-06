@@ -343,7 +343,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       # deleted row in compressed data
       if (!all(val)) {
 
-        if (all_rows && del_rows != length(val[val == FALSE]))
+        if (all_rows && del_rows != sum(!val))
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[val, , drop = FALSE]
@@ -351,7 +351,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
       } else {
 
-        if (all_rows && del_rows != length(del[del == TRUE]))
+        if (all_rows && del_rows != sum(del))
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[!del, , drop = FALSE]
@@ -361,7 +361,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     }
 
     # better safe than sorry
-    if (all_rows && del_rows > 0 && (all(isFALSE(del)) || all(isTRUE(val))))
+    if (all_rows && del_rows > 0 && !any(del) && all(val))
       warning("file indicated deleted rows, but none was found")
 
     if (all_rows && del_rows == 0 && (any(del) || !all(val)))
