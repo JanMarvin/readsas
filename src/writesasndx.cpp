@@ -183,7 +183,7 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
 void writesasndx(const char *filePath, std::string header, std::string const &rows, size_t rowlength,
                  std::vector<std::vector<uint32_t>> const &columns, std::vector<uint64_t> const &offsets,
                  Rcpp::IntegerVector widths, Rcpp::IntegerVector types, std::vector<uint32_t> const &page,
-                 std::vector<uint32_t> const &record, uint32_t mask) {
+                 std::vector<uint32_t> const &record, uint32_t mask, uint64_t update_cycle) {
 
   size_t const n = page.size(), count = columns.size();
   std::string directory(ndx_pagesize, '\0');
@@ -260,7 +260,7 @@ void writesasndx(const char *filePath, std::string header, std::string const &ro
   store<uint64_t>(directory, 56, count);
   store<uint64_t>(directory, 72, ndx_pagesize);
   store<uint64_t>(directory, 80, ndx_pagesize);
-  store<uint64_t>(directory, 88, 13 + count);
+  store<uint64_t>(directory, 88, update_cycle);
   store<uint64_t>(directory, 96, count);
   store<uint64_t>(directory, 112, ndx_pagesize);
   store<uint16_t>(directory, 176, static_cast<uint16_t>(count));

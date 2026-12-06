@@ -907,7 +907,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // {index in units of the integer length, value}
   //  1: minimum feature level SAS needs to open the file: 240 uncompressed,
   //     305 compressed, 651 extendobscounter, 685 extended attributes
-  //  2: subheader count + 2 in new files, grows when SAS updates a file
+  //  2: update cycle, subheader count + 2 in new files, grows when SAS updates a
+  //     file. The index file has to have the same one
   //  4: flag bits
   //      0        uncompressed
   //      1, 3     compressed
@@ -921,8 +922,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // 12: sum of the name lengths   13: page size
   // 15: row capacity of the mix page, zero breaks access by row number
   uint32_t const indexed = bit32 ? 69349434U : 2240570U;
+  uint64_t const update_cycle = static_cast<uint64_t>(sh.size() + amd.size() - amd_texts) + (compress ? 0 : meta_pages) + 2;
   uint64_t const fields[14][2] = {
-    {1, compress ? 305U : 240U}, {2, static_cast<uint64_t>(sh.size() + amd.size() - amd_texts) + (compress ? 0 : meta_pages) + 2},
+    {1, compress ? 305U : 240U}, {2, update_cycle},
     {4, index.empty() ? (compress ? 2240538U : 2240529U) : indexed}, {5, rowlength}, {6, n},
     {8, index.empty() ? 0 : root_at},
     {9, formats_first}, {10, formats_second}, {11, list_used}, {12, name_len_sum}, {13, page_size}, {15, mix_capacity},
@@ -1331,5 +1333,5 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     Rcpp::stop("could not read the written file");
 
   writesasndx(indexpath, header, key_rows, key_rowlength, index_columns, key_offset, colwidth, vartypes,
-              row_page, row_record, page_mask);
+              row_page, row_record, page_mask, update_cycle);
 }

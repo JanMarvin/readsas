@@ -505,6 +505,6 @@ inline double check_na(double value, bool convert, bool debug) {
 void writesasndx(const char *filePath, std::string header, std::string const &rows, size_t rowlength,
                  std::vector<std::vector<uint32_t>> const &columns, std::vector<uint64_t> const &offsets,
                  Rcpp::IntegerVector widths, Rcpp::IntegerVector types, std::vector<uint32_t> const &page,
-                 std::vector<uint32_t> const &record, uint32_t mask);
+                 std::vector<uint32_t> const &record, uint32_t mask, uint64_t update_cycle);
 
 #endif
