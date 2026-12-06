@@ -1,4 +1,4 @@
-# readsas (development version)
+# readsas
 
 ## New features
 
