@@ -2,7 +2,7 @@
 % Please edit documentation in R/readsas.R
 \name{read.sas}
 \alias{read.sas}
-\title{read.sas}
+\title{Read a SAS data set}
 \usage{
 read.sas(
   file,
@@ -21,68 +21,105 @@ read.sas(
 )
 }
 \arguments{
-\item{file}{file to read}
+\item{file}{path to a sas7bdat file or a URL}
 
 \item{debug}{print debug information}
 
-\item{convert_dates}{default is \code{TRUE}}
+\item{convert_dates}{if \code{TRUE} variables with a date, datetime or time format
+are converted, see details}
 
-\item{recode}{default is \code{TRUE}}
+\item{recode}{if \code{TRUE} strings are converted to UTF-8, using the encoding stored in the file}
 
-\item{select.rows}{\emph{integer.} Vector of rows to import. Minimum 0. Rows
-imported are sorted. If 0 is in \code{select.rows}, zero rows are returned.}
+\item{select.rows}{integer vector of the rows to read. The rows are returned
+sorted. If \code{0} is included, no rows are returned (only the structure of the data set).}
 
-\item{select.cols}{\emph{character or integer:} Variables to select, by name or
-position. They are returned in the order of the file.}
+\item{select.cols}{character vector of names or integer vector of positions of the
+variables to read. They are returned in the order of the file.}
 
-\item{remove_deleted}{logical if deleted rows should be removed from data}
+\item{remove_deleted}{if \code{TRUE} rows marked as deleted in the file are removed}
 
-\item{rownames}{first column will be used as rowname and removed from data}
+\item{rownames}{if \code{TRUE} the first column is used as row names and removed}
 
-\item{empty_to_na}{logical. In SAS empty characters are missing. this option
-allows to convert \code{""} to \code{NA_character_} when importing.}
+\item{empty_to_na}{in SAS an empty string is a missing value. If \code{TRUE} empty
+strings are returned as \code{NA}.}
 
-\item{convert}{logical convert missings \code{.I} and \code{.M} to Inf and -Inf}
+\item{convert}{if \code{TRUE} the special missing values \code{.I} and \code{.M} are returned as
+\code{Inf} and \code{-Inf}. All other missing values are \code{NA}.}
 
-\item{catalog}{a SAS format catalog, either the path to a sas7bcat file, the
+\item{catalog}{a SAS format catalog: the path or URL of a sas7bcat file, the
 result of \code{\link[=read.sas7bcat]{read.sas7bcat()}} or \code{TRUE} for the file with the name of the data set
 and the extension \code{.sas7bcat}. Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.}
 
-\item{password}{a password of a protected data set. A message is printed if it matches neither
+\item{password}{the password of a protected data set. A message is printed if it matches neither
 the read, write nor alter password. The data is read either way, as it is not encrypted.}
 
 \item{where}{a named list or data frame of values. Only rows with these values
 are read. The names are variables, each position or row is one combination of
-values, \code{NA} finds all kinds of missing values. An index of the data set is used
-if it contains the variables and passes some checks. It cannot be guaranteed
-that it matches the data, see \code{\link[=sas_index_rows]{sas_index_rows()}}. Otherwise the variables are
-read and compared. Cannot be used with \code{select.rows}.}
+values, \code{NA} finds all kinds of missing values. If the data set has an index
+(a sas7bndx file next to it) containing these variables, the index is used
+to find the rows, see \code{\link[=sas_index_rows]{sas_index_rows()}} for the checks which are made. Otherwise the variables are
+read and compared. Cannot be used together with \code{select.rows}.}
+}
+\value{
+A data frame.
 }
 \description{
-\code{read.sas} is a general function for reading sas7bdat files.
-It supports a variety of complex sas7bdat files, x86 and x64, big and small
-endian, and both compression types. It has been tested with numeric and
-character data, and provides helper functions for converting sas7bdat to R
-types \code{Date} and \code{POSIXct}. Time variables are converted to characters.
-Conversion to date variables is applied if a known date, datetime or time
-format is found in the sas7bdat file. For user-defined formats, the package
-provides functions to convert from sas7bdat to R.
+Reads a sas7bdat file into a data frame. Files written by SAS on
+Windows, Linux and Unix, with 32 or 64 bit and either byte order, are
+supported, with and without compression. \code{file} can be the path to a file or
+a URL.
+}
+\details{
+Variables with a date, datetime or time format are converted to \code{Date},
+\code{POSIXct} and seconds (an \code{hms} object if the package hms is loaded), see
+\code{\link[=convert_to_date]{convert_to_date()}}. This can be switched off with \code{convert_dates}. All other
+variables keep their SAS values.
 
-Input files may contain deleted rows that are marked as deleted instead of
-being removed from the input data. These are removed on import, if you still
-need them look at \code{remove_deleted}. Formats and informats (e.g. \code{DATETIME22.3}),
-labels and additional file information are available with \code{attributes()}.
+Rows which were deleted in SAS but are still stored in the file are removed.
+
+The data frame has the attributes \code{labels} (variable labels), \code{formats} and
+\code{informats} (as written in SAS, e.g. \code{"DATETIME22.3"}) and \code{varnames}, as well as
+information about the file, such as \code{dataset}, \code{dataset_label}, \code{encoding},
+\code{compression}, \code{created}, \code{modified}, \code{sasrel} (the SAS release) and \code{osname}.
+\code{\link[=write.sas]{write.sas()}} uses them to write a file which looks like the one that was read.
 The attribute \code{name_hash} tells whether all variable names are found in the
 hash table of the names stored in the file. It is \code{NA} if the file has no such
 table or a variable name contains characters it cannot be checked for.
+
+Value labels are not part of a data set, SAS keeps them in a format catalog.
+Pass it as \code{catalog} to get factors, see \code{\link[=read.sas7bcat]{read.sas7bcat()}}.
 }
 \examples{
 fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
-read.sas(fl)
+cars <- read.sas(fl)
+head(cars)
+
+# variable labels and the formats used in SAS
+attr(cars, "labels")
+attr(cars, "formats")
+
+# only some variables and rows
+fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
+read.sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+
+# rows with certain values
+read.sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+
+# value labels from a format catalog are returned as factors
+tmp <- tempfile(fileext = ".sas7bdat")
+dat <- data.frame(id = 1:3, sex = factor(c("male", "female", "male")))
+write.sas(dat, tmp, catalog = TRUE)
+read.sas(tmp, catalog = TRUE)$sex
+
+\donttest{
+# data sets can be read from the web
+url <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat"
+head(read.sas(url))
+}
 
 }
 \seealso{
-\link[foreign]{read.xport}
+\code{\link[=write.sas]{write.sas()}}, \code{\link[=read.sas7bcat]{read.sas7bcat()}}, \code{\link[=sas_index]{sas_index()}}
 }

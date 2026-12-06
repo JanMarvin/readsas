@@ -3,48 +3,79 @@
 \name{read.sas7bcat}
 \alias{read.sas7bcat}
 \alias{print.sas7bcat}
-\title{read.sas7bcat}
+\title{Read a SAS format catalog}
 \usage{
 read.sas7bcat(file, encoding = NULL)
 
 \method{print}{sas7bcat}(x, ...)
 }
 \arguments{
-\item{file}{file to read}
+\item{file}{path to a sas7bcat file or a URL}
 
 \item{encoding}{encoding of the strings, used if the catalog does not record
 one. By default such strings are returned as stored.}
 
-\item{x}{a catalog read by \code{read.sas7bcat()}}
+\item{x}{a catalog returned by \code{read.sas7bcat()}}
 
-\item{...}{unused}
+\item{...}{not used}
 }
 \value{
-A named list with one data frame per format. Names of character
-formats start with \code{$}. Each row maps the values from \code{start} to \code{end} to
-\code{label}. \code{start_excl} and \code{end_excl} mark excluded bounds, \code{other} the entry
-for all remaining values. \code{missing} holds numeric missing values such as \code{.}
-or \code{.A}. If a format refers to another format, \code{label} is missing and \code{nested}
-contains its name. The tolerance used for numeric values is stored in the
-attribute \code{fuzz}, multilabel formats have the attribute \code{multilabel}.
-
-The attributes of the result hold what is not a value format. \code{pictures} is a
-list of picture formats, with the template in \code{label} and the columns \code{prefix},
-\code{fill}, \code{mult} (multiplier), \code{decsep}, \code{dig3sep} and \code{datatype}. Pictures which
-round have the attribute \code{round}. \code{informats} is a list of informats, where
-\code{start} and \code{end} are the input and \code{label} is the resulting value. \code{special}
-is used for \verb{_same_}, \verb{_error_} and missing results. \code{entries} lists the names
-and types of all other catalog entries, their content is not read.
+A list of class \code{sas7bcat}, see details.
 }
 \description{
-reads the value labels of a SAS format catalog (sas7bcat).
-Picture formats and informats are returned for information only, they are
-neither applied by \code{\link[=read.sas]{read.sas()}} nor written by \code{\link[=write.sas7bcat]{write.sas7bcat()}}.
+Reads a format catalog (sas7bcat), the file in which SAS keeps
+value labels. Variables of a data set refer to them by the name of their
+format, e.g. \code{sex.}. Pass the result as \code{catalog} to \code{\link[=read.sas]{read.sas()}} to get
+factors. \code{file} can be the path to a file or a URL.
+}
+\details{
+The catalog is returned as a list with one data frame per value
+format. Printing it gives an overview.
+
+Each row of a value format maps the values from \code{start} to \code{end} to \code{label}:
+\itemize{
+\item \code{start_excl} and \code{end_excl} mark bounds which are not part of the range.
+For numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character
+formats \code{NA} is.
+\item \code{other} marks the label for all remaining values.
+\item \code{missing} holds a missing value such as \code{.} if it has a label of its own.
+\item If a format refers to another format, \code{label} is missing and \code{nested}
+contains its name, e.g. \code{"DOLLAR12.2"}.
+}
+Names of character formats start with \code{$}. Numeric formats have the attribute
+\code{fuzz}, the tolerance used to match values. Formats with overlapping ranges,
+where a value has several labels, have the attribute \code{multilabel}.
+
+What is not a value format is returned in attributes of the list:
+\itemize{
+\item \code{pictures}: the picture formats. \code{label} is the template, \code{prefix},
+\code{fill}, \code{mult} (the multiplier), \code{decsep}, \code{dig3sep} (the separators of
+decimals and thousands) and \code{datatype} (\code{"date"}, \code{"time"} or \code{"datetime"}
+for templates of date directives) describe it. Pictures which round
+have the attribute \code{round}.
+\item \code{informats}: the informats. \code{start} and \code{end} are the input, \code{label} the
+value which is read. \code{special} holds results which are not a value:
+\verb{_same_}, \verb{_error_} and missing values such as \code{.} or \code{.A}.
+\item \code{entries}: the names and types of all other things a catalog can
+hold, for example macros or screens. Their content is not read.
+}
+Picture formats and informats are not applied by \code{\link[=read.sas]{read.sas()}} and not written
+by \code{\link[=write.sas7bcat]{write.sas7bcat()}}.
 }
 \examples{
-\dontrun{
-labels <- read.sas7bcat("formats.sas7bcat")
-read.sas("data.sas7bdat", catalog = labels)
-}
+fl <- system.file("extdata", "formats.sas7bcat", package = "readsas")
+fmts <- read.sas7bcat(fl)
+fmts
+fmts[[1]]
 
+# a catalog with picture formats and informats
+fl <- system.file("extdata", "formats_informats.sas7bcat", package = "readsas")
+fmts <- read.sas7bcat(fl)
+fmts
+attr(fmts, "pictures")$PSEP
+attr(fmts, "informats")$NINF
+
+}
+\seealso{
+\code{\link[=write.sas7bcat]{write.sas7bcat()}}, \code{\link[=read.sas]{read.sas()}}
 }

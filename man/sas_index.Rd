@@ -12,7 +12,7 @@ sas_index_rows(file, keys, password = NULL)
 \arguments{
 \item{file}{the sas7bdat file}
 
-\item{password}{a password of a protected data set, see \code{\link[=read.sas]{read.sas()}}}
+\item{password}{the password of a protected data set, see \code{\link[=read.sas]{read.sas()}}}
 
 \item{keys}{a named list or data frame of the values to look up. The names are
 variables of one index. Each position or row is one combination of values.
@@ -40,10 +40,16 @@ checks can still be a wrong one and list wrong rows or miss some. If this
 matters, read the data without the index and select the rows afterwards.
 }
 \examples{
-\dontrun{
-sas_index("data.sas7bdat")
-rows <- sas_index_rows("data.sas7bdat", list(id = c(17, 42)))
-read.sas("data.sas7bdat", select.rows = rows)
-}
+tmp <- tempfile(fileext = ".sas7bdat")
+dat <- data.frame(id = c(5, 3, 8, 3), grp = c("a", "b", "a", "b"))
+write.sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
+
+sas_index(tmp)
+rows <- sas_index_rows(tmp, list(id = 3))
+rows
+read.sas(tmp, select.rows = rows)
+
+# the same, with where
+read.sas(tmp, where = list(grp = "a", id = 8))
 
 }

@@ -1,43 +1,49 @@
-#' write.sas
+#' Write a SAS data set
 #'
-#'@description Data returned by [read.sas()] is written with the formats, informats,
+#' @description Writes a data frame as a sas7bdat file. The file can be read by SAS
+#' and other software.
+#'
+#' @details Data read with [read.sas()] is written with the formats, informats,
 #' variable labels, lengths, data set name and label, encoding, compression and page
-#' sizes of the file it was read from. Arguments take precedence. These are stored as
-#' attributes of the data frame. Selecting columns with `[` removes them, selecting rows
-#' keeps them.
+#' sizes of the file it was read from, so that the new file looks like the
+#' original. These are stored as attributes of the data frame. Selecting columns
+#' with `[` removes them, selecting rows keeps them. Arguments of `write.sas()` take
+#' precedence over the attributes.
 #'
-#' Not carried over are sort information, constraints, passwords, deleted rows,
-#' fractions of seconds of times and the date part of values with a `TOD` format.
+#' Not carried over are sort information, constraints, passwords of the original, deleted
+#' rows, fractions of seconds of times and the date part of values with a `TOD` format.
 #'
-#'@author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
+#' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format. Other
+#' columns use a format depending on their type. These defaults can be changed with the
+#' options `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
+#' `readsas.datetime_format`, `readsas.time_format` and `readsas.raw_format`,
+#' e.g. `options(readsas.date_format = "yymmddn8.")`.
 #'
-#'@param dat data frame to save
-#'@param filepath path to save file to
-#'@param compress 0 writes an uncompressed file, 1 uses run length encoding (SAS `compress=char`),
-#' 2 uses Ross data compression (SAS `compress=binary`).
+#' @param dat data frame to save
+#' @param filepath path of the file to write
+#' @param compress `0` writes an uncompressed file, `1` uses run length encoding (SAS
+#' `compress=char`), `2` uses Ross data compression (SAS `compress=binary`).
 #' Like SAS, the file is not compressed if the rows are too short to benefit from it.
-#'@param debug print debug information
-#'@param bit32 write 32bit file
-#'@param varlabels optional variable labels
-#'@param size optional header/pagesize
-#'@param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
+#' @param debug print debug information
+#' @param bit32 if `TRUE` a 32 bit file is written
+#' @param varlabels optional variable labels
+#' @param size optional size of header and pages in bytes
+#' @param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
 #' or `"Shift_JIS"` or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
 #' Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
 #' represented.
-#'@param formats optional named character vector of SAS formats, e.g.
-#' `c(d = "date9.", x = "8.2")`. Only the columns to change have to be named. The other columns use
-#' the format of their type, which can be set with the options `readsas.numeric_format`,
-#' `readsas.character_format`, `readsas.date_format`, `readsas.datetime_format`,
-#' `readsas.time_format` and `readsas.raw_format`, e.g. `options(readsas.date_format = "yymmddn8.")`.
-#' Formats not built into SAS are written with a warning.
-#'@param dataset_name name stored in the file, defaults to the file name
-#'@param dataset_label optional label of the data set
-#'@param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
-#'@param in_place by default a temporary file is written next to `filepath` and renamed once it
+#' @param formats optional named character vector of SAS formats, e.g.
+#' `c(d = "date9.", x = "8.2")`. Only the columns to change have to be named.
+#' Formats which SAS does not know are written with a warning, SAS needs a format
+#' catalog to read such a file.
+#' @param dataset_name name stored in the file, defaults to the file name
+#' @param dataset_label optional label of the data set
+#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
+#' @param in_place by default a temporary file is written next to `filepath` and renamed once it
 #' is complete, a failed or interrupted write leaves an existing file as it was. If `TRUE` the
 #' file is written directly, which needs less disk space and keeps its owner and permissions.
 #' It is also required to replace an existing format catalog, see `catalog`.
-#'@param password optional passwords of the data set. A single unnamed value is used to read,
+#' @param password optional passwords of the data set. A single unnamed value is used to read,
 #' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
 #' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
 #' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
@@ -56,10 +62,34 @@
 #' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
 #' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
 #' a file read with [read.sas()] are written again.
+#' @return Nothing, the file is written.
+#' @seealso [read.sas()], [write.sas7bcat()]
+#' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
+#' @useDynLib readsas, .registration=TRUE
 #'
-#'@useDynLib readsas, .registration=TRUE
+#' @examples
+#' tmp <- tempfile(fileext = ".sas7bdat")
+#' dat <- data.frame(
+#'   id = 1:3,
+#'   day = as.Date("2024-02-28") + 0:2,
+#'   name = c("Anna", "Bjorn", "Chloe")
+#' )
+#' write.sas(dat, tmp)
+#' read.sas(tmp)
 #'
-#'@export
+#' # SAS formats and variable labels
+#' write.sas(dat, tmp, formats = c(day = "ddmmyy10."),
+#'           varlabels = c("Id", "Day", "Name"))
+#' res <- read.sas(tmp)
+#' attr(res, "formats")
+#' attr(res, "labels")
+#'
+#' # value labels are written into a format catalog
+#' dat$group <- factor(c("a", "b", "a"), labels = c("first", "second"))
+#' write.sas(dat, tmp, catalog = TRUE)
+#' read.sas(tmp, catalog = TRUE)$group
+#'
+#' @export
 write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,

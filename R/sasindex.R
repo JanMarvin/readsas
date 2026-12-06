@@ -19,17 +19,23 @@
 #' @param keys a named list or data frame of the values to look up. The names are
 #' variables of one index. Each position or row is one combination of values.
 #' `NA` finds all kinds of missing values.
-#' @param password a password of a protected data set, see [read.sas()]
+#' @param password the password of a protected data set, see [read.sas()]
 #'
 #' @return `sas_index()`: a data frame with a row per index and its variables.
 #' `sas_index_rows()`: an integer vector of row numbers, empty if nothing matches.
 #'
 #' @examples
-#' \dontrun{
-#' sas_index("data.sas7bdat")
-#' rows <- sas_index_rows("data.sas7bdat", list(id = c(17, 42)))
-#' read.sas("data.sas7bdat", select.rows = rows)
-#' }
+#' tmp <- tempfile(fileext = ".sas7bdat")
+#' dat <- data.frame(id = c(5, 3, 8, 3), grp = c("a", "b", "a", "b"))
+#' write.sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
+#'
+#' sas_index(tmp)
+#' rows <- sas_index_rows(tmp, list(id = 3))
+#' rows
+#' read.sas(tmp, select.rows = rows)
+#'
+#' # the same, with where
+#' read.sas(tmp, where = list(grp = "a", id = 8))
 #'
 #' @export
 sas_index <- function(file, password = NULL) {

@@ -1,57 +1,89 @@
-#' read.sas
+#' Read a SAS data set
 #'
-#' @description `read.sas` is a general function for reading sas7bdat files.
-#' It supports a variety of complex sas7bdat files, x86 and x64, big and small
-#' endian, and both compression types. It has been tested with numeric and
-#' character data, and provides helper functions for converting sas7bdat to R
-#' types `Date` and `POSIXct`. Time variables are converted to characters.
-#' Conversion to date variables is applied if a known date, datetime or time
-#' format is found in the sas7bdat file. For user-defined formats, the package
-#' provides functions to convert from sas7bdat to R.
+#' @description Reads a sas7bdat file into a data frame. Files written by SAS on
+#' Windows, Linux and Unix, with 32 or 64 bit and either byte order, are
+#' supported, with and without compression. `file` can be the path to a file or
+#' a URL.
 #'
-#' Input files may contain deleted rows that are marked as deleted instead of
-#' being removed from the input data. These are removed on import, if you still
-#' need them look at `remove_deleted`. Formats and informats (e.g. `DATETIME22.3`),
-#' labels and additional file information are available with `attributes()`.
+#' @details Variables with a date, datetime or time format are converted to `Date`,
+#' `POSIXct` and seconds (an `hms` object if the package hms is loaded), see
+#' [convert_to_date()]. This can be switched off with `convert_dates`. All other
+#' variables keep their SAS values.
+#'
+#' Rows which were deleted in SAS but are still stored in the file are removed.
+#'
+#' The data frame has the attributes `labels` (variable labels), `formats` and
+#' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as well as
+#' information about the file, such as `dataset`, `dataset_label`, `encoding`,
+#' `compression`, `created`, `modified`, `sasrel` (the SAS release) and `osname`.
+#' [write.sas()] uses them to write a file which looks like the one that was read.
 #' The attribute `name_hash` tells whether all variable names are found in the
 #' hash table of the names stored in the file. It is `NA` if the file has no such
 #' table or a variable name contains characters it cannot be checked for.
 #'
-#' @param file file to read
+#' Value labels are not part of a data set, SAS keeps them in a format catalog.
+#' Pass it as `catalog` to get factors, see [read.sas7bcat()].
+#'
+#' @param file path to a sas7bdat file or a URL
 #' @param debug print debug information
-#' @param convert_dates default is `TRUE`
-#' @param recode default is `TRUE`
-#' @param select.rows \emph{integer.} Vector of rows to import. Minimum 0. Rows
-#' imported are sorted. If 0 is in `select.rows`, zero rows are returned.
-#' @param select.cols \emph{character or integer:} Variables to select, by name or
-#' position. They are returned in the order of the file.
-#' @param remove_deleted logical if deleted rows should be removed from data
-#' @param rownames first column will be used as rowname and removed from data
-#' @param empty_to_na logical. In SAS empty characters are missing. this option
-#' allows to convert `""` to `NA_character_` when importing.
-#' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
-#' @param catalog a SAS format catalog, either the path to a sas7bcat file, the
+#' @param convert_dates if `TRUE` variables with a date, datetime or time format
+#' are converted, see details
+#' @param recode if `TRUE` strings are converted to UTF-8, using the encoding stored in the file
+#' @param select.rows integer vector of the rows to read. The rows are returned
+#' sorted. If `0` is included, no rows are returned (only the structure of the data set).
+#' @param select.cols character vector of names or integer vector of positions of the
+#' variables to read. They are returned in the order of the file.
+#' @param remove_deleted if `TRUE` rows marked as deleted in the file are removed
+#' @param rownames if `TRUE` the first column is used as row names and removed
+#' @param empty_to_na in SAS an empty string is a missing value. If `TRUE` empty
+#' strings are returned as `NA`.
+#' @param convert if `TRUE` the special missing values `.I` and `.M` are returned as
+#' `Inf` and `-Inf`. All other missing values are `NA`.
+#' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
 #' result of [read.sas7bcat()] or `TRUE` for the file with the name of the data set
 #' and the extension `.sas7bcat`. Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
-#' @param password a password of a protected data set. A message is printed if it matches neither
+#' @param password the password of a protected data set. A message is printed if it matches neither
 #' the read, write nor alter password. The data is read either way, as it is not encrypted.
 #' @param where a named list or data frame of values. Only rows with these values
 #' are read. The names are variables, each position or row is one combination of
-#' values, `NA` finds all kinds of missing values. An index of the data set is used
-#' if it contains the variables and passes some checks. It cannot be guaranteed
-#' that it matches the data, see [sas_index_rows()]. Otherwise the variables are
-#' read and compared. Cannot be used with `select.rows`.
-#'
+#' values, `NA` finds all kinds of missing values. If the data set has an index
+#' (a sas7bndx file next to it) containing these variables, the index is used
+#' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
+#' read and compared. Cannot be used together with `select.rows`.
+#' @return A data frame.
+#' @seealso [write.sas()], [read.sas7bcat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
 #'
-#' @seealso \link[foreign]{read.xport}
-#'
 #' @examples
 #' fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
-#' read.sas(fl)
+#' cars <- read.sas(fl)
+#' head(cars)
+#'
+#' # variable labels and the formats used in SAS
+#' attr(cars, "labels")
+#' attr(cars, "formats")
+#'
+#' # only some variables and rows
+#' fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
+#' read.sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+#'
+#' # rows with certain values
+#' read.sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+#'
+#' # value labels from a format catalog are returned as factors
+#' tmp <- tempfile(fileext = ".sas7bdat")
+#' dat <- data.frame(id = 1:3, sex = factor(c("male", "female", "male")))
+#' write.sas(dat, tmp, catalog = TRUE)
+#' read.sas(tmp, catalog = TRUE)$sex
+#'
+#' \donttest{
+#' # data sets can be read from the web
+#' url <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat"
+#' head(read.sas(url))
+#' }
 #'
 #' @export
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
@@ -403,11 +435,28 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   data
 }
 
-#' helper function to convert SAS date numeric to date
-#' @param x date or datetime variable
+#' Convert SAS dates and times
+#'
+#' @description SAS stores dates as the number of days since 1960-01-01, datetimes
+#' as the number of seconds since 1960-01-01 00:00:00 and times as the number of
+#' seconds since midnight. [read.sas()] applies these functions to variables with a
+#' date, datetime or time format. They are useful for variables with other formats.
+#'
+#' @param x a numeric vector, days for `convert_to_date()`, seconds for
+#' `convert_to_datetime()` and `convert_to_time()`
+#' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a `POSIXct`
+#' in UTC and `convert_to_time()` the seconds, as an `hms` object if the package hms is loaded.
+#'
 #' @examples
-#'  # 2000-03-17
-#'  convert_to_date(14686)
+#' # 2000-03-17
+#' convert_to_date(14686)
+#'
+#' # 2012-11-10 03:49:19
+#' convert_to_datetime(1668138559)
+#'
+#' # 4 hours, 4 minutes and 46 seconds after midnight
+#' convert_to_time(14686)
+#'
 #' @name converttimedate
 #' @export
 convert_to_date <- function(x) {
@@ -427,9 +476,6 @@ convert_to_date <- function(x) {
 }
 
 #' @rdname converttimedate
-#' @examples
-#'  # 2012-11-10 03:49:19
-#'  convert_to_datetime(1668138559)
 #' @export
 convert_to_datetime <- function(x) {
 
@@ -447,9 +493,6 @@ convert_to_datetime <- function(x) {
 }
 
 #' @rdname converttimedate
-#' @examples
-#'  # 04:04:46, a hms object if the hms package is loaded
-#'  convert_to_time(14686)
 #' @export
 convert_to_time <- function(x) {
   secs <- as.numeric(x)

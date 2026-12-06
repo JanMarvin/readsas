@@ -2,7 +2,7 @@
 % Please edit documentation in R/writesas.R
 \name{write.sas}
 \alias{write.sas}
-\title{write.sas}
+\title{Write a SAS data set}
 \usage{
 write.sas(
   dat,
@@ -27,19 +27,19 @@ write.sas(
 \arguments{
 \item{dat}{data frame to save}
 
-\item{filepath}{path to save file to}
+\item{filepath}{path of the file to write}
 
-\item{compress}{0 writes an uncompressed file, 1 uses run length encoding (SAS \code{compress=char}),
-2 uses Ross data compression (SAS \code{compress=binary}).
+\item{compress}{\code{0} writes an uncompressed file, \code{1} uses run length encoding (SAS
+\code{compress=char}), \code{2} uses Ross data compression (SAS \code{compress=binary}).
 Like SAS, the file is not compressed if the rows are too short to benefit from it.}
 
 \item{debug}{print debug information}
 
-\item{bit32}{write 32bit file}
+\item{bit32}{if \code{TRUE} a 32 bit file is written}
 
 \item{varlabels}{optional variable labels}
 
-\item{size}{optional header/pagesize}
+\item{size}{optional size of header and pages in bytes}
 
 \item{encoding}{encoding of the strings in the file, a name such as \code{"latin1"}, \code{"windows-1250"}
 or \code{"Shift_JIS"} or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
@@ -47,11 +47,9 @@ Encodings have to be compatible with ASCII. It is an error if strings or names c
 represented.}
 
 \item{formats}{optional named character vector of SAS formats, e.g.
-\code{c(d = "date9.", x = "8.2")}. Only the columns to change have to be named. The other columns use
-the format of their type, which can be set with the options \code{readsas.numeric_format},
-\code{readsas.character_format}, \code{readsas.date_format}, \code{readsas.datetime_format},
-\code{readsas.time_format} and \code{readsas.raw_format}, e.g. \code{options(readsas.date_format = "yymmddn8.")}.
-Formats not built into SAS are written with a warning.}
+\code{c(d = "date9.", x = "8.2")}. Only the columns to change have to be named.
+Formats which SAS does not know are written with a warning, SAS needs a format
+catalog to read such a file.}
 
 \item{dataset_name}{name stored in the file, defaults to the file name}
 
@@ -87,15 +85,55 @@ name. The indexes are written into a file next to the data set, with the extensi
 Linux files. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
 a file read with \code{\link[=read.sas]{read.sas()}} are written again.}
 }
+\value{
+Nothing, the file is written.
+}
 \description{
-Data returned by \code{\link[=read.sas]{read.sas()}} is written with the formats, informats,
+Writes a data frame as a sas7bdat file. The file can be read by SAS
+and other software.
+}
+\details{
+Data read with \code{\link[=read.sas]{read.sas()}} is written with the formats, informats,
 variable labels, lengths, data set name and label, encoding, compression and page
-sizes of the file it was read from. Arguments take precedence. These are stored as
-attributes of the data frame. Selecting columns with \code{[} removes them, selecting rows
-keeps them.
+sizes of the file it was read from, so that the new file looks like the
+original. These are stored as attributes of the data frame. Selecting columns
+with \code{[} removes them, selecting rows keeps them. Arguments of \code{write.sas()} take
+precedence over the attributes.
 
-Not carried over are sort information, constraints, passwords, deleted rows,
-fractions of seconds of times and the date part of values with a \code{TOD} format.
+Not carried over are sort information, constraints, passwords of the original, deleted
+rows, fractions of seconds of times and the date part of values with a \code{TOD} format.
+
+\code{Date}, \code{POSIXct} and \code{hms} columns get a SAS date, datetime and time format. Other
+columns use a format depending on their type. These defaults can be changed with the
+options \code{readsas.numeric_format}, \code{readsas.character_format}, \code{readsas.date_format},
+\code{readsas.datetime_format}, \code{readsas.time_format} and \code{readsas.raw_format},
+e.g. \code{options(readsas.date_format = "yymmddn8.")}.
+}
+\examples{
+tmp <- tempfile(fileext = ".sas7bdat")
+dat <- data.frame(
+  id = 1:3,
+  day = as.Date("2024-02-28") + 0:2,
+  name = c("Anna", "Bjorn", "Chloe")
+)
+write.sas(dat, tmp)
+read.sas(tmp)
+
+# SAS formats and variable labels
+write.sas(dat, tmp, formats = c(day = "ddmmyy10."),
+          varlabels = c("Id", "Day", "Name"))
+res <- read.sas(tmp)
+attr(res, "formats")
+attr(res, "labels")
+
+# value labels are written into a format catalog
+dat$group <- factor(c("a", "b", "a"), labels = c("first", "second"))
+write.sas(dat, tmp, catalog = TRUE)
+read.sas(tmp, catalog = TRUE)$group
+
+}
+\seealso{
+\code{\link[=read.sas]{read.sas()}}, \code{\link[=write.sas7bcat]{write.sas7bcat()}}
 }
 \author{
 Jan Marvin Garbuszus \email{jan.garbuszus@ruhr-uni-bochum.de}

@@ -1,34 +1,63 @@
-#' read.sas7bcat
+#' Read a SAS format catalog
 #'
-#' @description reads the value labels of a SAS format catalog (sas7bcat).
-#' Picture formats and informats are returned for information only, they are
-#' neither applied by [read.sas()] nor written by [write.sas7bcat()].
+#' @description Reads a format catalog (sas7bcat), the file in which SAS keeps
+#' value labels. Variables of a data set refer to them by the name of their
+#' format, e.g. `sex.`. Pass the result as `catalog` to [read.sas()] to get
+#' factors. `file` can be the path to a file or a URL.
 #'
-#' @param file file to read
+#' @details The catalog is returned as a list with one data frame per value
+#' format. Printing it gives an overview.
+#'
+#' Each row of a value format maps the values from `start` to `end` to `label`:
+#' \itemize{
+#' \item `start_excl` and `end_excl` mark bounds which are not part of the range.
+#' For numeric formats `-Inf` and `Inf` are `low` and `high`, for character
+#' formats `NA` is.
+#' \item `other` marks the label for all remaining values.
+#' \item `missing` holds a missing value such as `.` if it has a label of its own.
+#' \item If a format refers to another format, `label` is missing and `nested`
+#' contains its name, e.g. `"DOLLAR12.2"`.
+#' }
+#' Names of character formats start with `$`. Numeric formats have the attribute
+#' `fuzz`, the tolerance used to match values. Formats with overlapping ranges,
+#' where a value has several labels, have the attribute `multilabel`.
+#'
+#' What is not a value format is returned in attributes of the list:
+#' \itemize{
+#' \item `pictures`: the picture formats. `label` is the template, `prefix`,
+#' `fill`, `mult` (the multiplier), `decsep`, `dig3sep` (the separators of
+#' decimals and thousands) and `datatype` (`"date"`, `"time"` or `"datetime"`
+#' for templates of date directives) describe it. Pictures which round
+#' have the attribute `round`.
+#' \item `informats`: the informats. `start` and `end` are the input, `label` the
+#' value which is read. `special` holds results which are not a value:
+#' `_same_`, `_error_` and missing values such as `.` or `.A`.
+#' \item `entries`: the names and types of all other things a catalog can
+#' hold, for example macros or screens. Their content is not read.
+#' }
+#' Picture formats and informats are not applied by [read.sas()] and not written
+#' by [write.sas7bcat()].
+#'
+#' @param file path to a sas7bcat file or a URL
 #' @param encoding encoding of the strings, used if the catalog does not record
 #' one. By default such strings are returned as stored.
-#'
-#' @return A named list with one data frame per format. Names of character
-#' formats start with `$`. Each row maps the values from `start` to `end` to
-#' `label`. `start_excl` and `end_excl` mark excluded bounds, `other` the entry
-#' for all remaining values. `missing` holds numeric missing values such as `.`
-#' or `.A`. If a format refers to another format, `label` is missing and `nested`
-#' contains its name. The tolerance used for numeric values is stored in the
-#' attribute `fuzz`, multilabel formats have the attribute `multilabel`.
-#'
-#' The attributes of the result hold what is not a value format. `pictures` is a
-#' list of picture formats, with the template in `label` and the columns `prefix`,
-#' `fill`, `mult` (multiplier), `decsep`, `dig3sep` and `datatype`. Pictures which
-#' round have the attribute `round`. `informats` is a list of informats, where
-#' `start` and `end` are the input and `label` is the resulting value. `special`
-#' is used for `_same_`, `_error_` and missing results. `entries` lists the names
-#' and types of all other catalog entries, their content is not read.
+#' @param x a catalog returned by `read.sas7bcat()`
+#' @param ... not used
+#' @return A list of class `sas7bcat`, see details.
+#' @seealso [write.sas7bcat()], [read.sas()]
 #'
 #' @examples
-#' \dontrun{
-#' labels <- read.sas7bcat("formats.sas7bcat")
-#' read.sas("data.sas7bdat", catalog = labels)
-#' }
+#' fl <- system.file("extdata", "formats.sas7bcat", package = "readsas")
+#' fmts <- read.sas7bcat(fl)
+#' fmts
+#' fmts[[1]]
+#'
+#' # a catalog with picture formats and informats
+#' fl <- system.file("extdata", "formats_informats.sas7bcat", package = "readsas")
+#' fmts <- read.sas7bcat(fl)
+#' fmts
+#' attr(fmts, "pictures")$PSEP
+#' attr(fmts, "informats")$NINF
 #'
 #' @export
 read.sas7bcat <- function(file, encoding = NULL) {
@@ -101,8 +130,6 @@ read.sas7bcat <- function(file, encoding = NULL) {
   res
 }
 
-#' @param x a catalog read by `read.sas7bcat()`
-#' @param ... unused
 #' @rdname read.sas7bcat
 #' @export
 print.sas7bcat <- function(x, ...) {

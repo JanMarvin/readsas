@@ -2,7 +2,7 @@
 % Please edit documentation in R/writesas7bcat.R
 \name{write.sas7bcat}
 \alias{write.sas7bcat}
-\title{write.sas7bcat}
+\title{Write a SAS format catalog}
 \usage{
 write.sas7bcat(
   x,
@@ -14,15 +14,15 @@ write.sas7bcat(
 )
 }
 \arguments{
-\item{x}{a named list of data frames as returned by \code{\link[=read.sas7bcat]{read.sas7bcat()}}. Names
-of character formats start with \code{$}. The columns \code{start} and \code{label} are
-required. \code{end} defaults to \code{start}. \code{start_excl}, \code{end_excl} and \code{other}
-default to \code{FALSE}, \code{missing} and \code{nested} to \code{NA}. For numeric formats \code{-Inf}
-and \code{Inf} are \code{low} and \code{high}, for character formats \code{NA} is. The attribute
-\code{fuzz} of a numeric format defaults to \code{1e-12}. Overlapping ranges require the
-attribute \code{multilabel} to be \code{TRUE}.}
+\item{x}{a named list of data frames, one per format, as returned by
+\code{\link[=read.sas7bcat]{read.sas7bcat()}}. Names of character formats start with \code{$}. The columns
+\code{start} and \code{label} are required. \code{end} defaults to \code{start}. \code{start_excl},
+\code{end_excl} and \code{other} default to \code{FALSE}, \code{missing} and \code{nested} to \code{NA}. For
+numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character formats \code{NA}
+is. The attribute \code{fuzz} of a numeric format defaults to \code{1e-12}. Overlapping
+ranges require the attribute \code{multilabel} to be \code{TRUE}.}
 
-\item{filepath}{path to save file to}
+\item{filepath}{path of the file to write}
 
 \item{platform}{the platform the catalog is written for}
 
@@ -35,21 +35,44 @@ renamed once it is complete. If \code{TRUE} the file is written directly.}
 encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
 name to \code{\link[=read.sas7bcat]{read.sas7bcat()}}.}
 }
+\value{
+Nothing, the file is written.
+}
 \description{
-writes value labels as a SAS format catalog (sas7bcat). Catalogs,
-unlike data sets, can only be used by SAS on the platform they were written for.
-Supported are 64 bit SAS on Linux and 64 and 32 bit SAS on Windows. The Windows
-layouts are derived from catalogs created with SAS, but written files have not
-been tested with SAS. For 32 bit Windows, character formats can only map single
-values, not ranges.
+Writes value labels as a SAS format catalog (sas7bcat). The labels
+of a data set are looked up by the name of its format, a variable with the
+format \code{sex.} uses the format \code{sex} of the catalog. Unlike data sets, catalogs can only
+be used by SAS on the platform they were written for. Supported are 64 bit SAS
+on Linux and 64 and 32 bit SAS on Windows. The Windows layouts are derived
+from catalogs created with SAS, but written files have not been tested with
+SAS. For 32 bit Windows, character formats can only map single values, not
+ranges.
+}
+\details{
+Only value formats are written, not picture formats and informats.
+A catalog returned by \code{\link[=read.sas7bcat]{read.sas7bcat()}} can be written again, the other parts
+are ignored.
 }
 \examples{
 labels <- list(
+  # a numeric format
   sex = data.frame(start = c(1, 2), label = c("male", "female")),
-  "$yn" = data.frame(start = c("y", "n"), label = c("yes", "no"))
+  # a character format
+  "$yn" = data.frame(start = c("y", "n"), label = c("yes", "no")),
+  # ranges, the last one is for everything else
+  age = data.frame(
+    start = c(-Inf, 18, NA),
+    end = c(18, Inf, NA),
+    label = c("minor", "adult", "unknown"),
+    end_excl = c(TRUE, FALSE, FALSE),
+    other = c(FALSE, FALSE, TRUE)
+  )
 )
 tmp <- tempfile(fileext = ".sas7bcat")
 write.sas7bcat(labels, tmp)
 read.sas7bcat(tmp)
 
+}
+\seealso{
+\code{\link[=read.sas7bcat]{read.sas7bcat()}}, \code{\link[=write.sas]{write.sas()}}
 }

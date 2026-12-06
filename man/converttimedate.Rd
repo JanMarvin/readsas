@@ -5,7 +5,7 @@
 \alias{convert_to_date}
 \alias{convert_to_datetime}
 \alias{convert_to_time}
-\title{helper function to convert SAS date numeric to date}
+\title{Convert SAS dates and times}
 \usage{
 convert_to_date(x)
 
@@ -14,16 +14,27 @@ convert_to_datetime(x)
 convert_to_time(x)
 }
 \arguments{
-\item{x}{date or datetime variable}
+\item{x}{a numeric vector, days for \code{convert_to_date()}, seconds for
+\code{convert_to_datetime()} and \code{convert_to_time()}}
+}
+\value{
+\code{convert_to_date()} returns a \code{Date}, \code{convert_to_datetime()} a \code{POSIXct}
+in UTC and \code{convert_to_time()} the seconds, as an \code{hms} object if the package hms is loaded.
 }
 \description{
-helper function to convert SAS date numeric to date
+SAS stores dates as the number of days since 1960-01-01, datetimes
+as the number of seconds since 1960-01-01 00:00:00 and times as the number of
+seconds since midnight. \code{\link[=read.sas]{read.sas()}} applies these functions to variables with a
+date, datetime or time format. They are useful for variables with other formats.
 }
 \examples{
- # 2000-03-17
- convert_to_date(14686)
- # 2012-11-10 03:49:19
- convert_to_datetime(1668138559)
- # 04:04:46, a hms object if the hms package is loaded
- convert_to_time(14686)
+# 2000-03-17
+convert_to_date(14686)
+
+# 2012-11-10 03:49:19
+convert_to_datetime(1668138559)
+
+# 4 hours, 4 minutes and 46 seconds after midnight
+convert_to_time(14686)
+
 }

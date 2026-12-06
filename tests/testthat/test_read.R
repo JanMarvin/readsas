@@ -400,3 +400,21 @@ test_that("equal strings, blanks and leading nuls are read as before", {
   exp[exp == ""] <- NA
   expect_equal(read.sas(fil, empty_to_na = TRUE), exp, ignore_attr = TRUE)
 })
+
+test_that("data sets and catalogs are read from a url", {
+
+  skip_on_cran()
+
+  base <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/"
+  tmp <- tempfile()
+  ok <- tryCatch(suppressWarnings(utils::download.file(paste0(base, "cars.sas7bdat"), tmp, quiet = TRUE, mode = "wb")) == 0,
+                 error = function(e) FALSE)
+  skip_if(!ok, "no internet connection")
+
+  local <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  expect_identical(read.sas(paste0(base, "cars.sas7bdat")), read.sas(local))
+
+  local <- system.file("extdata", "formats.sas7bcat", package = "readsas")
+  expect_identical(read.sas7bcat(paste0(base, "formats.sas7bcat")), read.sas7bcat(local))
+
+})
