@@ -848,3 +848,15 @@ test_that("index and data set have the same update cycle", {
   writeBin(x, ndx)
   expect_error(sas_index_rows(fl, list(a = 5)), "update cycles")
 })
+
+test_that("index lookups without matching rows", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(id = 1:8, s = letters[1:8]), fil, indexes = list("id", "s"))
+
+  expect_identical(sas_index_rows(fil, list(id = 99)), integer(0))
+  expect_identical(sas_index_rows(fil, list(s = "z")), integer(0))
+  expect_identical(sas_index_rows(fil, list(id = numeric(0))), integer(0))
+  expect_identical(nrow(read.sas(fil, where = list(id = 99))), 0L)
+
+})

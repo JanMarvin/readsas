@@ -136,8 +136,11 @@ lookup_rows <- function(filepath, keys, password, scan) {
 
     tempstr <- tempfile()
     on.exit(unlink(tempstr))
-    # the first value of select.rows reads no rows, only the rows of the records are located
-    data <- readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
+    # the first value of select.rows reads no rows, only the rows of the records are located.
+    # Without records a single -1 would read only up to the column descriptions, but the
+    # checks below need the declaration of the index, which can be on a later page
+    no_rows <- if (length(rids)) -1L else c(-1L, -1L)
+    data <- readsas(filepath, FALSE, no_rows, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
 
     # The data set is created before the index and stamped after it. Building the
     # index takes a while, so the data set can be much newer than the index
