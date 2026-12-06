@@ -46,7 +46,6 @@
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
-#' @importFrom stringi stri_encode
 #'
 #' @seealso \link[foreign]{read.xport}
 #'
@@ -121,7 +120,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert, numeric(0))
+                  tempstr, convert, numeric(0), recode)
 
   cvec <- ifelse(rownames, -1, substitute())
 
@@ -154,7 +153,10 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   attr(data, "indexes") <- attr(data, "indexnames") <- NULL
   attr(data, "ridrows") <- attr(data, "obs") <- attr(data, "update_cycle") <- NULL
   non_ascii <- attr(data, "non_ascii")
-  attr(data, "non_ascii") <- NULL
+  # the strings of the data are converted to UTF-8 already
+  recoded <- attr(data, "recoded")
+  replaced <- attr(data, "replaced")
+  attr(data, "non_ascii") <- attr(data, "recoded") <- attr(data, "replaced") <- NULL
 
   ## shorten attributes and reassign
   labels  <- attr(data, "labels")  <- attr(data, "labels")[cvec]
@@ -177,13 +179,19 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (encoding == "")
     recode <- FALSE
 
-  # ICU lacks a few encodings, for example most of the old Mac ones
-  if (recode) {
-    recode <- tryCatch({
-      stringi::stri_encode("a", from = encoding)
-      TRUE
-    }, error = function(e) FALSE)
-    if (!recode) warning("cannot convert from ", encoding, ", strings are returned as stored")
+  # encodings readsas does not convert require stringi. ICU lacks a few
+  # encodings, for example most of the old Mac ones
+  if (recode && !recode_supported(encoding)) {
+    if (!requireNamespace("stringi", quietly = TRUE)) {
+      recode <- FALSE
+      warning("cannot convert from ", encoding, " without the package stringi, strings are returned as stored")
+    } else {
+      recode <- tryCatch({
+        stringi::stri_encode("a", from = encoding)
+        TRUE
+      }, error = function(e) FALSE)
+      if (!recode) warning("cannot convert from ", encoding, ", strings are returned as stored")
+    }
   }
 
   if (convert_dates) {
@@ -209,7 +217,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   }
 
-  if (recode) {
+  if (recode && !recoded) {
 
     vars <- which(vapply(data, is.character, logical(1)))
 
@@ -229,16 +237,23 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       data[[var]] <- x
     }
 
-    labels <- stringi::stri_encode(labels, from = encoding)
+  }
+
+  if (recode) {
+
+    if (recoded && replaced > 0)
+      warning(replaced, " strings contained bytes not valid in ", encoding, ", these were replaced")
+
+    labels <- to_utf8(labels, encoding)
     attr(data, "labels") <- labels
-    attr(data, "varnames") <- stringi::stri_encode(attr(data, "varnames"), from = encoding)
-    attr(data, "dataset") <- stringi::stri_encode(attr(data, "dataset"), from = encoding)
-    attr(data, "dataset_label") <- stringi::stri_encode(attr(data, "dataset_label"), from = encoding)
+    attr(data, "varnames") <- to_utf8(attr(data, "varnames"), encoding)
+    attr(data, "dataset") <- to_utf8(attr(data, "dataset"), encoding)
+    attr(data, "dataset_label") <- to_utf8(attr(data, "dataset_label"), encoding)
 
-    names(data) <- stringi::stri_encode(names(data), from = encoding)
+    names(data) <- to_utf8(names(data), encoding)
 
-    indexes <- lapply(indexes, stringi::stri_encode, from = encoding)
-    if (length(indexes)) names(indexes) <- stringi::stri_encode(names(indexes), from = encoding)
+    indexes <- lapply(indexes, to_utf8, encoding = encoding)
+    if (length(indexes)) names(indexes) <- to_utf8(names(indexes), encoding)
 
   }
 

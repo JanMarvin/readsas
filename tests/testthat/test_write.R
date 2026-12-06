@@ -599,6 +599,8 @@ test_that("factors and labelled columns are written with a catalog", {
 })
 
 test_that("further encodings are written", {
+  # Shift_JIS and GB18030 are converted by stringi
+  skip_if_not_installed("stringi")
   tmp <- tempfile(fileext = ".sas7bdat")
   bcat <- sub(".sas7bdat", ".sas7bcat", tmp, fixed = TRUE)
 

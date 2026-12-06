@@ -1,7 +1,7 @@
 Package: readsas
 Type: Package
 Title: Importing SAS Files
-Version: 0.8.11
+Version: 0.9
 Authors@R: c(
     person("Jan Marvin", "Garbuszus",
     email = "jan.garbuszus@ruhr-uni-bochum.de", role = c("aut", "cre"))
@@ -12,10 +12,11 @@ License: GPL (>= 2) | file LICENSE
 URL: https://github.com/JanMarvin/readsas
 BugReports: https://github.com/JanMarvin/readsas/issues
 Depends: R (>= 3.4.0)
-Imports: Rcpp, stringi
+Imports: Rcpp
 LinkingTo: Rcpp
 Suggests: 
     testthat,
+    stringi,
     foreign,
     datasets,
     covr

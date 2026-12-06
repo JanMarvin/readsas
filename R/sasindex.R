@@ -127,7 +127,12 @@ lookup_rows <- function(filepath, keys, password, scan) {
     encoded <- values
     for (i in which(!numeric_var)) {
       if (length(encoding) == 1 && !is.na(encoding) && nzchar(encoding) && length(values[[i]]))
-        encoded[[i]] <- stringi::stri_encode(values[[i]], from = "UTF-8", to = encoding, to_raw = TRUE)
+        encoded[[i]] <- if (recode_supported(encoding))
+          lapply(recode_strings(enc2utf8(as.character(values[[i]])), encoding, FALSE, TRUE), charToRaw)
+        else if (requireNamespace("stringi", quietly = TRUE))
+          stringi::stri_encode(values[[i]], from = "UTF-8", to = encoding, to_raw = TRUE)
+        else
+          stop("converting to ", encoding, " requires the package stringi")
       else
         encoded[[i]] <- lapply(values[[i]], charToRaw)
     }

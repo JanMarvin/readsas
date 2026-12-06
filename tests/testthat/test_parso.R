@@ -122,6 +122,8 @@ test_that("test external sas7bdat", {
 
 test_that("stateful encodings are read without warnings", {
 
+  # these are converted by stringi
+  skip_if_not_installed("stringi")
   skip_on_cran()
   skip_if_offline()
 

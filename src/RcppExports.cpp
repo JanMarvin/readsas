@@ -21,9 +21,34 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// recode_supported
+bool recode_supported(std::string encoding);
+RcppExport SEXP _readsas_recode_supported(SEXP encodingSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type encoding(encodingSEXP);
+    rcpp_result_gen = Rcpp::wrap(recode_supported(encoding));
+    return rcpp_result_gen;
+END_RCPP
+}
+// recode_strings
+Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encoding, bool into_utf8, bool substitute);
+RcppExport SEXP _readsas_recode_strings(SEXP xSEXP, SEXP encodingSEXP, SEXP into_utf8SEXP, SEXP substituteSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< std::string >::type encoding(encodingSEXP);
+    Rcpp::traits::input_parameter< bool >::type into_utf8(into_utf8SEXP);
+    Rcpp::traits::input_parameter< bool >::type substitute(substituteSEXP);
+    rcpp_result_gen = Rcpp::wrap(recode_strings(x, encoding, into_utf8, substitute));
+    return rcpp_result_gen;
+END_RCPP
+}
 // readsas
-Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert, Rcpp::NumericVector rids);
-RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP, SEXP ridsSEXP) {
+Rcpp::List readsas(const char * filePath, const bool debug, Rcpp::Nullable<Rcpp::IntegerVector> selectrows_, Rcpp::Nullable<Rcpp::CharacterVector> selectcols_, const bool empty_to_na, std::string tempstr, const bool convert, Rcpp::NumericVector rids, bool recode);
+RcppExport SEXP _readsas_readsas(SEXP filePathSEXP, SEXP debugSEXP, SEXP selectrows_SEXP, SEXP selectcols_SEXP, SEXP empty_to_naSEXP, SEXP tempstrSEXP, SEXP convertSEXP, SEXP ridsSEXP, SEXP recodeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -35,7 +60,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type tempstr(tempstrSEXP);
     Rcpp::traits::input_parameter< const bool >::type convert(convertSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type rids(ridsSEXP);
-    rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids));
+    Rcpp::traits::input_parameter< bool >::type recode(recodeSEXP);
+    rcpp_result_gen = Rcpp::wrap(readsas(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -127,7 +153,9 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
-    {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 8},
+    {"_readsas_recode_supported", (DL_FUNC) &_readsas_recode_supported, 1},
+    {"_readsas_recode_strings", (DL_FUNC) &_readsas_recode_strings, 4},
+    {"_readsas_readsas", (DL_FUNC) &_readsas_readsas, 9},
     {"_readsas_readsas7bcat", (DL_FUNC) &_readsas_readsas7bcat, 1},
     {"_readsas_readsasndx", (DL_FUNC) &_readsas_readsasndx, 1},
     {"_readsas_readsasndx_rids", (DL_FUNC) &_readsas_readsasndx_rids, 7},
