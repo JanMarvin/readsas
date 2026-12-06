@@ -44,7 +44,7 @@ Unlisted bytes are 0.
 |---------------|------|-----------------------------------------------------------------------|
 | 12            | 20   | `c2 ea 81 60 b3 14 11 cf bd 92 08 00 09 c7 31 8c 18 1f 10 11`         |
 | 32            | 1    | `0x33` if `il` = 8, else `0x22`                                       |
-| 33            | 1    | `0x22`, unknown                                                       |
+| 33            | 1    | `0x22`, `0x20` for VAX, unknown                                       |
 | 35            | 1    | `0x33` if `a` = 4, else `0x32`                                        |
 | 36            | 1    | `0x33` or `0x22`, apparently `0x33` for a 64 bit creating machine     |
 | 37            | 1    | byte order, 1 little endian, 0 big endian                             |
@@ -52,7 +52,7 @@ Unlisted bytes are 0.
 | 39            | 1    | platform, `'1'` Unix and others, `'2'` Windows, `'!'` 31 bit z/OS     |
 | 40            | 1    | 1 Unix and VMS, 2 z/OS, 4 Windows                                     |
 | 50            | 1    | 3, 2 for 32 bit x86 Linux, 0 for VAX                                  |
-| 51            | 1    | `0x01`, unknown                                                       |
+| 51            | 1    | `0x01` on all platforms, unknown                                      |
 | 56            | 20   | since SAS 9 a partial second copy of the platform bytes, see below    |
 | 70            | 1    | encoding of names and character data, see SASEncoding() in sas.h      |
 | 84            | 8    | `SAS FILE`                                                            |
@@ -85,7 +85,7 @@ SAS 8 leaves these bytes 0.
 | 62   | byte 38                               |
 | 64   | byte 40                               |
 | 65   | byte 35                               |
-| 66   | `0x01`, unknown                       |
+| 66   | `0x01`, 0 for VAX, unknown            |
 | 67   | `0x23` if byte 35 is `0x33`, else `0x22` |
 | 68   | byte 36                               |
 | 73   | usually `0x20` Unix, `0x10` Windows   |
@@ -204,8 +204,10 @@ count from 0, the offset is relative to byte `il` of the text subheader.
 | 16, 17 | -1                                                                               |
 
 Feature level: 205 and 230 (older releases and SAS 8), 240 uncompressed, 305
-compressed, 651 extended observation counter, 685 extended attributes, 410 seen
-without explanation. SAS 9.4 refuses files with 0, 1 or 100.
+compressed, 410 format or informat name longer than 8 characters, 651 extended
+observation counter, 685 extended attributes. If several apply, the highest is
+stored (651 and 685 both over 410; 651 with 685 was not tested). SAS 9.4 refuses
+files with 0, 1 or 100.
 
 | Flag bit  | Meaning                                                   |
 |-----------|-----------------------------------------------------------|
@@ -215,7 +217,8 @@ without explanation. SAS 9.4 refuses files with 0, 1 or 100.
 | 5         | observation index of a compressed file                    |
 | 8         | reuse of free space                                       |
 | 12, 13    | set in every file, unknown                                |
-| 14, 20    | rare, unknown                                             |
+| 14        | rows were moved by an update                              |
+| 20        | rare, unknown                                             |
 | 21        | set since SAS 9.1, unknown                                |
 | 26        | extended observation counter                              |
 
@@ -462,9 +465,9 @@ free area {1, 0, free bytes}.
 
 
 Constant in all files checked, so the meaning could not be derived: header bytes
-33, 51 and 66 (only 32 bit VAX differs at 33 and 51), row size 744 \| 416 and 746 \| 418, column list 2 il + 12. Row
-size flags 12, 13, 14, 20 and 21, feature level 410 and integer 2 are only partly
-understood. SAS leaves stray memory in unused bytes, e.g. in text subheaders, so
+33, 51 and 66 (only 32 bit VAX differs, at 33 and 66), row size 744 \| 416 and
+746 \| 418, column list 2 il + 12. Row size flags 12, 13, 20 and 21 and integer 2
+are only partly understood. SAS leaves stray memory in unused bytes, e.g. in text subheaders, so
 two files with equal content differ.
 
 # sas7bcat catalogs {#sas7bcat}
@@ -570,6 +573,23 @@ Offsets for 64 bit Linux / 64 bit Windows / 32 bit Windows:
 `6`, length (16 bit), text and a zero byte. A nested format starts with `0xff09`,
 its width, 4 zero bytes and 32 bytes for its name. Records of type 12 belong to
 picture formats, which are not read.
+
+A picture label record starts with 12 and a flag byte (1 for date directives),
+as seen in five formats written on 64 bit Linux, all with the default separators:
+
+| Offset | Size | Content                                  |
+|--------|------|------------------------------------------|
+| 2      | 1    | fill character                           |
+| 3      | 1    | decimal separator                        |
+| 4      | 1    | digit group separator                    |
+| 6      | 2    | start of the prefix in the text          |
+| 8      | 2    | length of the prefix                     |
+| 10     | 2    | length of the text                       |
+| 12     | 2    | length of the template                   |
+| 14     | 2    | digit selectors                          |
+| 20     | 8    | multiplier, double                       |
+| 28     | 1    | 1 for `noedit` and date directives       |
+| 29     |      | template, followed by the prefix         |
 
 
 ### Range records {#bcat_ranges}

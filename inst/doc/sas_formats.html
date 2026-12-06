@@ -288,7 +288,7 @@ and <code>il</code> = 4. Pages and positions on a page count from 1.</p>
 <tr class="odd">
 <td>33</td>
 <td>1</td>
-<td><code>0x22</code>, unknown</td>
+<td><code>0x22</code>, <code>0x20</code> for VAX, unknown</td>
 </tr>
 <tr class="even">
 <td>35</td>
@@ -330,7 +330,7 @@ Windows, <code>'!'</code> 31 bit z/OS</td>
 <tr class="odd">
 <td>51</td>
 <td>1</td>
-<td><code>0x01</code>, unknown</td>
+<td><code>0x01</code> on all platforms, unknown</td>
 </tr>
 <tr class="even">
 <td>56</td>
@@ -459,7 +459,7 @@ sas.h</td>
 </tr>
 <tr class="odd">
 <td>66</td>
-<td><code>0x01</code>, unknown</td>
+<td><code>0x01</code>, 0 for VAX, unknown</td>
 </tr>
 <tr class="even">
 <td>67</td>
@@ -808,9 +808,10 @@ fails)</td>
 </tbody>
 </table>
 <p>Feature level: 205 and 230 (older releases and SAS 8), 240
-uncompressed, 305 compressed, 651 extended observation counter, 685
-extended attributes, 410 seen without explanation. SAS 9.4 refuses files
-with 0, 1 or 100.</p>
+uncompressed, 305 compressed, 410 format or informat name longer than 8
+characters, 651 extended observation counter, 685 extended attributes.
+If several apply, the highest is stored (651 and 685 both over 410; 651
+with 685 was not tested). SAS 9.4 refuses files with 0, 1 or 100.</p>
 <table>
 <colgroup>
 <col style="width: 15%" />
@@ -848,14 +849,18 @@ with 0, 1 or 100.</p>
 <td>set in every file, unknown</td>
 </tr>
 <tr class="odd">
-<td>14, 20</td>
-<td>rare, unknown</td>
+<td>14</td>
+<td>rows were moved by an update</td>
 </tr>
 <tr class="even">
+<td>20</td>
+<td>rare, unknown</td>
+</tr>
+<tr class="odd">
 <td>21</td>
 <td>set since SAS 9.1, unknown</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>26</td>
 <td>extended observation counter</td>
 </tr>
@@ -1453,11 +1458,11 @@ manages the space: {length, free bytes, used bytes, 0}, the names padded
 to 4 bytes and the free area {1, 0, free bytes}.</p>
 <h2 id="bdat_unknown">Unknown</h2>
 <p>Constant in all files checked, so the meaning could not be derived:
-header bytes 33, 51 and 66 (only 32 bit VAX differs at 33 and 51), row
+header bytes 33, 51 and 66 (only 32 bit VAX differs, at 33 and 66), row
 size 744 | 416 and 746 | 418, column list 2 il + 12. Row size flags 12,
-13, 14, 20 and 21, feature level 410 and integer 2 are only partly
-understood. SAS leaves stray memory in unused bytes, e.g. in text
-subheaders, so two files with equal content differ.</p>
+13, 20 and 21 and integer 2 are only partly understood. SAS leaves stray
+memory in unused bytes, e.g. in text subheaders, so two files with equal
+content differ.</p>
 <h1 id="sas7bcat">sas7bcat catalogs</h1>
 <h2 id="bcat_file">File</h2>
 <p>A catalog has the <a href="#bdat_header">header of a data set</a>
@@ -1632,6 +1637,75 @@ data}.</p>
 format starts with <code>0xff09</code>, its width, 4 zero bytes and 32
 bytes for its name. Records of type 12 belong to picture formats, which
 are not read.</p>
+<p>A picture label record starts with 12 and a flag byte (1 for date
+directives), as seen in five formats written on 64 bit Linux, all with
+the default separators:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>2</td>
+<td>1</td>
+<td>fill character</td>
+</tr>
+<tr class="even">
+<td>3</td>
+<td>1</td>
+<td>decimal separator</td>
+</tr>
+<tr class="odd">
+<td>4</td>
+<td>1</td>
+<td>digit group separator</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>2</td>
+<td>start of the prefix in the text</td>
+</tr>
+<tr class="odd">
+<td>8</td>
+<td>2</td>
+<td>length of the prefix</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>2</td>
+<td>length of the text</td>
+</tr>
+<tr class="odd">
+<td>12</td>
+<td>2</td>
+<td>length of the template</td>
+</tr>
+<tr class="even">
+<td>14</td>
+<td>2</td>
+<td>digit selectors</td>
+</tr>
+<tr class="odd">
+<td>20</td>
+<td>8</td>
+<td>multiplier, double</td>
+</tr>
+<tr class="even">
+<td>28</td>
+<td>1</td>
+<td>1 for <code>noedit</code> and date directives</td>
+</tr>
+<tr class="odd">
+<td>29</td>
+<td></td>
+<td>template, followed by the prefix</td>
+</tr>
+</tbody>
+</table>
 <h3 id="bcat_ranges">Range records</h3>
 <p>Byte 0 is the kind, byte 1 holds flags: 1 start is <code>low</code>,
 2 end is <code>high</code>, 4 start excluded, 8 end excluded. g is 0 for
