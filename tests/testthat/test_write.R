@@ -410,7 +410,9 @@ test_that("values that would be lost are rejected", {
 
   fl <- tempfile(fileext = ".sas7bdat")
 
-  x <- data.frame(x = structure(0, class = "integer64"))
+  # data.frame() of R before 4.2 rejects classes without an as.data.frame method
+  x <- data.frame(x = 0)
+  x$x <- structure(0, class = "integer64")
   expect_error(write.sas(x, fl), "unsupported column type")
   expect_error(write.sas(data.frame(a = 1), fl, varlabels = "\u4e2d", encoding = 62), "represented")
   expect_error(write.sas(setNames(data.frame(1), "\u4e2d"), fl, encoding = 62), "represented")
