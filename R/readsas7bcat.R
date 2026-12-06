@@ -97,5 +97,39 @@ read.sas7bcat <- function(file, encoding = NULL) {
   if (length(informats)) attr(res, "informats") <- informats
   if (nrow(entries)) attr(res, "entries") <- entries
 
+  class(res) <- "sas7bcat"
   res
+}
+
+#' @param x a catalog read by `read.sas7bcat()`
+#' @param ... unused
+#' @rdname read.sas7bcat
+#' @export
+print.sas7bcat <- function(x, ...) {
+
+  sets <- list(format = unclass(x), picture = attr(x, "pictures"), informat = attr(x, "informats"))
+  entries <- attr(x, "entries")
+
+  cat("SAS catalog with", length(x), "value formats,", length(sets$picture), "picture formats,",
+      length(sets$informat), "informats and", NROW(entries), "other entries\n")
+
+  out <- NULL
+  for (kind in names(sets)) {
+    for (name in names(sets[[kind]])) {
+      fmt <- sets[[kind]][[name]]
+      labels <- as.character(fmt$label[!is.na(fmt$label)])
+      labels <- paste(utils::head(labels, 3), collapse = ", ")
+      if (nchar(labels) > 40) labels <- paste0(substr(labels, 1, 37), "...")
+      out <- rbind(out, data.frame(name = name, kind = kind, rows = nrow(fmt), labels = labels))
+    }
+  }
+
+  if (!is.null(out)) print(out, row.names = FALSE, right = FALSE)
+  if (NROW(entries)) {
+    types <- table(entries$type)
+    cat("Other entries:", paste0(names(types), " (", types, ")", collapse = ", "), "\n")
+  }
+  cat("Use x[[name]] for value formats and attr(x, \"pictures\"), attr(x, \"informats\") or attr(x, \"entries\") for the rest.\n")
+
+  invisible(x)
 }

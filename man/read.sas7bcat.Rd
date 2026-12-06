@@ -2,15 +2,22 @@
 % Please edit documentation in R/readsas7bcat.R
 \name{read.sas7bcat}
 \alias{read.sas7bcat}
+\alias{print.sas7bcat}
 \title{read.sas7bcat}
 \usage{
 read.sas7bcat(file, encoding = NULL)
+
+\method{print}{sas7bcat}(x, ...)
 }
 \arguments{
 \item{file}{file to read}
 
 \item{encoding}{encoding of the strings, used if the catalog does not record
 one. By default such strings are returned as stored.}
+
+\item{x}{a catalog read by \code{read.sas7bcat()}}
+
+\item{...}{unused}
 }
 \value{
 A named list with one data frame per format. Names of character

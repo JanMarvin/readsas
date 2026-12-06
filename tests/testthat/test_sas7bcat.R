@@ -139,11 +139,11 @@ test_that("written catalogs are read back", {
       write.sas7bcat(res, tmp, platform = platform)
       # only value formats are written
       attributes(res) <- attributes(res)["names"]
-      expect_identical(read.sas7bcat(tmp), res)
+      expect_identical(unclass(read.sas7bcat(tmp)), res)
     }
 
     write.sas7bcat(list(), tmp, platform = platform)
-    expect_equal(unname(read.sas7bcat(tmp)), list())
+    expect_equal(unname(unclass(read.sas7bcat(tmp))), list())
 
     write.sas7bcat(many, tmp, platform = platform)
     res <- read.sas7bcat(tmp)
@@ -272,5 +272,19 @@ test_that("nested formats with decimals are written", {
   x <- list(a = data.frame(start = 1:2, label = NA_character_, nested = c("DOLLAR12.2", "COMMA9.")))
   write.sas7bcat(x, tmp)
   expect_equal(read.sas7bcat(tmp)$A$nested, c("DOLLAR12.2", "COMMA9."))
+
+})
+
+test_that("catalogs are printed", {
+
+  res <- read.sas7bcat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
+  out <- capture.output(print(res))
+  expect_match(out[1], "0 value formats, 8 picture formats, 8 informats")
+  expect_true(any(grepl("NINF", out)))
+  expect_length(out, 19)
+
+  res <- read.sas7bcat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
+  expect_s3_class(res, "sas7bcat")
+  capture.output(expect_identical(print(res), res))
 
 })
