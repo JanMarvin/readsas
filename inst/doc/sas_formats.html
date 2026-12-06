@@ -1516,7 +1516,7 @@ the end of the page:</p>
 <tr class="odd">
 <td>0</td>
 <td>8</td>
-<td>entry type, <code>FORMAT</code> or <code>FORMATC</code></td>
+<td>entry type</td>
 </tr>
 <tr class="even">
 <td>8</td>
@@ -1537,6 +1537,12 @@ the end of the page:</p>
 </table>
 <p>Above level 0 the page holds 16 bit offsets of records ending in the
 page number of a child.</p>
+<p>Value and picture formats have the types <code>FORMAT</code> and
+<code>FORMATC</code>, informats <code>INFMT</code> and
+<code>INFMTC</code>. The <code>C</code> marks names which start with
+<code>$</code>. <code>SYSRESR</code> is internal. Other types (e.g.
+<code>SCL</code>, <code>SLIST</code>, <code>MACRO</code>,
+<code>FRAME</code>) are only listed by the reader.</p>
 <h2 id="bcat_xlsr">XLSR and XLCH records</h2>
 <p>An XLSR record belongs to one entry: <code>XLSR</code>, at
 <code>p</code> the page and at 2 <code>p</code> the offset of the first
@@ -1627,19 +1633,56 @@ data}.</p>
 <td>121 / 101 / 85</td>
 </tr>
 <tr class="odd">
-<td>flags, 16 multilabel, 8 nested</td>
+<td>flags, 16 multilabel, 8 nested, 1 round</td>
 <td>128 / 104 / 88</td>
 </tr>
 </tbody>
 </table>
 <h3 id="bcat_labels">Label records</h3>
-<p><code>6</code>, length (16 bit), text and a zero byte. A nested
-format starts with <code>0xff09</code>, its width, 4 zero bytes and 32
-bytes for its name. Records of type 12 belong to picture formats, which
-are not read.</p>
-<p>A picture label record starts with 12 and a flag byte (1 for date
-directives), as seen in five formats written on 64 bit Linux, all with
-the default separators:</p>
+<p>The first byte is the kind of the record:</p>
+<table>
+<colgroup>
+<col style="width: 6%" />
+<col style="width: 93%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Kind</th>
+<th>Record</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>5</td>
+<td>value of a numeric informat: flag byte, double</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>text: 0, length (16 bit), text and a zero byte</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>value of a character informat: flag byte, length (16 bit), text and
+a zero byte</td>
+</tr>
+<tr class="even">
+<td>9</td>
+<td>nested format: decimals (<code>0xff</code> none), width (16 bit), 4
+zeros, 32 byte name</td>
+</tr>
+<tr class="odd">
+<td>12</td>
+<td>picture</td>
+</tr>
+</tbody>
+</table>
+<p>The flag byte of informat values is 1 for <code>_same_</code> and 2
+for <code>_error_</code>. Missing values are NaN, where byte 5 of the
+double is <code>0xff</code> for <code>._</code>, <code>0xfe</code> for
+<code>.</code> and <code>0xfd</code> downwards for <code>.A</code> to
+<code>.Z</code>.</p>
+<p>A picture record has a flag byte (0, 1 date, 2 time, 3 datetime)
+and:</p>
 <table>
 <thead>
 <tr class="header">
@@ -1745,7 +1788,9 @@ the character <code>_</code>, <code>.</code>, <code>A</code> to
 </tbody>
 </table>
 <p>For 32 bit Windows only kinds 3 and 10 are read. Labels no range
-refers to belong to <code>other</code>.</p>
+refers to belong to <code>other</code>. Informats use the same records,
+their keys are the input: numeric for kind 1, else character, even if
+the name has no <code>$</code>.</p>
 <h1 id="sas7bndx">sas7bndx index files</h1>
 <p>As written by SAS on 64 bit Linux, other layouts are not understood.
 The indexes are declared in the data set, see <a

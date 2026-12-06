@@ -506,13 +506,18 @@ the page:
 
 | Offset     | Size | Content                                  |
 |------------|------|------------------------------------------|
-| 0          | 8    | entry type, `FORMAT` or `FORMATC`        |
+| 0          | 8    | entry type                               |
 | 8          | 32   | name, without `$`                        |
 | 40         | p    | page of the XLSR record                  |
 | 40 + p     | 2    | offset of the XLSR record                |
 
 Above level 0 the page holds 16 bit offsets of records ending in the page number
 of a child.
+
+Value and picture formats have the types `FORMAT` and `FORMATC`, informats
+`INFMT` and `INFMTC`. The `C` marks names which start with `$`. `SYSRESR` is
+internal. Other types (e.g. `SCL`, `SLIST`, `MACRO`, `FRAME`) are only listed by
+the reader.
 
 
 ## XLSR and XLCH records {#bcat_xlsr}
@@ -564,18 +569,27 @@ Offsets for 64 bit Linux / 64 bit Windows / 32 bit Windows:
 | key widths of start and end          | 112 / 92 / 76     |
 | default width, not multilabel        | 116 / 96 / 80     |
 | range kind, variable length          | 121 / 101 / 85    |
-| flags, 16 multilabel, 8 nested       | 128 / 104 / 88    |
+| flags, 16 multilabel, 8 nested, 1 round | 128 / 104 / 88 |
 
 
 ### Label records {#bcat_labels}
 
 
-`6`, length (16 bit), text and a zero byte. A nested format starts with `0xff09`,
-its width, 4 zero bytes and 32 bytes for its name. Records of type 12 belong to
-picture formats, which are not read.
+The first byte is the kind of the record:
 
-A picture label record starts with 12 and a flag byte (1 for date directives),
-as seen in five formats written on 64 bit Linux, all with the default separators:
+| Kind | Record                                                                          |
+|------|---------------------------------------------------------------------------------|
+| 5    | value of a numeric informat: flag byte, double                                  |
+| 6    | text: 0, length (16 bit), text and a zero byte                                  |
+| 7    | value of a character informat: flag byte, length (16 bit), text and a zero byte |
+| 9    | nested format: decimals (`0xff` none), width (16 bit), 4 zeros, 32 byte name    |
+| 12   | picture                                                                         |
+
+The flag byte of informat values is 1 for `_same_` and 2 for `_error_`. Missing
+values are NaN, where byte 5 of the double is `0xff` for `._`, `0xfe` for `.` and
+`0xfd` downwards for `.A` to `.Z`.
+
+A picture record has a flag byte (0, 1 date, 2 time, 3 datetime) and:
 
 | Offset | Size | Content                                  |
 |--------|------|------------------------------------------|
@@ -613,7 +627,8 @@ Character ranges:
 | else      | start length at 2, end length at 4, keys from 16                    |
 
 For 32 bit Windows only kinds 3 and 10 are read. Labels no range refers to belong
-to `other`.
+to `other`. Informats use the same records, their keys are the input: numeric for
+kind 1, else character, even if the name has no `$`.
 
 # sas7bndx index files {#sas7bndx}
 

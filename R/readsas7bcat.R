@@ -1,7 +1,8 @@
 #' read.sas7bcat
 #'
 #' @description reads the value labels of a SAS format catalog (sas7bcat).
-#' Informats, picture formats and other catalog entries are skipped.
+#' Picture formats and informats are returned for information only, they are
+#' neither applied by [read.sas()] nor written by [write.sas7bcat()].
 #'
 #' @param file file to read
 #' @param encoding encoding of the strings, used if the catalog does not record
@@ -14,6 +15,14 @@
 #' or `.A`. If a format refers to another format, `label` is missing and `nested`
 #' contains its name. The tolerance used for numeric values is stored in the
 #' attribute `fuzz`, multilabel formats have the attribute `multilabel`.
+#'
+#' The attributes of the result hold what is not a value format. `pictures` is a
+#' list of picture formats, with the template in `label` and the columns `prefix`,
+#' `fill`, `mult` (multiplier), `decsep`, `dig3sep` and `datatype`. Pictures which
+#' round have the attribute `round`. `informats` is a list of informats, where
+#' `start` and `end` are the input and `label` is the resulting value. `special`
+#' is used for `_same_`, `_error_` and missing results. `entries` lists the names
+#' and types of all other catalog entries, their content is not read.
 #'
 #' @examples
 #' \dontrun{
@@ -41,16 +50,23 @@ read.sas7bcat <- function(file, encoding = NULL) {
     encoding <- file_encoding
 
   res <- list()
+  pictures <- list()
+  informats <- list()
 
-  for (name in names(parsed)) {
+  for (i in seq_along(parsed)) {
 
-    df <- as.data.frame(parsed[[name]]$data, stringsAsFactors = FALSE)
+    name <- names(parsed)[i]
+
+    df <- as.data.frame(parsed[[i]]$data, stringsAsFactors = FALSE)
 
     # tolerance used to match numeric values
-    if (!startsWith(name, "$"))
-      attr(df, "fuzz") <- parsed[[name]]$fuzz
-    if (parsed[[name]]$multilabel)
+    kind <- parsed[[i]]$kind
+    if (parsed[[i]]$numeric && kind != "informat")
+      attr(df, "fuzz") <- parsed[[i]]$fuzz
+    if (parsed[[i]]$multilabel)
       attr(df, "multilabel") <- TRUE
+    if (parsed[[i]]$round)
+      attr(df, "round") <- TRUE
 
     # convert strings to UTF-8
     vars <- which(vapply(df, is.character, logical(1)))
@@ -63,8 +79,23 @@ read.sas7bcat <- function(file, encoding = NULL) {
       }
     }
 
-    res[[name]] <- df
+    if (kind == "picture") {
+      pictures[[name]] <- df
+    } else if (kind == "informat") {
+      informats[[name]] <- df
+    } else {
+      res[[name]] <- df
+    }
   }
+
+  entries <- data.frame(name = attr(parsed, "other_names"), type = attr(parsed, "other_types"))
+
+  # also without value formats a named list is returned
+  if (!length(res) && (length(pictures) || length(informats) || nrow(entries)))
+    names(res) <- character()
+  if (length(pictures)) attr(res, "pictures") <- pictures
+  if (length(informats)) attr(res, "informats") <- informats
+  if (nrow(entries)) attr(res, "entries") <- entries
 
   res
 }
