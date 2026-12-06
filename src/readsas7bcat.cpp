@@ -387,7 +387,7 @@ Rcpp::List readsas7bcat(const std::string filePath) {
 
       for (R_xlen_t i = 0; i < n; ++i) {
         std::string const key = cat_bytes(block, ranges[static_cast<size_t>(i)].start + 8 + 2 * gap, 16);
-        double value[2] = {NA_REAL, NA_REAL};
+        double bound[2] = {NA_REAL, NA_REAL};
         std::string tag[2];
 
         for (size_t j = 0; j < 2; ++j) {
@@ -417,12 +417,12 @@ Rcpp::List readsas7bcat(const std::string filePath) {
             uint64_t bits = 0;
             for (size_t k = 0; k < 8; ++k) bits = (bits << 8) | b[k];
             bits = positive ? bits ^ 0x8000000000000000u : ~bits;
-            std::memcpy(&value[j], &bits, sizeof(double));
+            std::memcpy(&bound[j], &bits, sizeof(double));
           }
         }
 
-        start[i] = (flags[static_cast<size_t>(i)] & 1) ? R_NegInf : value[0];
-        end[i] = (flags[static_cast<size_t>(i)] & 2) ? R_PosInf : value[1];
+        start[i] = (flags[static_cast<size_t>(i)] & 1) ? R_NegInf : bound[0];
+        end[i] = (flags[static_cast<size_t>(i)] & 2) ? R_PosInf : bound[1];
 
         if (!tag[0].empty()) {
           std::string const text = !tag[1].empty() && tag[0] != tag[1] ? tag[0] + "-" + tag[1] : tag[0];
