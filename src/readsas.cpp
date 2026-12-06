@@ -97,6 +97,26 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
     return;
   }
 
+  // truncated doubles keep the most significant bytes. Copies of a fixed size are
+  // inlined, a copy of a variable size is a function call for every value
+  if (target.len >= 3 && target.len < sizeof(double) && !swapit && !debug) {
+    size_t const len = target.len;
+    for (size_t r = 0; r < count; ++r, row += width) {
+      unsigned char bytes[sizeof(double)] = {0};
+      switch (len) {
+      case 3: std::memcpy(bytes + 5, row, 3); break;
+      case 4: std::memcpy(bytes + 4, row, 4); break;
+      case 5: std::memcpy(bytes + 3, row, 5); break;
+      case 6: std::memcpy(bytes + 2, row, 6); break;
+      default: std::memcpy(bytes + 1, row, 7); break;
+      }
+      double val_d = 0.0;
+      std::memcpy(&val_d, bytes, sizeof(val_d));
+      numbers[i + static_cast<R_xlen_t>(r)] = std::isnan(val_d) ? check_na(val_d, convert, false) : val_d;
+    }
+    return;
+  }
+
   for (size_t r = 0; r < count; ++r)
     parse_number(rows + r * width, target, i + static_cast<R_xlen_t>(r), swapit, convert, debug);
 }

@@ -894,3 +894,27 @@ test_that("files are read with threads", {
   expect_error(read.sas(fil, threads = 0), "threads must be a positive number")
 
 })
+
+test_that("numbers stored with less than 8 bytes are read with threads", {
+
+  # values that are kept if the low bytes are dropped
+  vals <- c(1, -2.5, NA, 1024, 0.5, 0)
+  df <- data.frame(a3 = vals, a4 = vals, a5 = vals, a6 = vals, a7 = vals)
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  write.sas(df, fil, compress = 0)
+
+  short <- read.sas(fil)
+  attr(short, "colwidth") <- 3:7
+
+  for (compress in 0:2) {
+    write.sas(short, fil, compress = compress)
+    expect_identical(attr(read.sas(fil, select.rows = 0), "colwidth"), 3:7)
+
+    for (threads in 1:2) {
+      got <- read.sas(fil, threads = threads)
+      expect_equal(got[names(df)], df, ignore_attr = TRUE)
+    }
+  }
+
+})
