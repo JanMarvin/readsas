@@ -60,7 +60,7 @@ value which is read. \code{special} holds results which are not a value:
 hold, for example macros or screens. Their content is not read.
 }
 Picture formats and informats are not applied by \code{\link[=read.sas]{read.sas()}} and not written
-by \code{\link[=write.sas7bcat]{write.sas7bcat()}}.
+by \code{\link[=write.cat]{write.cat()}}.
 }
 \examples{
 fl <- system.file("extdata", "formats.sas7bcat", package = "readsas")
@@ -77,5 +77,5 @@ attr(fmts, "informats")$NINF
 
 }
 \seealso{
-\code{\link[=write.sas7bcat]{write.sas7bcat()}}, \code{\link[=read.sas]{read.sas()}}
+\code{\link[=write.cat]{write.cat()}}, \code{\link[=read.sas]{read.sas()}}
 }

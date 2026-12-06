@@ -36,7 +36,7 @@
 #' hold, for example macros or screens. Their content is not read.
 #' }
 #' Picture formats and informats are not applied by [read.sas()] and not written
-#' by [write.sas7bcat()].
+#' by [write.cat()].
 #'
 #' @param file path to a sas7bcat file or a URL
 #' @param encoding encoding of the strings, used if the catalog does not record
@@ -44,7 +44,7 @@
 #' @param x a catalog returned by `read.cat()`
 #' @param ... not used
 #' @return A list of class `sas7bcat`, see details.
-#' @seealso [write.sas7bcat()], [read.sas()]
+#' @seealso [write.cat()], [read.sas()]
 #'
 #' @examples
 #' fl <- system.file("extdata", "formats.sas7bcat", package = "readsas")

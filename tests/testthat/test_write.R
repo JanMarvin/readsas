@@ -647,7 +647,7 @@ test_that("further encodings are written", {
 
   # character values of formats are compared in the target encoding
   fmt <- list("$cur" = data.frame(start = c("\u20ac", "\u00e4", "z"), label = c("euro", "ae", "zed")))
-  write.sas7bcat(fmt, bcat, encoding = "windows-1252")
+  write.cat(fmt, bcat, encoding = "windows-1252")
   got <- read.cat(bcat, encoding = "windows-1252")
   expect_equal(got[["$CUR"]]$start, c("z", "\u20ac", "\u00e4"))
 })

@@ -47,11 +47,11 @@
 #'   )
 #' )
 #' tmp <- tempfile(fileext = ".sas7bcat")
-#' write.sas7bcat(labels, tmp)
+#' write.cat(labels, tmp)
 #' read.cat(tmp)
 #'
 #' @export
-write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
+write.cat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
                            encoding = "UTF-8") {
 
   platform <- match.arg(platform)

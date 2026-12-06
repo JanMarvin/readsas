@@ -55,7 +55,7 @@
 #' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
 #' error. Columns named in `formats` are not changed. The catalog is not password protected.
 #' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
-#' @param platform the platform the catalog is written for, see [write.sas7bcat()]
+#' @param platform the platform the catalog is written for, see [write.cat()]
 #' @param indexes optional indexes of the data set, a list of variable names, e.g.
 #' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
 #' name. The indexes are written into a file next to the data set, with the extension
@@ -63,7 +63,7 @@
 #' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
 #' a file read with [read.sas()] are written again.
 #' @return Nothing, the file is written.
-#' @seealso [read.sas()], [write.sas7bcat()]
+#' @seealso [read.sas()], [write.cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 #' @useDynLib readsas, .registration=TRUE
 #'
@@ -261,7 +261,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
     # fail before anything is written
     check <- tempfile()
-    write.sas7bcat(value_labels, check, platform, encoding = to)
+    write.cat(value_labels, check, platform, encoding = to)
     unlink(check)
   }
 
@@ -541,6 +541,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
   if (index_target != index_path && !file.rename(index_target, index_path)) stop("could not write ", index_path)
-  if (catalog) write.sas7bcat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
+  if (catalog) write.cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
   invisible()
 }

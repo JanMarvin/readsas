@@ -136,16 +136,16 @@ test_that("written catalogs are read back", {
 
     for (fl in c("formats.sas7bcat", "formats_ranges.sas7bcat")) {
       res <- read.cat(system.file("extdata", fl, package = "readsas"))
-      write.sas7bcat(res, tmp, platform = platform)
+      write.cat(res, tmp, platform = platform)
       # only value formats are written
       attributes(res) <- attributes(res)["names"]
       expect_identical(unclass(read.cat(tmp)), res)
     }
 
-    write.sas7bcat(list(), tmp, platform = platform)
+    write.cat(list(), tmp, platform = platform)
     expect_equal(unname(unclass(read.cat(tmp))), list())
 
-    write.sas7bcat(many, tmp, platform = platform)
+    write.cat(many, tmp, platform = platform)
     res <- read.cat(tmp)
     expect_setequal(names(res), toupper(names(many)))
     expect_equal(res$MANY200X$label, "value 200")
@@ -164,13 +164,13 @@ test_that("32 bit Windows catalogs are written", {
   res <- res[single]
   res[["$ONE"]] <- data.frame(start = c("a", strrep("b", 30)), label = c("short", "long"))
 
-  write.sas7bcat(res, tmp, platform = "windows32")
+  write.cat(res, tmp, platform = "windows32")
   out <- read.cat(tmp)
   expect_equal(out[["$ONE"]]$start, c("a", strrep("b", 30)))
   expect_identical(out[names(res)[-length(res)]], res[-length(res)])
 
   expect_error(
-    write.sas7bcat(list("$a" = data.frame(start = "a", end = "b", label = "x")), tmp, platform = "windows32"),
+    write.cat(list("$a" = data.frame(start = "a", end = "b", label = "x")), tmp, platform = "windows32"),
     "ranges are not supported"
   )
 
@@ -207,7 +207,7 @@ test_that("catalogs created on Windows are rewritten", {
 
   res <- read.cat(tmp)
   out <- tempfile(fileext = ".sas7bcat")
-  write.sas7bcat(res, out, platform = "windows")
+  write.cat(res, out, platform = "windows")
 
   expect_identical(read.cat(out), res)
   expect_equal(file.size(out), file.size(tmp))
@@ -219,16 +219,16 @@ test_that("invalid formats are not written", {
   tmp <- tempfile(fileext = ".sas7bcat")
   ok <- data.frame(start = 1, label = "a")
 
-  expect_error(write.sas7bcat(ok, tmp), "named list")
-  expect_error(write.sas7bcat(list(a1 = ok), tmp), "invalid format names")
-  expect_error(write.sas7bcat(list(a = ok, A = ok), tmp), "unique")
-  expect_error(write.sas7bcat(list("$a" = ok), tmp), "must be character")
-  expect_error(write.sas7bcat(list(a = data.frame(start = 2, end = 1, label = "a")), tmp), "greater")
-  expect_error(write.sas7bcat(list(a = rbind(ok, ok)), tmp), "overlap")
+  expect_error(write.cat(ok, tmp), "named list")
+  expect_error(write.cat(list(a1 = ok), tmp), "invalid format names")
+  expect_error(write.cat(list(a = ok, A = ok), tmp), "unique")
+  expect_error(write.cat(list("$a" = ok), tmp), "must be character")
+  expect_error(write.cat(list(a = data.frame(start = 2, end = 1, label = "a")), tmp), "greater")
+  expect_error(write.cat(list(a = rbind(ok, ok)), tmp), "overlap")
   expect_false(file.exists(tmp))
 
-  write.sas7bcat(list(a = ok), tmp)
-  expect_error(write.sas7bcat(list(a = ok), tmp, overwrite = FALSE), "already exists")
+  write.cat(list(a = ok), tmp)
+  expect_error(write.cat(list(a = ok), tmp, overwrite = FALSE), "already exists")
 
 })
 
@@ -270,7 +270,7 @@ test_that("nested formats with decimals are written", {
 
   tmp <- tempfile(fileext = ".sas7bcat")
   x <- list(a = data.frame(start = 1:2, label = NA_character_, nested = c("DOLLAR12.2", "COMMA9.")))
-  write.sas7bcat(x, tmp)
+  write.cat(x, tmp)
   expect_equal(read.cat(tmp)$A$nested, c("DOLLAR12.2", "COMMA9."))
 
 })

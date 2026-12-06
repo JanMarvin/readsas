@@ -5,7 +5,7 @@
 * `write.sas()` writes data frames as sas7bdat files. Compression, encodings,
   labels, formats, passwords and indexes are supported.
 
-* `write.sas7bcat()` writes format catalogs. Factors and labelled variables
+* `write.cat()` writes format catalogs. Factors and labelled variables
   are written as catalog by `write.sas()`.
 
 * `read.cat()` reads sas7bcat format catalogs, including informats and

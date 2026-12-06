@@ -76,7 +76,7 @@ The labels are written into a format catalog next to the data set, with the exte
 error. Columns named in \code{formats} are not changed. The catalog is not password protected.
 To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
 
-\item{platform}{the platform the catalog is written for, see \code{\link[=write.sas7bcat]{write.sas7bcat()}}}
+\item{platform}{the platform the catalog is written for, see \code{\link[=write.cat]{write.cat()}}}
 
 \item{indexes}{optional indexes of the data set, a list of variable names, e.g.
 \code{list("id", gi = c("grp", "id"))}. A composite index of several variables needs a
@@ -133,7 +133,7 @@ read.sas(tmp, catalog = TRUE)$group
 
 }
 \seealso{
-\code{\link[=read.sas]{read.sas()}}, \code{\link[=write.sas7bcat]{write.sas7bcat()}}
+\code{\link[=read.sas]{read.sas()}}, \code{\link[=write.cat]{write.cat()}}
 }
 \author{
 Jan Marvin Garbuszus \email{jan.garbuszus@ruhr-uni-bochum.de}
