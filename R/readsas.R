@@ -213,9 +213,11 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     vars <- which(vapply(data, is.character, logical(1)))
 
-    # most encodings keep the ASCII bytes, then only other strings need conversion
+    # most encodings keep the ASCII bytes, then only other strings need conversion.
+    # stateful encodings like ISO-2022 warn about the shift and escape bytes here,
+    # which only means that they do not keep them
     ascii <- rawToChar(as.raw(1:127))
-    ascii_kept <- identical(stringi::stri_encode(ascii, from = encoding), ascii)
+    ascii_kept <- suppressWarnings(identical(stringi::stri_encode(ascii, from = encoding), ascii))
 
     if (rownames) non_ascii <- non_ascii[-1]
     if (ascii_kept) vars <- vars[non_ascii[vars]]

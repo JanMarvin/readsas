@@ -119,3 +119,18 @@ test_that("test external sas7bdat", {
   }
 
 })
+
+test_that("stateful encodings are read without warnings", {
+
+  skip_on_cran()
+  skip_if_offline()
+
+  for (fl in c("charset_jiso", "charset_kiso", "charset_j932")) {
+    sas7bdat <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/sas7bdat/%s.sas7bdat", fl)
+    csv      <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/csv/%s.csv", fl)
+
+    expect_no_warning(got <- read.sas(sas7bdat))
+    expect_true(all.equal(got, read.csv(csv, na.strings = "NA"), check.attributes = FALSE))
+  }
+
+})
