@@ -82,8 +82,8 @@ a URL.
 }
 \details{
 Variables with a date, datetime or time format are converted to \code{Date},
-\code{POSIXct} and seconds (an \code{hms} object if the package hms is loaded), see
-\code{\link[=convert_to_date]{convert_to_date()}}. This can be switched off with \code{convert_dates}. All other
+\code{POSIXct} and times (text like \code{"02:14:13"}, or an \code{hms} object if the package
+hms is loaded), see \code{\link[=convert_to_date]{convert_to_date()}}. This can be switched off with \code{convert_dates}. All other
 variables keep their SAS values.
 
 Rows which were deleted in SAS but are still stored in the file are removed.

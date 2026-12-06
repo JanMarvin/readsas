@@ -6,8 +6,8 @@
 #' a URL.
 #'
 #' @details Variables with a date, datetime or time format are converted to `Date`,
-#' `POSIXct` and seconds (an `hms` object if the package hms is loaded), see
-#' [convert_to_date()]. This can be switched off with `convert_dates`. All other
+#' `POSIXct` and times (text like `"02:14:13"`, or an `hms` object if the package
+#' hms is loaded), see [convert_to_date()]. This can be switched off with `convert_dates`. All other
 #' variables keep their SAS values.
 #'
 #' Rows which were deleted in SAS but are still stored in the file are removed.
@@ -464,7 +464,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 #' @param x a numeric vector, days for `convert_to_date()`, seconds for
 #' `convert_to_datetime()` and `convert_to_time()`
 #' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a `POSIXct`
-#' in UTC and `convert_to_time()` the seconds, as an `hms` object if the package hms is loaded.
+#' in UTC and `convert_to_time()` text like `"04:04:46"`, or an `hms` object if the
+#' package hms is loaded.
 #'
 #' @examples
 #' # 2000-03-17
