@@ -864,3 +864,33 @@ test_that("index lookups without matching rows", {
   expect_identical(nrow(read.sas(fil, where = list(id = 99))), 0L)
 
 })
+
+test_that("compressed files are read with threads", {
+
+  set.seed(42)
+  n <- 3000
+  df <- data.frame(
+    x = rnorm(n),
+    i = sample(c(1:5, NA), n, TRUE),
+    s = sample(c("a", "bb", "äö", "", strrep("z", 30)), n, TRUE),
+    d = as.Date("2020-01-01") + seq_len(n)
+  )
+
+  fil <- tempfile(fileext = ".sas7bdat")
+
+  for (compress in 1:2) {
+    write.sas(df, fil, compress = compress)
+
+    exp <- read.sas(fil, threads = 1)
+    got <- read.sas(fil, threads = 2)
+    expect_identical(got[names(df)], exp[names(df)])
+    expect_equal(got$x, df$x)
+
+    rows <- c(1, 7, 1500, 3000)
+    expect_identical(read.sas(fil, select.rows = rows, threads = 2)$s, df$s[rows])
+    expect_identical(read.sas(fil, select.cols = "s", threads = 2)$s, exp$s)
+  }
+
+  expect_error(read.sas(fil, threads = 0), "threads must be a positive number")
+
+})

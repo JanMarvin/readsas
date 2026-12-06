@@ -43,6 +43,9 @@
 #' if it contains the variables and passes some checks. It cannot be guaranteed
 #' that it matches the data, see [sas_index_rows()]. Otherwise the variables are
 #' read and compared. Cannot be used with `select.rows`.
+#' @param threads number of threads used to decompress the rows of compressed
+#' files. Defaults to the option `readsas.threads` or 1. Uncompressed files and
+#' the creation of strings are not affected.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
@@ -57,7 +60,8 @@
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
-                     catalog = NULL, password = NULL, where = NULL) {
+                     catalog = NULL, password = NULL, where = NULL,
+                     threads = getOption("readsas.threads", 1L)) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -119,8 +123,11 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     return(message("select.cols must be of type character or numeric"))
   }
 
+  threads <- as.integer(threads)
+  if (length(threads) != 1 || is.na(threads) || threads < 1) stop("threads must be a positive number")
+
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert, numeric(0), recode)
+                  tempstr, convert, numeric(0), recode, threads)
 
   cvec <- ifelse(rownames, -1, substitute())
 
