@@ -59,6 +59,9 @@
 #' (a sas7bndx file next to it) containing these variables, the index is used
 #' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
 #' read and compared. Cannot be used together with `select.rows`.
+#' @param threads number of threads used to read the rows. Defaults to the option
+#' `readsas.threads` or 1. Strings are always created one after another.
+#'
 #' @return A data frame.
 #' @seealso [write.sas()], [read.cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
@@ -97,7 +100,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
                      catalog = NULL, password = NULL, where = NULL,
-                     missing.type = FALSE) {
+                     missing.type = FALSE,
+                     threads = getOption("readsas.threads", 1L)) {
 
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
@@ -159,8 +163,11 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     return(message("select.cols must be of type character or numeric"))
   }
 
+  threads <- as.integer(threads)
+  if (length(threads) != 1 || is.na(threads) || threads < 1) stop("threads must be a positive number")
+
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert, numeric(0), recode, missing.type)
+                  tempstr, convert, numeric(0), recode, missing.type, threads)
 
   missing_types <- attr(data, "mtype")
   attr(data, "mtype") <- NULL

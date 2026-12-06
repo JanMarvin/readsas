@@ -18,7 +18,8 @@ read.sas(
   catalog = NULL,
   password = NULL,
   where = NULL,
-  missing.type = FALSE
+  missing.type = FALSE,
+  threads = getOption("readsas.threads", 1L)
 )
 }
 \arguments{
@@ -70,6 +71,9 @@ strings). The vectors are \code{NA} for values which are not missing and otherwi
 contain the kind of the missing value: \code{0} for \code{.}, \code{1} to \code{26} for \code{.A} to
 \code{.Z} and \code{27} for \code{._}. Values returned as \code{Inf} or \code{-Inf} by \code{convert} are not
 missing.}
+
+\item{threads}{number of threads used to read the rows. Defaults to the option
+\code{readsas.threads} or 1. Strings are always created one after another.}
 }
 \value{
 A data frame.
