@@ -165,7 +165,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   missing_types <- attr(data, "mtype")
   attr(data, "mtype") <- NULL
 
-  cvec <- ifelse(rownames, -1, substitute())
+  keep_cols <- if (rownames) -1 else TRUE
 
   # rownames start at 0
   row_names <- attr(data, "rvec") + 1
@@ -204,20 +204,20 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   attr(data, "non_ascii") <- attr(data, "recoded") <- attr(data, "replaced") <- NULL
 
   ## shorten attributes and reassign
-  labels  <- attr(data, "labels")  <- attr(data, "labels")[cvec]
-  formats <- attr(data, "formats") <- attr(data, "formats")[cvec]
+  labels  <- attr(data, "labels")  <- attr(data, "labels")[keep_cols]
+  formats <- attr(data, "formats") <- attr(data, "formats")[keep_cols]
 
-  attr(data, "varnames") <- attr(data, "varnames")[cvec]
-  informats <- attr(data, "informats")[cvec]
-  fmt_width  <- attr(data, "fmt_width")[cvec]
-  fmt_decim  <- attr(data, "fmt_decim")[cvec]
-  ifmt_width <- attr(data, "ifmt_width")[cvec]
-  ifmt_decim <- attr(data, "ifmt_decim")[cvec]
+  attr(data, "varnames") <- attr(data, "varnames")[keep_cols]
+  informats <- attr(data, "informats")[keep_cols]
+  fmt_width  <- attr(data, "fmt_width")[keep_cols]
+  fmt_decim  <- attr(data, "fmt_decim")[keep_cols]
+  ifmt_width <- attr(data, "ifmt_width")[keep_cols]
+  ifmt_decim <- attr(data, "ifmt_decim")[keep_cols]
   attr(data, "fmt_width") <- attr(data, "fmt_decim") <- NULL
   attr(data, "ifmt_width") <- attr(data, "ifmt_decim") <- NULL
   attr(data, "dataset") <- trimws(attr(data, "dataset"), "right", whitespace = "[ ]")
-  attr(data, "colwidth") <- attr(data, "colwidth")[cvec]
-  attr(data, "vartyps")  <- attr(data, "vartyps")[cvec]
+  attr(data, "colwidth") <- attr(data, "colwidth")[keep_cols]
+  attr(data, "vartyps")  <- attr(data, "vartyps")[keep_cols]
 
 
   # override encoding argument if file contains no valid information
