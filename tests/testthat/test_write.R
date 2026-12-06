@@ -898,6 +898,24 @@ test_that("index and data set have the same update cycle", {
   expect_error(sas_index_rows(fl, list(a = 5)), "update cycles")
 })
 
+test_that("index keys of dates are converted like written dates", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    d = as.Date(c("1960-01-01", "4000-03-01", "2000-03-17", "8100-01-01")),
+    t = as.POSIXct(c("1960-01-01", "4000-03-01", "2000-03-17", "8100-01-01"), tz = "UTC"),
+    n = 1:4
+  )
+  write.sas(dat, fil, indexes = list("d", "t"))
+
+  expect_identical(sas_index_rows(fil, list(d = dat$d[c(2, 4)])), c(2L, 4L))
+  expect_identical(sas_index_rows(fil, list(t = dat$t[c(2, 4)])), c(2L, 4L))
+  expect_identical(sas_index_rows(fil, list(d = dat$d[3])), 3L)
+  expect_error(sas_index_rows(fil, list(d = "a")), "is a numeric variable")
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)))
+})
+
 test_that("index lookups without matching rows", {
 
   fil <- tempfile(fileext = ".sas7bdat")

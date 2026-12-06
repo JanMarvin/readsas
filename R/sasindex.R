@@ -93,10 +93,10 @@ lookup_rows <- function(filepath, keys, password, scan) {
 
     if (numeric_var[i]) {
       # SAS counts days and seconds from 1960-01-01
-      if (inherits(value, "Date")) value <- as.numeric(value) + 3653
-      if (inherits(value, "POSIXct")) value <- as.numeric(value) + 3653 * 86400
+      if (inherits(value, "Date")) value <- as_date(value)
+      if (inherits(value, "POSIXct")) value <- as_datetime(value)
       if (!is.numeric(value) && !all(is.na(value)))
-        stop(names(keys)[i], " is numeric")
+        stop(names(keys)[i], " is a numeric variable")
       value <- as.numeric(value)
       value[is.na(value)] <- NA_real_
     } else {
