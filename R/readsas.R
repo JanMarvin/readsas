@@ -153,6 +153,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   names(indexes) <- attr(data, "indexnames")[by_number]
   attr(data, "indexes") <- attr(data, "indexnames") <- NULL
   attr(data, "ridrows") <- attr(data, "obs") <- NULL
+  non_ascii <- attr(data, "non_ascii")
+  attr(data, "non_ascii") <- NULL
 
   ## shorten attributes and reassign
   labels  <- attr(data, "labels")  <- attr(data, "labels")[cvec]
@@ -214,6 +216,9 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     # most encodings keep the ASCII bytes, then only other strings need conversion
     ascii <- rawToChar(as.raw(1:127))
     ascii_kept <- identical(stringi::stri_encode(ascii, from = encoding), ascii)
+
+    if (rownames) non_ascii <- non_ascii[-1]
+    if (ascii_kept) vars <- vars[non_ascii[vars]]
 
     for (var in vars) {
       x <- data[[var]]

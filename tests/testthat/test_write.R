@@ -412,8 +412,8 @@ test_that("values that would be lost are rejected", {
 
   x <- data.frame(x = structure(0, class = "integer64"))
   expect_error(write.sas(x, fl), "unsupported column type")
-  expect_error(write.sas(data.frame(a = 1), fl, varlabels = "中", encoding = 62), "represented")
-  expect_error(write.sas(setNames(data.frame(1), "中"), fl, encoding = 62), "represented")
+  expect_error(write.sas(data.frame(a = 1), fl, varlabels = "\u4e2d", encoding = 62), "represented")
+  expect_error(write.sas(setNames(data.frame(1), "\u4e2d"), fl, encoding = 62), "represented")
   expect_false(file.exists(fl))
 
 })
@@ -740,7 +740,7 @@ test_that("indexes are written and read back", {
   n <- 20000
   dat <- data.frame(
     id = as.double(c(NA, -1.5, 0, seq_len(n - 3))),
-    grp = c("", "Müller", rep(c("a", "b"), length.out = n - 2)),
+    grp = c("", "M\u00fcller", rep(c("a", "b"), length.out = n - 2)),
     one = 1,
     k = sprintf("%0700d", n:1)
   )
@@ -754,7 +754,7 @@ test_that("indexes are written and read back", {
     expect_identical(attr(got, "indexes"), indexes)
     expect_equal(sas_index(fil)$variables, c("id", "grp", "grp, id", "one", "k"))
     expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n))), c(1L, 20L))
-    expect_identical(sas_index_rows(fil, list(grp = "Müller")), 2L)
+    expect_identical(sas_index_rows(fil, list(grp = "M\u00fcller")), 2L)
     expect_identical(sas_index_rows(fil, list(grp = c("a", ""), id = c(0, NA))), c(1L, 3L))
     # more rows than fit on a page of the index
     expect_identical(sas_index_rows(fil, list(one = 1)), seq_len(n))
@@ -781,4 +781,47 @@ test_that("indexes are written and read back", {
 
   unlink(c(fil, ndx, copy))
 
+})
+
+test_that("only columns with non-ASCII strings are converted", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  df <- data.frame(a = c("x", "y"), b = c("x", "M\u00fcnchen"), c = c("K\u00f6ln", "y"),
+                   d = strrep("z", 40))
+
+  for (compress in 0:2) {
+    write.sas(df, fl, encoding = 62, compress = compress)
+    expect_equal(read.sas(fl), df, ignore_attr = TRUE)
+    expect_equal(read.sas(fl, select.rows = 2)$b, df$b[2])
+    expect_equal(read.sas(fl, select.cols = c("a", "c")), df[c("a", "c")], ignore_attr = TRUE)
+  }
+
+  write.sas(df, fl, encoding = 62)
+  got <- read.sas(fl, rownames = TRUE)
+  expect_equal(got$c, df$c[1:2])
+  expect_equal(rownames(got), df$a)
+})
+
+test_that("32 bit files use the platform bytes of 32 bit Linux", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(mtcars, fl, bit32 = TRUE)
+  header <- as.integer(readBin(fl, "raw", 80))
+  expect_equal(header[c(40, 50, 64, 73, 74) + 1], c(1, 2, 1, 32, 2))
+})
+
+test_that("files with other number formats or EBCDIC stop with an error", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(mtcars, fl)
+  file <- readBin(fl, "raw", file.size(fl))
+
+  for (format in c(1, 4)) {
+    x <- file
+    x[39] <- as.raw(format)
+    writeBin(x, fl)
+    expect_error(read.sas(fl), "not supported")
+  }
+
+  x <- file
+  x[85:92] <- as.raw(c(0xe2, 0xc1, 0xe2, 0x40, 0xc6, 0xc9, 0xd3, 0xc5))
+  writeBin(x, fl)
+  expect_error(read.sas(fl), "EBCDIC")
 })

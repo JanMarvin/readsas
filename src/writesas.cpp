@@ -1015,7 +1015,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(pkt3, sas, swapit);
     writebin(PLATFORM, sas, swapit);
 
-    pkt1 = bit32 ? 4 : 1, pkt2 = 0, pkt3 = 0, pkt4 = 0;
+    pkt1 = 1, pkt2 = 0, pkt3 = 0, pkt4 = 0;
     writebin(pkt1, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);
@@ -1027,7 +1027,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(pkt3, sas, swapit);
     writebin(pkt4, sas, swapit);
 
-    pkt1 = 0, pkt2 = 0, pkt3 = 3, pkt4 = 1;
+    // byte 50 and its copy at 74: 2 in files of 32 bit Linux
+    pkt1 = 0, pkt2 = 0, pkt3 = bit32 ? 2 : 3, pkt4 = 1;
     writebin(pkt1, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);
@@ -1057,7 +1058,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(PLATFORM, sas, swapit);
 
     pkt1 = 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
-    if (bit32 == 1) pkt1 = 4, pkt2 = 50, pkt4 = 34;
+    if (bit32 == 1) pkt2 = 50, pkt4 = 34;
     writebin(pkt1, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);
@@ -1071,7 +1072,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(encoding, sas, swapit);
     writebin(pkt4, sas, swapit);
 
-    pkt1 = 0, pkt2 = bit32 ? 16 : 32, pkt3 = 3, pkt4 = 1;
+    pkt1 = 0, pkt2 = 32, pkt3 = bit32 ? 2 : 3, pkt4 = 1;
     writebin(pkt1, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);

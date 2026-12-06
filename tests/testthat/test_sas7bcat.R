@@ -24,8 +24,8 @@ test_that("format catalogs are read", {
   expect_equal(chr$start, c("", "a", "a rather long character key 0123456789", "bb", "x", NA))
   expect_equal(chr$end[5], "z")
 
-  expect_equal(res$UMLAUT$label, c("Ärger", "Österreich", "Maß", "€ 100"))
-  expect_equal(res[["$UMLKEY"]]$start, c("Öl", "ä"))
+  expect_equal(res$UMLAUT$label, c("\u00c4rger", "\u00d6sterreich", "Ma\u00df", "\u20ac 100"))
+  expect_equal(res[["$UMLKEY"]]$start, c("\u00d6l", "\u00e4"))
   expect_equal(nchar(res$LONGLAB$label), c(500L, 5L))
   expect_equal(res$DFLT$nested, c(NA, "DATE9."))
 
@@ -186,11 +186,11 @@ test_that("32 bit Windows catalogs are read", {
   download.file(paste0(url, "dataset_format.sas7bdat"), tmp, quiet = TRUE, mode = "wb")
 
   res <- read.sas7bcat(fmt, encoding = "windows-1252")
-  expect_equal(res[["$A"]]$start, c("à1", "à2"))
-  expect_equal(res[["$B"]]$label, paste0("modalité b", 1:3))
+  expect_equal(res[["$A"]]$start, c("\u00e01", "\u00e02"))
+  expect_equal(res[["$B"]]$label, paste0("modalit\u00e9 b", 1:3))
 
   df <- read.sas(tmp, catalog = fmt)
-  expect_equal(as.character(df$a), paste0("modalité à", c(1, 2, 2)))
+  expect_equal(as.character(df$a), paste0("modalit\u00e9 \u00e0", c(1, 2, 2)))
 
 })
 

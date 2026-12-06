@@ -4,7 +4,7 @@
 
 #include "sas.h"
 
-// sas7bndx, see doxygen/sas7bndx.dox. The pages are built bottom up from the
+// sas7bndx. The pages are built bottom up from the
 // sorted keys: leaves, then the levels above them
 
 static const size_t ndx_headersize = 8192, ndx_pagesize = 31744, ndx_entries = 48;
