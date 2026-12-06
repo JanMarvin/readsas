@@ -20,13 +20,16 @@ a URL."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/math
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.9</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.10</span>
       </span>
     </div>
 
     <div id="navbar" class="navbar-collapse collapse">
       <ul class="nav navbar-nav"><li>
   <a href="../reference/index.html">Reference</a>
+</li>
+<li>
+  <a href="../news/index.html">Changelog</a>
 </li>
       </ul><ul class="nav navbar-nav navbar-right"><li>
   <a href="https://github.com/JanMarvin/readsas/" class="external-link">
@@ -69,7 +72,8 @@ a URL.</p>
 <span>  convert <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  catalog <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  password <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  where <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  where <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  missing.type <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -124,7 +128,7 @@ strings are returned as <code>NA</code>.</p></dd>
 
 <dt id="arg-catalog">catalog<a class="anchor" aria-label="anchor" href="#arg-catalog"></a></dt>
 <dd><p>a SAS format catalog: the path or URL of a sas7bcat file, the
-result of <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code> or <code>TRUE</code> for the file with the name of the data set
+result of <code><a href="read.cat.html">read.cat()</a></code> or <code>TRUE</code> for the file with the name of the data set
 and the extension <code>.sas7bcat</code>. Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.</p></dd>
@@ -142,6 +146,16 @@ values, <code>NA</code> finds all kinds of missing values. If the data set has a
 (a sas7bndx file next to it) containing these variables, the index is used
 to find the rows, see <code><a href="sas_index.html">sas_index_rows()</a></code> for the checks which are made. Otherwise the variables are
 read and compared. Cannot be used together with <code>select.rows</code>.</p></dd>
+
+
+<dt id="arg-missing-type">missing.type<a class="anchor" aria-label="anchor" href="#arg-missing-type"></a></dt>
+<dd><p>if <code>TRUE</code> the attribute <code>missing</code> is added. SAS knows 28
+kinds of missing values: <code>.</code>, <code>.A</code> to <code>.Z</code> and <code>._</code>. In R all of them are <code>NA</code>.
+The attribute is a list with a vector for each numeric variable (<code>NULL</code> for
+strings). The vectors are <code>NA</code> for values which are not missing and otherwise
+contain the kind of the missing value: <code>0</code> for <code>.</code>, <code>1</code> to <code>26</code> for <code>.A</code> to
+<code>.Z</code> and <code>27</code> for <code>._</code>. Values returned as <code>Inf</code> or <code>-Inf</code> by <code>convert</code> are not
+missing.</p></dd>
 
 </dl></div>
     <div id="value">
@@ -164,11 +178,11 @@ The attribute <code>name_hash</code> tells whether all variable names are found 
 hash table of the names stored in the file. It is <code>NA</code> if the file has no such
 table or a variable name contains characters it cannot be checked for.</p>
 <p>Value labels are not part of a data set, SAS keeps them in a format catalog.
-Pass it as <code>catalog</code> to get factors, see <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code>.</p>
+Pass it as <code>catalog</code> to get factors, see <code><a href="read.cat.html">read.cat()</a></code>.</p>
     </div>
     <div id="see-also">
     <h2>See also</h2>
-    <div class="dont-index"><p><code><a href="write.sas.html">write.sas()</a></code>, <code><a href="read.sas7bcat.html">read.sas7bcat()</a></code>, <code><a href="sas_index.html">sas_index()</a></code></p></div>
+    <div class="dont-index"><p><code><a href="write.sas.html">write.sas()</a></code>, <code><a href="read.cat.html">read.cat()</a></code>, <code><a href="sas_index.html">sas_index()</a></code></p></div>
     </div>
 
     <div id="ref-examples">

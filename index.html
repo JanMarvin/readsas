@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.9</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.10</span>
       </span>
     </div>
 
@@ -40,6 +40,9 @@
       <ul class="nav navbar-nav">
 <li>
   <a href="reference/index.html">Reference</a>
+</li>
+<li>
+  <a href="news/index.html">Changelog</a>
 </li>
       </ul>
 <ul class="nav navbar-nav navbar-right">
@@ -73,7 +76,7 @@
 <li>
 <code><a href="reference/write.sas.html">write.sas()</a></code> writes data frames as sas7bdat files, optionally compressed, 32 or 64 bit, in many encodings, with passwords, SAS formats, labels, a format catalog and indexes. A data set read with <code><a href="reference/read.sas.html">read.sas()</a></code> is written the way it was read.</li>
 <li>
-<code><a href="reference/read.sas7bcat.html">read.sas7bcat()</a></code> and <code><a href="reference/write.sas7bcat.html">write.sas7bcat()</a></code> read and write format catalogs: value formats, with ranges, multiple labels and nested formats. Picture formats, informats and the names of other catalog entries are returned for information.</li>
+<code><a href="reference/read.cat.html">read.cat()</a></code> and <code><a href="reference/write.cat.html">write.cat()</a></code> read and write format catalogs: value formats, with ranges, multiple labels and nested formats. Picture formats, informats and the names of other catalog entries are returned for information.</li>
 </ul>
 <p>As with other releases of the <code>read</code> series, focus is on being as accurate as possible. Speed is welcome, but a secondary goal. The file formats are described in <a href="inst/doc/sas_formats.html"><code>inst/doc/sas_formats.md</code></a>.</p>
 <div class="section level2">
@@ -174,10 +177,10 @@
 <span><span class="fu"><a href="reference/read.sas.html">read.sas</a></span><span class="op">(</span><span class="va">tmp</span>, catalog <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">group</span></span>
 <span><span class="co">#&gt; [1] first  second first </span></span>
 <span><span class="co">#&gt; Levels: first second</span></span></code></pre></div>
-<p><code><a href="reference/read.sas7bcat.html">read.sas7bcat()</a></code> returns the catalog. Printing it gives an overview.</p>
+<p><code><a href="reference/read.cat.html">read.cat()</a></code> returns the catalog. Printing it gives an overview.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fl</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"formats_informats.sas7bcat"</span>, package <span class="op">=</span> <span class="st">"readsas"</span><span class="op">)</span></span>
-<span><span class="va">fmts</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read.sas7bcat.html">read.sas7bcat</a></span><span class="op">(</span><span class="va">fl</span><span class="op">)</span></span>
+<span><span class="va">fmts</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read.cat.html">read.cat</a></span><span class="op">(</span><span class="va">fl</span><span class="op">)</span></span>
 <span><span class="va">fmts</span></span>
 <span><span class="co">#&gt; SAS catalog with 0 value formats, 8 picture formats, 8 informats and 0 other entries</span></span>
 <span><span class="co">#&gt;  name   kind     rows labels            </span></span>
@@ -205,12 +208,12 @@
 <span><span class="co">#&gt; 2   low  low     1      FALSE    FALSE FALSE    &lt;NA&gt;   &lt;NA&gt;    &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 3   mid  mid     2      FALSE    FALSE FALSE    &lt;NA&gt;   &lt;NA&gt;    &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 4  &lt;NA&gt; &lt;NA&gt;    NA      FALSE    FALSE  TRUE    &lt;NA&gt;   &lt;NA&gt;       .</span></span></code></pre></div>
-<p><code><a href="reference/write.sas7bcat.html">write.sas7bcat()</a></code> writes value formats, for the platform SAS runs on.</p>
+<p><code><a href="reference/write.cat.html">write.cat()</a></code> writes value formats, for the platform SAS runs on.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">labels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sex <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>start <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span>, label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"male"</span>, <span class="st">"female"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">cat_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".sas7bcat"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/write.sas7bcat.html">write.sas7bcat</a></span><span class="op">(</span><span class="va">labels</span>, <span class="va">cat_file</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/read.sas7bcat.html">read.sas7bcat</a></span><span class="op">(</span><span class="va">cat_file</span><span class="op">)</span><span class="op">$</span><span class="va">SEX</span></span>
+<span><span class="fu"><a href="reference/write.cat.html">write.cat</a></span><span class="op">(</span><span class="va">labels</span>, <span class="va">cat_file</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/read.cat.html">read.cat</a></span><span class="op">(</span><span class="va">cat_file</span><span class="op">)</span><span class="op">$</span><span class="va">SEX</span></span>
 <span><span class="co">#&gt;   start end  label start_excl end_excl other missing nested</span></span>
 <span><span class="co">#&gt; 1     1   1   male      FALSE    FALSE FALSE    &lt;NA&gt;   &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 2     2   2 female      FALSE    FALSE FALSE    &lt;NA&gt;   &lt;NA&gt;</span></span></code></pre></div>
