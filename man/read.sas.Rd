@@ -61,9 +61,8 @@ if it contains the variables and passes some checks. It cannot be guaranteed
 that it matches the data, see \code{\link[=sas_index_rows]{sas_index_rows()}}. Otherwise the variables are
 read and compared. Cannot be used with \code{select.rows}.}
 
-\item{threads}{number of threads used to decompress the rows of compressed
-files. Defaults to the option \code{readsas.threads} or 1. Uncompressed files and
-the creation of strings are not affected.}
+\item{threads}{number of threads used to read the rows. Defaults to the option
+\code{readsas.threads} or 1. Strings are always created one after another.}
 }
 \description{
 \code{read.sas} is a general function for reading sas7bdat files.

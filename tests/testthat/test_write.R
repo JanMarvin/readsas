@@ -865,7 +865,7 @@ test_that("index lookups without matching rows", {
 
 })
 
-test_that("compressed files are read with threads", {
+test_that("files are read with threads", {
 
   set.seed(42)
   n <- 3000
@@ -878,7 +878,7 @@ test_that("compressed files are read with threads", {
 
   fil <- tempfile(fileext = ".sas7bdat")
 
-  for (compress in 1:2) {
+  for (compress in 0:2) {
     write.sas(df, fil, compress = compress)
 
     exp <- read.sas(fil, threads = 1)

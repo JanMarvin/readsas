@@ -24,7 +24,7 @@ recode_strings <- function(x, encoding, into_utf8, substitute) {
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 #' @param rids sorted record references of an index (page * 65536 + record)
 #' @param recode convert strings to UTF-8, if the encoding is known here
-#' @param threads number of threads used to read rows of compressed files
+#' @param threads number of threads used to read the rows
 #' @import Rcpp
 #' @keywords internal
 #' @noRd

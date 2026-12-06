@@ -53,8 +53,55 @@ struct RowRef {
   bool compressed = false;
 };
 
-// copy the selected columns of a single row into row i of the data frame.
-// Numeric columns use no R API, these can be parsed in threads
+// copy a numeric column of a single row into row i of the data frame. Uses no
+// R API, rows can be parsed in threads
+static void parse_number(const char* row, Target const& target, R_xlen_t i,
+                         bool swapit, bool convert, bool debug) {
+
+  size_t const len = target.len;
+  double val_d = 0.0;
+
+  if (len == sizeof(double)) {
+    std::memcpy(&val_d, &row[target.pos], sizeof(val_d));
+    if (swapit) val_d = swap_endian(val_d);
+  } else {
+    // truncated doubles keep the most significant bytes
+    unsigned char bytes[sizeof(double)] = {0};
+    for (size_t b = 0; b < len; ++b)
+      bytes[swapit ? 7 - b : 8 - len + b] = static_cast<unsigned char>(row[target.pos + b]);
+    std::memcpy(&val_d, bytes, sizeof(val_d));
+  }
+
+  // #nocov start
+  if (debug && i == 0)
+    Rcpp::Rcout << val_d << std::endl;
+  // #nocov end
+
+  target.numbers[i] = std::isnan(val_d) ? check_na(val_d, convert, debug) : val_d;
+}
+
+// copy a numeric column of count rows into the data frame, starting at row i.
+// The rows follow each other at a distance of width bytes. Uses no R API either
+static void parse_numbers(const char* rows, size_t width, size_t count, Target const& target,
+                          R_xlen_t i, bool swapit, bool convert, bool debug) {
+
+  double* const numbers = target.numbers;
+  const char* row = rows + target.pos;
+
+  if (target.len == sizeof(double) && !swapit && !debug) {
+    for (size_t r = 0; r < count; ++r, row += width) {
+      double val_d = 0.0;
+      std::memcpy(&val_d, row, sizeof(val_d));
+      numbers[i + static_cast<R_xlen_t>(r)] = std::isnan(val_d) ? check_na(val_d, convert, false) : val_d;
+    }
+    return;
+  }
+
+  for (size_t r = 0; r < count; ++r)
+    parse_number(rows + r * width, target, i + static_cast<R_xlen_t>(r), swapit, convert, debug);
+}
+
+// copy the selected columns of a single row into row i of the data frame
 static void parse_row(const char* row, const std::vector<Target>& targets, R_xlen_t i,
                       std::vector<int>& non_ascii, bool swapit, bool empty_to_na, bool convert, bool debug,
                       Recoder const& rec, std::string& converted, R_xlen_t& replaced) {
@@ -65,25 +112,7 @@ static void parse_row(const char* row, const std::vector<Target>& targets, R_xle
 
     if (target.numbers != nullptr) {
 
-      double val_d = 0.0;
-
-      if (len == sizeof(double)) {
-        std::memcpy(&val_d, &row[target.pos], sizeof(val_d));
-        if (swapit) val_d = swap_endian(val_d);
-      } else {
-        // truncated doubles keep the most significant bytes
-        unsigned char bytes[sizeof(double)] = {0};
-        for (size_t b = 0; b < len; ++b)
-          bytes[swapit ? 7 - b : 8 - len + b] = static_cast<unsigned char>(row[target.pos + b]);
-        std::memcpy(&val_d, bytes, sizeof(val_d));
-      }
-
-      // #nocov start
-      if (debug && i == 0)
-        Rcpp::Rcout << val_d << std::endl;
-      // #nocov end
-
-      target.numbers[i] = std::isnan(val_d) ? check_na(val_d, convert, debug) : val_d;
+      parse_number(row, target, i, swapit, convert, debug);
 
     } else {
 
@@ -210,7 +239,7 @@ Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encodi
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 //' @param rids sorted record references of an index (page * 65536 + record)
 //' @param recode convert strings to UTF-8, if the encoding is known here
-//' @param threads number of threads used to read rows of compressed files
+//' @param threads number of threads used to read the rows
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -2433,10 +2462,10 @@ Rcpp::List readsas(const char * filePath,
       if (nn == 0) readwidth = 0;
       if (readwidth > static_cast<uint64_t>(sas_size))
         Rcpp::stop("readbin: a binary read error occurred");
-      std::string rowbuf(static_cast<size_t>(readwidth), '\0');
 
-      sas.seekg(static_cast<std::streamoff>(data_pos.at(0)), sas.beg);
-      uint64_t filepos = data_pos.at(0);
+      // the rows are read below, like the rows of compressed files
+      if (npages > 0 && data_pos.at(0) > static_cast<uint64_t>(sas_size))
+        Rcpp::stop("readbin: a binary read error occurred");
 
       auto i = -1;  // counter output data frame
       uint64_t ii = 0;  // row on the selected page
@@ -2507,16 +2536,12 @@ Rcpp::List readsas(const char * filePath,
         }
 
         if (keepr && readwidth > 0) {
-          if (pos > filepos && pos - filepos < 65536)
-            sas.ignore(static_cast<std::streamsize>(pos - filepos));
-          else if (pos != filepos)
-            sas.seekg(static_cast<std::streamoff>(pos), sas.beg);
-          if (!sas.read(&rowbuf[0], static_cast<std::streamsize>(readwidth)))
-            Rcpp::stop("readbin: a binary read error occurred");
-          filepos = pos + readwidth;
-
-          parse_row(rowbuf.data(), targets, i, non_ascii, swapit, empty_to_na, convert, debug,
-                    rec, converted, replaced);
+          // row i of the data frame is the i-th reference
+          RowRef ref;
+          ref.off = pos;
+          ref.len = static_cast<uint32_t>(readwidth);
+          ref.compressed = false;
+          rowrefs.push_back(ref);
         }
 
         // check if eof is reached sas.eof() did not work
@@ -2590,9 +2615,14 @@ Rcpp::List readsas(const char * filePath,
           parsed = static_cast<int64_t>(i) + 1;
       }
 
-      /* The rows are decompressed in chunks of about 64 MB. Threads decompress the
+      rowrefs.resize(static_cast<size_t>(parsed));
+    }
+
+    {
+      /* The rows are read in chunks of about 64 MB. Threads read or decompress the
        * rows of a chunk and fill the numeric columns. The strings are created
        * afterwards in the main thread, the R API is not available in threads.
+       * Row i of the data frame is the row of the i-th reference.
        */
       std::vector<Target> num_targets, str_targets;
       for (Target const& target : targets) {
@@ -2602,7 +2632,7 @@ Rcpp::List readsas(const char * filePath,
           str_targets.push_back(target);
       }
 
-      size_t const nrows = static_cast<size_t>(parsed);
+      size_t const nrows = rowrefs.size();
       size_t const width = static_cast<size_t>(readwidth);
       size_t const nthreads = static_cast<size_t>(std::max(threads, 1));
       size_t const chunk = std::max(static_cast<size_t>(1),
@@ -2613,9 +2643,11 @@ Rcpp::List readsas(const char * filePath,
       std::vector<std::string> errors(nthreads);
       // rows of the wrong size after decompression: row and its size
       std::vector<std::vector<std::pair<size_t, size_t>>> mismatches(nthreads);
-      std::vector<int> num_non_ascii(non_ascii.size(), 0);
+      // rows are handled in blocks. Once the rows of a block are read, its numeric
+      // columns are filled one after another, the values of a column are adjacent
+      size_t const block = 64;
 
-      auto decompress = [&](size_t thread, size_t base, size_t first, size_t last) {
+      auto read_rows = [&](size_t thread, size_t base, size_t first, size_t last) {
         try {
           std::ifstream file(filePath, std::ios::in | std::ios::binary);
           if (!file)
@@ -2623,56 +2655,60 @@ Rcpp::List readsas(const char * filePath,
 
           std::string pagebuf;
           uint64_t cached = UINT64_MAX;
-          // numeric columns only, strings are neither converted nor counted
-          Recoder const no_strings;
-          std::string unused;
-          R_xlen_t unused_replaced = 0;
           std::string single;
 
-          for (size_t r = first; r < last; ++r) {
+          for (size_t block_start = first; block_start < last; block_start += block) {
 
-            RowRef const& ref = rowrefs[r];
-            uint64_t const end = ref.off + ref.len;
-            if (ref.off < headersize || end > file_end ||
-                (!ref.compressed && ref.len < readwidth))
-              throw std::runtime_error("readbin: a binary read error occurred");
+            size_t const block_end = std::min(last, block_start + block);
 
-            // rows are read from a copy of their page
-            uint64_t const page = (ref.off - headersize) / pagesize;
-            uint64_t const page_start = headersize + page * pagesize;
-            const char* src = nullptr;
-            if (end <= page_start + pagesize) {
-              if (page != cached) {
-                uint64_t const page_len = std::min(static_cast<uint64_t>(pagesize), file_end - page_start);
-                pagebuf.resize(static_cast<size_t>(page_len));
-                file.seekg(static_cast<std::streamoff>(page_start), file.beg);
-                if (!file.read(&pagebuf[0], static_cast<std::streamsize>(page_len)))
-                  throw std::runtime_error("readbin: a binary read error occurred");
-                cached = page;
-              }
-              src = pagebuf.data() + (ref.off - page_start);
-            } else {
-              single.resize(ref.len);
-              file.seekg(static_cast<std::streamoff>(ref.off), file.beg);
-              if (!file.read(&single[0], static_cast<std::streamsize>(ref.len)))
+            for (size_t r = block_start; r < block_end; ++r) {
+
+              RowRef const& ref = rowrefs[r];
+              uint64_t const end = ref.off + ref.len;
+              if (ref.off < headersize || end > file_end ||
+                  (!ref.compressed && ref.len < readwidth))
                 throw std::runtime_error("readbin: a binary read error occurred");
-              src = single.data();
+
+              // rows are read from a copy of their page
+              uint64_t const page = (ref.off - headersize) / pagesize;
+              uint64_t const page_start = headersize + page * pagesize;
+              const char* src = nullptr;
+              if (end <= page_start + pagesize) {
+                if (page != cached) {
+                  uint64_t const page_len = std::min(static_cast<uint64_t>(pagesize), file_end - page_start);
+                  pagebuf.resize(static_cast<size_t>(page_len));
+                  file.seekg(static_cast<std::streamoff>(page_start), file.beg);
+                  if (!file.read(&pagebuf[0], static_cast<std::streamsize>(page_len)))
+                    throw std::runtime_error("readbin: a binary read error occurred");
+                  cached = page;
+                }
+                src = pagebuf.data() + (ref.off - page_start);
+              } else {
+                single.resize(ref.len);
+                file.seekg(static_cast<std::streamoff>(ref.off), file.beg);
+                if (!file.read(&single[0], static_cast<std::streamsize>(ref.len)))
+                  throw std::runtime_error("readbin: a binary read error occurred");
+                src = single.data();
+              }
+
+              std::string unc;
+              if (ref.compressed) {
+                size_t mismatch = SIZE_MAX;
+                std::string const cstr(src, ref.len);
+                unc = compr == 1 ? SASYZCRL(ref.len, rowlength, cstr, false, &mismatch)
+                                 : SASYZCR2(ref.len, rowlength, cstr, false, &mismatch);
+                if (mismatch != SIZE_MAX)
+                  mismatches[thread].push_back(std::make_pair(r, mismatch));
+                src = unc.data();
+              }
+
+              std::memcpy(&rows[(r - base) * width], src, width);
             }
 
-            std::string unc;
-            if (ref.compressed) {
-              size_t mismatch = SIZE_MAX;
-              std::string const cstr(src, ref.len);
-              unc = compr == 1 ? SASYZCRL(ref.len, rowlength, cstr, false, &mismatch)
-                               : SASYZCR2(ref.len, rowlength, cstr, false, &mismatch);
-              if (mismatch != SIZE_MAX)
-                mismatches[thread].push_back(std::make_pair(r, mismatch));
-              src = unc.data();
-            }
+            for (Target const& target : num_targets)
+              parse_numbers(&rows[(block_start - base) * width], width, block_end - block_start, target,
+                            static_cast<R_xlen_t>(block_start), swapit, convert, debug && thread == 0);
 
-            std::memcpy(&rows[(r - base) * width], src, width);
-            parse_row(src, num_targets, static_cast<R_xlen_t>(r), num_non_ascii, swapit,
-                      empty_to_na, convert, debug && thread == 0, no_strings, unused, unused_replaced);
           }
         } catch (std::exception const& e) {
           errors[thread] = e.what();
@@ -2692,7 +2728,7 @@ Rcpp::List readsas(const char * filePath,
             size_t const first = base + t * per;
             size_t const last = std::min(base + count, first + per);
             if (first < last)
-              pool.emplace_back(decompress, t, base, first, last);
+              pool.emplace_back(read_rows, t, base, first, last);
           }
         } catch (...) {
           // threads that could be started finish, before the error is passed on
@@ -2700,7 +2736,7 @@ Rcpp::List readsas(const char * filePath,
             thread.join();
           throw;
         }
-        decompress(0, base, base, std::min(base + count, base + per));
+        read_rows(0, base, base, std::min(base + count, base + per));
         for (std::thread& thread : pool)
           thread.join();
 

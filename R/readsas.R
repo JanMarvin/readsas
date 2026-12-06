@@ -43,9 +43,8 @@
 #' if it contains the variables and passes some checks. It cannot be guaranteed
 #' that it matches the data, see [sas_index_rows()]. Otherwise the variables are
 #' read and compared. Cannot be used with `select.rows`.
-#' @param threads number of threads used to decompress the rows of compressed
-#' files. Defaults to the option `readsas.threads` or 1. Uncompressed files and
-#' the creation of strings are not affected.
+#' @param threads number of threads used to read the rows. Defaults to the option
+#' `readsas.threads` or 1. Strings are always created one after another.
 #'
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
