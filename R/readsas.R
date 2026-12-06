@@ -178,6 +178,15 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     row.names(data) <- row_names
   }
 
+  # variables of the declared indexes, by index number, composite indexes are named
+  declared <- attr(data, "indexes")
+  by_number <- order(vapply(declared, function(x) x[1], 0L))
+  # positions of the columns of data in the file
+  in_file <- which(attr(data, "cvec") >= 0)
+  indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
+  names(indexes) <- attr(data, "indexnames")[by_number]
+  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
+
   if (rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
@@ -187,14 +196,6 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   encoding <- attr(data, "encoding")
 
-  # variables of the declared indexes, by index number, composite indexes are named
-  declared <- attr(data, "indexes")
-  by_number <- order(vapply(declared, function(x) x[1], 0L))
-  # positions of the columns of data in the file
-  in_file <- which(attr(data, "cvec") >= 0)
-  indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
-  names(indexes) <- attr(data, "indexnames")[by_number]
-  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
   attr(data, "ridrows") <- attr(data, "obs") <- attr(data, "update_cycle") <- NULL
   non_ascii <- attr(data, "non_ascii")
   # the strings of the data are converted to UTF-8 already

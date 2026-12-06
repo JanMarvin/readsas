@@ -787,6 +787,29 @@ test_that("indexes are written and read back", {
 
 })
 
+test_that("index names are mapped with rownames", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  copy <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    rn = c(10L, 20L, 30L, 40L),
+    id = c(3, 1, 2, 4),
+    grp = c("a", "b", "a", "b")
+  )
+  indexes <- list("id", g = c("grp", "id"))
+  names(indexes)[1] <- ""
+
+  write.sas(dat, fil, indexes = indexes)
+  got <- read.sas(fil, rownames = TRUE)
+  expect_identical(rownames(got), c("10", "20", "30", "40"))
+  expect_identical(attr(got, "indexes"), indexes)
+
+  write.sas(got, copy)
+  expect_identical(sas_index(copy)$variables, c("id", "grp, id"))
+
+  unlink(c(fil, copy, sub(".sas7bdat", ".sas7bndx", c(fil, copy), fixed = TRUE)))
+})
+
 test_that("only columns with non-ASCII strings are converted", {
   fl <- tempfile(fileext = ".sas7bdat")
   df <- data.frame(a = c("x", "y"), b = c("x", "M\u00fcnchen"), c = c("K\u00f6ln", "y"),
