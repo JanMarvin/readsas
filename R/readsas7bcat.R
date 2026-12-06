@@ -72,7 +72,7 @@ read.sas7bcat <- function(file, encoding = NULL) {
     vars <- which(vapply(df, is.character, logical(1)))
     for (var in vars) {
       if (!is.null(encoding) && encoding != "") {
-        df[[var]] <- stringi::stri_encode(df[[var]], from = encoding, to = "UTF-8")
+        df[[var]] <- to_utf8(df[[var]], encoding)
       } else {
         utf8 <- validUTF8(df[[var]]) & !is.na(df[[var]])
         Encoding(df[[var]][utf8]) <- "UTF-8"

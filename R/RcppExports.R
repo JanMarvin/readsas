@@ -5,6 +5,14 @@ sas_encoding <- function(encval) {
     .Call(`_readsas_sas_encoding`, encval)
 }
 
+recode_supported <- function(encoding) {
+    .Call(`_readsas_recode_supported`, encoding)
+}
+
+recode_strings <- function(x, encoding, into_utf8, substitute) {
+    .Call(`_readsas_recode_strings`, x, encoding, into_utf8, substitute)
+}
+
 #' Reads SAS data files
 #'
 #' @param filePath The full systempath to the sas7bdat file you want to import.
@@ -15,11 +23,12 @@ sas_encoding <- function(encval) {
 #' @param tempstr filepath used for temp output when uncompressing
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 #' @param rids sorted record references of an index (page * 65536 + record)
+#' @param recode convert strings to UTF-8, if the encoding is known here
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids) {
-    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids)
+readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode = FALSE) {
+    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode)
 }
 
 readsas7bcat <- function(filePath) {

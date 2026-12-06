@@ -25,6 +25,7 @@
 #include <unordered_set>
 
 #include "sas.h"
+#include "recode.h"
 #include "uncompress.h"
 
 // bytes a column occupies in a row
@@ -44,7 +45,8 @@ struct Target {
 
 // copy the selected columns of a single row into row i of the data frame
 static void parse_row(const std::string& row, const std::vector<Target>& targets, R_xlen_t i,
-                      std::vector<int>& non_ascii, bool swapit, bool empty_to_na, bool convert, bool debug) {
+                      std::vector<int>& non_ascii, bool swapit, bool empty_to_na, bool convert, bool debug,
+                      Recoder const& rec, std::string& converted, R_xlen_t& replaced) {
 
   for (Target const& target : targets) {
 
@@ -91,18 +93,30 @@ static void parse_row(const std::string& row, const std::vector<Target>& targets
       const void* const nul = std::memchr(start, '\0', used);
       if (nul != nullptr) used = static_cast<size_t>(static_cast<const char*>(nul) - start);
 
+      // columns without any such byte are not recoded
+      unsigned char bits = 0;
+      for (size_t b = 0; b < used; ++b)
+        bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(start[b]));
+      if (bits & 0x80)
+        non_ascii[static_cast<size_t>(target.col)] = 1;
+
+      // strings are converted to UTF-8 if the encoding is known here
+      const char* str = start;
+      size_t size = used;
+      cetype_t enc = CE_NATIVE;
+      if (rec.active() && ((bits & 0x80) || !rec.ascii_kept)) {
+        if (!to_utf8(start, used, rec, converted)) ++replaced;
+        str = converted.data();
+        size = converted.size();
+        enc = CE_UTF8;
+      }
+
       // equal values often follow each other, this spares the lookup in the string cache
       SEXP const last = i > 0 ? STRING_ELT(vec, i - 1) : R_BlankString;
-      if (static_cast<size_t>(LENGTH(last)) == used && last != NA_STRING && std::memcmp(CHAR(last), start, used) == 0) {
+      if (static_cast<size_t>(LENGTH(last)) == size && last != NA_STRING && std::memcmp(CHAR(last), str, size) == 0) {
         SET_STRING_ELT(vec, i, last);
       } else {
-        // columns without any such byte are not recoded
-        unsigned char bits = 0;
-        for (size_t b = 0; b < used; ++b)
-          bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(start[b]));
-        if (bits & 0x80)
-          non_ascii[static_cast<size_t>(target.col)] = 1;
-        SET_STRING_ELT(vec, i, Rf_mkCharLen(start, static_cast<int>(used)));
+        SET_STRING_ELT(vec, i, Rf_mkCharLenCE(str, static_cast<int>(size), enc));
       }
     }
   }
@@ -111,6 +125,67 @@ static void parse_row(const std::string& row, const std::vector<Target>& targets
 // [[Rcpp::export]]
 std::string sas_encoding(uint8_t encval) {
   return SASEncoding(encval);
+}
+
+// whether strings of the encoding are converted without stringi
+// [[Rcpp::export]]
+bool recode_supported(std::string encoding) {
+  return make_recoder(encoding).active();
+}
+
+/* Converts strings to UTF-8 from the encoding or from UTF-8 into it. Strings
+ * with characters missing in the encoding are NA, unless substitute replaces
+ * these. The attribute replaced counts the strings with replaced bytes.
+ */
+// [[Rcpp::export]]
+Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encoding,
+                                     bool into_utf8, bool substitute) {
+
+  Recoder rec = make_recoder(encoding);
+  if (!rec.active())
+    Rcpp::stop("cannot convert %s", encoding);
+
+  // like stringi, latin1 is marked as such, other encodings as bytes
+  cetype_t target = CE_UTF8;
+  if (!into_utf8 && !rec.utf8)
+    target = encoding == "ISO-8859-1" ? CE_LATIN1 : CE_BYTES;
+
+  R_xlen_t const n = x.size();
+  Rcpp::CharacterVector out(n);
+  std::string buf;
+  int32_t replaced = 0;
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+
+    SEXP const s = STRING_ELT(x, i);
+    if (s == NA_STRING) {
+      SET_STRING_ELT(out, i, NA_STRING);
+      continue;
+    }
+
+    const char* const c = CHAR(s);
+    size_t const len = static_cast<size_t>(LENGTH(s));
+    unsigned char bits = 0;
+    for (size_t b = 0; b < len; ++b)
+      bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(c[b]));
+
+    if (!(bits & 0x80) && rec.ascii_kept) {
+      SET_STRING_ELT(out, i, Rf_mkCharLen(c, static_cast<int>(len)));
+      continue;
+    }
+
+    bool const ok = into_utf8 ? to_utf8(c, len, rec, buf) : from_utf8(c, len, rec, buf, substitute);
+    if (!ok && !into_utf8 && !substitute) {
+      SET_STRING_ELT(out, i, NA_STRING);
+      continue;
+    }
+    if (!ok) ++replaced;
+
+    SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf.data(), static_cast<int>(buf.size()), target));
+  }
+
+  out.attr("replaced") = replaced;
+  return out;
 }
 
 //' Reads SAS data files
@@ -123,6 +198,7 @@ std::string sas_encoding(uint8_t encval) {
 //' @param tempstr filepath used for temp output when uncompressing
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 //' @param rids sorted record references of an index (page * 65536 + record)
+//' @param recode convert strings to UTF-8, if the encoding is known here
 //' @import Rcpp
 //' @keywords internal
 //' @noRd
@@ -134,7 +210,8 @@ Rcpp::List readsas(const char * filePath,
                    const bool empty_to_na,
                    std::string tempstr,
                    const bool convert,
-                   Rcpp::NumericVector rids)
+                   Rcpp::NumericVector rids,
+                   bool recode = false)
 {
 
   std::ifstream sas(filePath, std::ios::in | std::ios::binary | std::ios::ate);
@@ -2285,6 +2362,9 @@ Rcpp::List readsas(const char * filePath,
     // looked up once instead of for every value
     std::vector<Target> targets;
     std::vector<int> non_ascii(kk, 0);
+    Recoder const rec = recode ? make_recoder(enc) : Recoder();
+    std::string converted;
+    R_xlen_t replaced = 0;
     for (size_t ord = 0; ord < cvec.size(); ++ord) {
       int32_t const wid = colwidth.at(ord);
       int32_t const typ = vartyps.at(ord);
@@ -2411,7 +2491,8 @@ Rcpp::List readsas(const char * filePath,
             Rcpp::stop("readbin: a binary read error occurred");
           filepos = pos + readwidth;
 
-          parse_row(rowbuf, targets, i, non_ascii, swapit, empty_to_na, convert, debug);
+          parse_row(rowbuf, targets, i, non_ascii, swapit, empty_to_na, convert, debug,
+                    rec, converted, replaced);
         }
 
         // check if eof is reached sas.eof() did not work
@@ -2498,7 +2579,8 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::stop("readbin: a binary read error occurred");
             filepos = pos + readwidth;
 
-            parse_row(rowbuf, targets, i, non_ascii, swapit, empty_to_na, convert, debug);
+            parse_row(rowbuf, targets, i, non_ascii, swapit, empty_to_na, convert, debug,
+                      rec, converted, replaced);
           }
 
         }
@@ -2582,6 +2664,8 @@ Rcpp::List readsas(const char * filePath,
     df.attr("deleted") = deleted;
     df.attr("valid") = valid;
     df.attr("non_ascii") = Rcpp::LogicalVector(non_ascii.begin(), non_ascii.end());
+    df.attr("recoded") = rec.active();
+    df.attr("replaced") = static_cast<double>(replaced);
 
     if (debug) {
       // #nocov start

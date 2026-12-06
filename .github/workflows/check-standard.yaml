@@ -25,6 +25,8 @@ jobs:
           - {os: ubuntu-latest,   r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,   r: 'release'}
           - {os: ubuntu-latest,   r: 'oldrel-1'}
+          # still in use, a session without UTF-8 (code page 1252)
+          - {os: windows-latest, r: '4.1'}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -39,12 +41,28 @@ jobs:
         with:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
-          use-public-rspm: true
+          use-public-rspm: ${{ matrix.config.r != '4.1' }}
+
+      # CRAN keeps the last binaries built for R 4.1
+      - name: Use CRAN archive binaries only
+        if: matrix.config.r == '4.1'
+        shell: Rscript {0}
+        run: |
+          cat('options(repos = c(CRAN = "https://cran-archive.r-project.org"))\n',
+              file = file.path(R.home("etc"), "Rprofile.site"), append = TRUE)
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::rcmdcheck
           needs: check
+
+      - name: Restore the default repositories for the check
+        if: matrix.config.r == '4.1'
+        shell: Rscript {0}
+        run: |
+          f <- file.path(R.home("etc"), "Rprofile.site")
+          x <- readLines(f)
+          writeLines(x[!grepl("cran-archive.r-project.org", x, fixed = TRUE)], f)
 
       - uses: r-lib/actions/check-r-package@v2
         with:

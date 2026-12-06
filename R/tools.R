@@ -87,18 +87,36 @@ sas_write_encoding <- function(encoding) {
   } else {
     pos <- match(tolower(encoding), tolower(known))
     if (is.na(pos)) {
-      # aliases such as latin1 or cp1250
-      icu <- function(x) tryCatch(stringi::stri_enc_info(x)$Name.ICU, error = function(e) NA_character_)
-      pos <- match(icu(encoding), vapply(known, icu, ""), incomparables = NA)
+      # aliases such as latin1, cp1250 or utf8: names without separators and
+      # the prefix x-, latin numbers and code pages as windows or IBM names
+      plain <- function(x) {
+        x <- tolower(x)
+        x <- ifelse(startsWith(x, "x-"), substring(x, 3), x)
+        for (sep in c("-", "_", " ")) x <- gsub(sep, "", x, fixed = TRUE)
+        x
+      }
+      latin <- c(latin1 = "iso88591", latin2 = "iso88592", latin3 = "iso88593", latin4 = "iso88594",
+                 latin5 = "iso88599", latin7 = "iso885913", latin9 = "iso885915")
+      wanted <- plain(encoding)
+      if (wanted %in% names(latin)) wanted <- latin[[wanted]]
+      if (startsWith(wanted, "cp")) wanted <- paste0(c("windows", "ibm"), substring(wanted, 3))
+      pos <- match(wanted, plain(known))
+      pos <- pos[!is.na(pos)][1]
+      if (is.na(pos) && requireNamespace("stringi", quietly = TRUE)) {
+        icu <- function(x) tryCatch(stringi::stri_enc_info(x)$Name.ICU, error = function(e) NA_character_)
+        pos <- match(icu(encoding), vapply(known, icu, ""), incomparables = NA)
+      }
     }
   }
   if (is.na(pos)) stop("unknown encoding: ", encoding)
 
   # header and metadata need ASCII, EBCDIC and encodings using escape sequences are not
   name <- known[pos]
+  if (!recode_supported(name) && !requireNamespace("stringi", quietly = TRUE))
+    stop("writing ", name, " requires the package stringi")
   ascii <- rawToChar(as.raw(32:126))
   compatible <- !grepl("2022", name, fixed = TRUE) && tryCatch(
-    identical(suppressWarnings(stringi::stri_encode(ascii, "UTF-8", name, to_raw = TRUE))[[1]], charToRaw(ascii)),
+    identical(charToRaw(to_sas_encoding(ascii, name)), charToRaw(ascii)),
     error = function(e) FALSE
   )
   if (!compatible) stop("writing is not supported for the encoding ", name)
@@ -106,11 +124,37 @@ sas_write_encoding <- function(encoding) {
   list(code = codes[pos], name = name)
 }
 
+# strings converted from the encoding to UTF-8. Encodings readsas does not
+# convert require stringi
+to_utf8 <- function(x, encoding) {
+  # as stringi does it
+  if (is.null(x)) x <- NA_character_
+  if (!recode_supported(encoding)) {
+    if (!requireNamespace("stringi", quietly = TRUE))
+      stop("converting from ", encoding, " requires the package stringi")
+    # without a target, stringi converts to the encoding of the session
+    return(stringi::stri_encode(x, from = encoding, to = "UTF-8"))
+  }
+
+  out <- recode_strings(as.character(x), encoding, TRUE, TRUE)
+  if (attr(out, "replaced") > 0)
+    warning(attr(out, "replaced"), " strings contained bytes not valid in ", encoding, ", these were replaced")
+  attr(out, "replaced") <- NULL
+  out
+}
+
 # NA for strings which cannot be represented in the encoding
 to_sas_encoding <- function(x, to) {
   x <- enc2utf8(x)
   x[!validUTF8(x)] <- NA
   if (to == "UTF-8" || length(x) == 0) return(x)
+  if (recode_supported(to)) {
+    out <- recode_strings(x, to, FALSE, FALSE)
+    attr(out, "replaced") <- NULL
+    return(out)
+  }
+  if (!requireNamespace("stringi", quietly = TRUE))
+    stop("converting to ", to, " requires the package stringi")
   out <- suppressWarnings(stringi::stri_encode(x, "UTF-8", to))
   # stringi replaces unknown characters instead of failing
   back <- suppressWarnings(stringi::stri_encode(out, to, "UTF-8"))

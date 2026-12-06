@@ -410,7 +410,9 @@ test_that("values that would be lost are rejected", {
 
   fl <- tempfile(fileext = ".sas7bdat")
 
-  x <- data.frame(x = structure(0, class = "integer64"))
+  # data.frame() of R before 4.2 rejects classes without an as.data.frame method
+  x <- data.frame(x = 0)
+  x$x <- structure(0, class = "integer64")
   expect_error(write.sas(x, fl), "unsupported column type")
   expect_error(write.sas(data.frame(a = 1), fl, varlabels = "\u4e2d", encoding = 62), "represented")
   expect_error(write.sas(setNames(data.frame(1), "\u4e2d"), fl, encoding = 62), "represented")
@@ -599,6 +601,8 @@ test_that("factors and labelled columns are written with a catalog", {
 })
 
 test_that("further encodings are written", {
+  # Shift_JIS and GB18030 are converted by stringi
+  skip_if_not_installed("stringi")
   tmp <- tempfile(fileext = ".sas7bdat")
   bcat <- sub(".sas7bdat", ".sas7bcat", tmp, fixed = TRUE)
 
