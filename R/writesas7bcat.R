@@ -98,19 +98,24 @@ write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "window
     is_nested <- !is.na(nested[label_rows])
     text <- label[label_rows]
     width <- integer(nlabels)
+    # decimals of nested formats, 255 if there are none
+    decimals <- rep(255L, nlabels)
 
     for (i in seq_len(nlabels)) {
       if (!is_nested[i]) {
         width[i] <- nchar(text[i], type = "bytes")
         if (width[i] > 32767) stop(name, ": labels are limited to 32767 bytes")
       } else {
-        # name, width and a dot
+        # name, width, a dot and optionally decimals
         ch <- strsplit(nested[label_rows[i]], "")[[1]]
-        body <- ch[-length(ch)]
+        dot <- match(".", ch, nomatch = length(ch) + 1L)
+        body <- ch[seq_len(dot - 1L)]
+        dec <- ch[-seq_len(dot)]
         digits <- rev(cumprod(rev(body %in% 0:9))) == 1
-        if (!identical(ch[length(ch)], ".") || !any(digits) || all(digits) ||
+        if (dot > length(ch) || length(dec) > 2 || !all(dec %in% 0:9) || !any(digits) || all(digits) ||
               !all(body %in% c(LETTERS, 0:9, "_", "$")))
-          stop(name, ": nested formats must look like name and width, e.g. DATE9.")
+          stop(name, ": nested formats must look like name and width, e.g. DATE9. or DOLLAR12.2")
+        if (length(dec)) decimals[i] <- as.integer(paste(dec, collapse = ""))
         width[i] <- as.integer(paste(body[digits], collapse = ""))
         text[i] <- paste(body[!digits], collapse = "")
       }
@@ -207,7 +212,7 @@ write.sas7bcat <- function(x, filepath, platform = c("linux", "windows", "window
       stop(name, ": ranges overlap, set attr(, \"multilabel\") to TRUE if this is intended")
 
     formats[[length(formats) + 1]] <- list(
-      name = name, label = text, nested = is_nested, width = width,
+      name = name, label = text, nested = is_nested, width = width, decimals = decimals,
       index = as.integer(label_index[ord]), flags = as.integer(flags[ord]),
       lo = lo, hi = hi, lo_tag = lo_tag, hi_tag = hi_tag,
       other = any(other), multilabel = multilabel, fuzz = as.double(fuzz)

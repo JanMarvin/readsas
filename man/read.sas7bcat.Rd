@@ -2,15 +2,22 @@
 % Please edit documentation in R/readsas7bcat.R
 \name{read.sas7bcat}
 \alias{read.sas7bcat}
+\alias{print.sas7bcat}
 \title{read.sas7bcat}
 \usage{
 read.sas7bcat(file, encoding = NULL)
+
+\method{print}{sas7bcat}(x, ...)
 }
 \arguments{
 \item{file}{file to read}
 
 \item{encoding}{encoding of the strings, used if the catalog does not record
 one. By default such strings are returned as stored.}
+
+\item{x}{a catalog read by \code{read.sas7bcat()}}
+
+\item{...}{unused}
 }
 \value{
 A named list with one data frame per format. Names of character
@@ -20,10 +27,19 @@ for all remaining values. \code{missing} holds numeric missing values such as \c
 or \code{.A}. If a format refers to another format, \code{label} is missing and \code{nested}
 contains its name. The tolerance used for numeric values is stored in the
 attribute \code{fuzz}, multilabel formats have the attribute \code{multilabel}.
+
+The attributes of the result hold what is not a value format. \code{pictures} is a
+list of picture formats, with the template in \code{label} and the columns \code{prefix},
+\code{fill}, \code{mult} (multiplier), \code{decsep}, \code{dig3sep} and \code{datatype}. Pictures which
+round have the attribute \code{round}. \code{informats} is a list of informats, where
+\code{start} and \code{end} are the input and \code{label} is the resulting value. \code{special}
+is used for \verb{_same_}, \verb{_error_} and missing results. \code{entries} lists the names
+and types of all other catalog entries, their content is not read.
 }
 \description{
 reads the value labels of a SAS format catalog (sas7bcat).
-Informats, picture formats and other catalog entries are skipped.
+Picture formats and informats are returned for information only, they are
+neither applied by \code{\link[=read.sas]{read.sas()}} nor written by \code{\link[=write.sas7bcat]{write.sas7bcat()}}.
 }
 \examples{
 \dontrun{

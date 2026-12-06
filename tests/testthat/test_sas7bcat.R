@@ -4,7 +4,7 @@ test_that("format catalogs are read", {
 
   res <- read.sas7bcat(fmt)
 
-  # informats and picture formats are skipped
+  # informats and picture formats are no value formats
   expect_false(any(c("INF", "@INF", "PCT") %in% names(res)))
   expect_true(all(c("NUM", "$CHR", "A_FORMAT_NAME_WITH_32_CHARACTERS") %in% names(res)))
 
@@ -137,11 +137,13 @@ test_that("written catalogs are read back", {
     for (fl in c("formats.sas7bcat", "formats_ranges.sas7bcat")) {
       res <- read.sas7bcat(system.file("extdata", fl, package = "readsas"))
       write.sas7bcat(res, tmp, platform = platform)
-      expect_identical(read.sas7bcat(tmp), res)
+      # only value formats are written
+      attributes(res) <- attributes(res)["names"]
+      expect_identical(unclass(read.sas7bcat(tmp)), res)
     }
 
     write.sas7bcat(list(), tmp, platform = platform)
-    expect_equal(unname(read.sas7bcat(tmp)), list())
+    expect_equal(unname(unclass(read.sas7bcat(tmp))), list())
 
     write.sas7bcat(many, tmp, platform = platform)
     res <- read.sas7bcat(tmp)
@@ -227,5 +229,62 @@ test_that("invalid formats are not written", {
 
   write.sas7bcat(list(a = ok), tmp)
   expect_error(write.sas7bcat(list(a = ok), tmp, overwrite = FALSE), "already exists")
+
+})
+
+test_that("picture formats and informats are read", {
+
+  res <- read.sas7bcat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
+  expect_length(res, 0)
+
+  pic <- attr(res, "pictures")
+  expect_equal(sort(names(pic)), c("PDT", "PEXCL", "PMULTI", "PNEST", "PROUND", "PSEP", "PTIME", "PTRUNC"))
+  expect_true(attr(pic$PROUND, "round"))
+  expect_null(attr(pic$PTRUNC, "round"))
+  expect_true(attr(pic$PMULTI, "multilabel"))
+  expect_equal(c(pic$PSEP$decsep, pic$PSEP$dig3sep, pic$PSEP$label), c(",", ".", "000.000.009,99"))
+  expect_equal(pic$PSEP$mult, 100)
+  expect_equal(c(pic$PDT$datatype, pic$PTIME$datatype), c("datetime", "time"))
+  expect_equal(pic$PEXCL$prefix, c("<", ""))
+  expect_equal(pic$PEXCL$fill, c("#", " "))
+  expect_equal(pic$PNEST$nested, c(NA, "DOLLAR12.2"))
+
+  inf <- attr(res, "informats")
+  expect_equal(sort(names(inf)), c("$CINF", "$CNEST", "$CSAME", "NINF", "NJUST", "NNEST", "NRNG", "NSAME"))
+  expect_equal(inf$NINF$start, c("high", "low", "mid", NA))
+  expect_equal(inf$NINF$label, c(3, 1, 2, NA))
+  expect_equal(inf$NINF$special, c(NA, NA, NA, "."))
+  expect_equal(inf$NRNG$start, c(-Inf, 1, 5, NA))
+  expect_equal(inf$NRNG$label, c(NA, 10, 20, NA))
+  expect_equal(inf$NRNG$special, c(".A", NA, NA, "_error_"))
+  expect_equal(inf$NSAME$special, c(".", "_same_", NA, "._", "_same_"))
+  expect_equal(inf$NJUST$label, c(-1.5, 1e10))
+  expect_equal(inf$NNEST$nested, c(NA, "COMMA9."))
+  expect_equal(inf[["$CINF"]]$label, c("first", "alpha", "beta", "z"))
+  expect_equal(inf[["$CSAME"]]$special, c("_same_", NA, "_error_"))
+  expect_equal(inf[["$CNEST"]]$nested, c(NA, "$UPCASE8."))
+
+})
+
+test_that("nested formats with decimals are written", {
+
+  tmp <- tempfile(fileext = ".sas7bcat")
+  x <- list(a = data.frame(start = 1:2, label = NA_character_, nested = c("DOLLAR12.2", "COMMA9.")))
+  write.sas7bcat(x, tmp)
+  expect_equal(read.sas7bcat(tmp)$A$nested, c("DOLLAR12.2", "COMMA9."))
+
+})
+
+test_that("catalogs are printed", {
+
+  res <- read.sas7bcat(system.file("extdata", "formats_informats.sas7bcat", package = "readsas"))
+  out <- capture.output(print(res))
+  expect_match(out[1], "0 value formats, 8 picture formats, 8 informats")
+  expect_true(any(grepl("NINF", out)))
+  expect_length(out, 19)
+
+  res <- read.sas7bcat(system.file("extdata", "formats.sas7bcat", package = "readsas"))
+  expect_s3_class(res, "sas7bcat")
+  capture.output(expect_identical(print(res), res))
 
 })

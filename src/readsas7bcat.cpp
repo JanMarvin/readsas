@@ -56,6 +56,7 @@ static SEXP cat_key(const std::string& key) {
 
 struct CatEntry {
   std::string name;
+  bool informat = false;
   uint64_t page = 0;
   uint64_t off = 0;
 };
@@ -97,6 +98,8 @@ Rcpp::List readsas7bcat(const std::string filePath) {
   std::set<uint64_t> visited_pages;
   std::vector<CatEntry> entries;
   std::map<std::string, size_t> entry_index;
+  // entries which are neither formats nor informats
+  std::vector<std::string> other_types, other_names;
 
   while (!todo.empty()) {
     uint64_t const page = todo.back();
@@ -127,17 +130,29 @@ Rcpp::List readsas7bcat(const std::string filePath) {
         uint64_t const pos = page_size - i * record_size;
 
         std::string const type = drop_nul(cat_bytes(pg, pos, 8));
-        if (type != "FORMAT  " && type != "FORMATC ") continue;
+        bool const informat = type == "INFMT   " || type == "INFMTC  ";
+        std::string const entry_name = drop_nul(cat_bytes(pg, pos + 8, 32));
+        if (!informat && type != "FORMAT  " && type != "FORMATC ") {
+          // SYSRESR is the internal bitmap of the catalog
+          if (type != "SYSRESR ") {
+            other_types.push_back(type);
+            other_names.push_back(entry_name);
+          }
+          continue;
+        }
 
         CatEntry entry;
-        entry.name = drop_nul(cat_bytes(pg, pos + 8, 32));
-        if (type == "FORMATC ") entry.name = "$" + entry.name;
+        entry.name = entry_name;
+        entry.informat = informat;
+        if (type == "FORMATC " || type == "INFMTC  ") entry.name = "$" + entry.name;
         entry.page = cat_uint(pg, pos + 40, ptr);
         entry.off = cat_uint(pg, pos + 40 + ptr, 2);
 
-        std::map<std::string, size_t>::iterator const found = entry_index.find(entry.name);
+        // a format and an informat can share their name
+        std::string const key = (informat ? "i" : "f") + entry.name;
+        std::map<std::string, size_t>::iterator const found = entry_index.find(key);
         if (found == entry_index.end()) {
-          entry_index[entry.name] = entries.size();
+          entry_index[key] = entries.size();
           entries.push_back(entry);
         } else {
           entries[found->second] = entry;
@@ -202,29 +217,68 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     if (next > block.size() || headers.empty())
       Rcpp::stop("invalid catalog entry: %s", cname);
 
-    // picture formats store templates instead of labels
-    bool picture = false;
-    for (size_t i = 0; i < labels.size(); ++i)
-      if (cat_uint(block, labels[i].start, 2) == 12) picture = true;
-    if (picture) continue;
+    // the first byte of a label record is its kind: 5 value of a numeric informat,
+    // 6 text, 7 value of a character informat, 9 nested format, 12 picture
+    bool picture = false, numeric_values = false;
+    for (size_t i = 0; i < labels.size(); ++i) {
+      uint64_t const kind = cat_uint(block, labels[i].start, 1);
+      if (kind == 12) picture = true;
+      if (kind == 5) numeric_values = true;
+    }
+    bool const informat = entries[e].informat;
 
     R_xlen_t const nlabels = static_cast<R_xlen_t>(labels.size());
-    Rcpp::CharacterVector label(nlabels), nested(nlabels);
+    Rcpp::CharacterVector label(nlabels, NA_STRING), nested(nlabels, NA_STRING);
+    // only used by informats
+    Rcpp::NumericVector value(nlabels, NA_REAL);
+    Rcpp::CharacterVector special(nlabels, NA_STRING);
+    // only used by picture formats
+    Rcpp::CharacterVector prefix(nlabels, NA_STRING), fill(nlabels, NA_STRING), decsep(nlabels, NA_STRING);
+    Rcpp::CharacterVector dig3sep(nlabels, NA_STRING), datatype(nlabels, NA_STRING);
+    Rcpp::NumericVector mult(nlabels, NA_REAL);
 
     for (R_xlen_t i = 0; i < nlabels; ++i) {
       uint64_t const pos = labels[static_cast<size_t>(i)].start;
-      uint64_t const width = cat_uint(block, pos + 2, 2);
-      if (cat_uint(block, pos, 2) == 0xff09) {
+      uint64_t const kind = cat_uint(block, pos, 1);
+      uint64_t const flag = cat_uint(block, pos + 1, 1);
+
+      if (kind == 9) {
+        // the second byte holds the decimals, 255 if none were given
         std::string target = drop_nul(cat_bytes(block, pos + 8, 32));
         size_t const first = target.find_first_not_of(" \t\r\n");
         size_t const last = target.find_last_not_of(" \t\r\n");
         target = first == std::string::npos ? "" : target.substr(first, last - first + 1);
-        target += std::to_string(width) + ".";
+        target += std::to_string(cat_uint(block, pos + 2, 2)) + ".";
+        if (flag != 255) target += std::to_string(flag);
         SET_STRING_ELT(nested, i, cat_string(target));
-        SET_STRING_ELT(label, i, NA_STRING);
+      } else if (informat && (flag == 1 || flag == 2)) {
+        SET_STRING_ELT(special, i, Rf_mkChar(flag == 1 ? "_same_" : "_error_"));
+      } else if (kind == 5) {
+        uint64_t const bits = cat_uint(block, pos + 2, 8);
+        double number = 0;
+        std::memcpy(&number, &bits, sizeof(double));
+        uint64_t const tag = (bits >> 40) & 0xff;
+        if (std::isnan(number) && tag >= 0xe4) {
+          // missing values: 255 is ._, 254 is ., 253 and below are .A to .Z
+          std::string text = tag == 255 ? "._" : ".";
+          if (tag < 254) text += static_cast<char>('A' + (253 - tag));
+          SET_STRING_ELT(special, i, cat_string(text));
+        } else {
+          value[i] = number;
+        }
+      } else if (kind == 12) {
+        // the flag is the date type, the prefix is stored behind the template
+        if (flag >= 1 && flag <= 3)
+          SET_STRING_ELT(datatype, i, Rf_mkChar(flag == 1 ? "date" : flag == 2 ? "time" : "datetime"));
+        SET_STRING_ELT(fill, i, cat_string(cat_bytes(block, pos + 2, 1)));
+        SET_STRING_ELT(decsep, i, cat_string(cat_bytes(block, pos + 3, 1)));
+        SET_STRING_ELT(dig3sep, i, cat_string(cat_bytes(block, pos + 4, 1)));
+        uint64_t const bits = cat_uint(block, pos + 20, 8);
+        std::memcpy(&mult[i], &bits, sizeof(double));
+        SET_STRING_ELT(prefix, i, cat_string(cat_bytes(block, pos + 29 + cat_uint(block, pos + 6, 2), cat_uint(block, pos + 8, 2))));
+        SET_STRING_ELT(label, i, cat_string(cat_bytes(block, pos + 29, cat_uint(block, pos + 12, 2))));
       } else {
-        SET_STRING_ELT(label, i, cat_string(cat_bytes(block, pos + 4, width)));
-        SET_STRING_ELT(nested, i, NA_STRING);
+        SET_STRING_ELT(label, i, cat_string(cat_bytes(block, pos + 4, cat_uint(block, pos + 2, 2))));
       }
     }
 
@@ -242,7 +296,13 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       flags.push_back(cat_uint(block, ranges[i].start + 1, 1));
     }
 
-    bool const is_chr = !name.empty() && name[0] == '$';
+    // informats read text, unless all of their ranges are numeric
+    bool is_chr = !name.empty() && name[0] == '$';
+    if (informat) {
+      is_chr = false;
+      for (size_t i = 0; i < ranges.size(); ++i)
+        if (cat_uint(block, ranges[i].start, 1) != 1) is_chr = true;
+    }
 
     // the layout of character ranges is unknown for 32 bit catalogs
     if (is_chr && win32) {
@@ -265,12 +325,23 @@ Rcpp::List readsas7bcat(const std::string filePath) {
 
     Rcpp::CharacterVector label_col(nrow), nested_col(nrow), missing(nrow);
     Rcpp::LogicalVector start_excl(nrow), end_excl(nrow), other(nrow);
+    Rcpp::NumericVector value_col(nrow);
+    Rcpp::CharacterVector special_col(nrow), prefix_col(nrow), fill_col(nrow), decsep_col(nrow), dig3sep_col(nrow), datatype_col(nrow);
+    Rcpp::NumericVector mult_col(nrow);
 
     for (R_xlen_t i = 0; i < nrow; ++i) {
       R_xlen_t const idx = index[static_cast<size_t>(i)];
       SET_STRING_ELT(label_col, i, STRING_ELT(label, idx));
       SET_STRING_ELT(nested_col, i, STRING_ELT(nested, idx));
       SET_STRING_ELT(missing, i, NA_STRING);
+      value_col[i] = value[idx];
+      SET_STRING_ELT(special_col, i, STRING_ELT(special, idx));
+      SET_STRING_ELT(prefix_col, i, STRING_ELT(prefix, idx));
+      SET_STRING_ELT(fill_col, i, STRING_ELT(fill, idx));
+      SET_STRING_ELT(decsep_col, i, STRING_ELT(decsep, idx));
+      SET_STRING_ELT(dig3sep_col, i, STRING_ELT(dig3sep, idx));
+      SET_STRING_ELT(datatype_col, i, STRING_ELT(datatype, idx));
+      mult_col[i] = mult[idx];
       other[i] = i >= n;
       if (i < n) {
         start_excl[i] = (flags[static_cast<size_t>(i)] & 4) != 0;
@@ -367,13 +438,14 @@ Rcpp::List readsas7bcat(const std::string filePath) {
 
     // tolerance used to match numeric values
     double fuzz = NA_REAL;
-    if (!is_chr) {
+    if (!is_chr && !informat) {
       uint64_t const bits = cat_uint(block, header + (u64 ? 56 : win32 ? 40 : 48), 8);
       std::memcpy(&fuzz, &bits, sizeof(double));
     }
-    bool const multilabel = (cat_uint(block, header + (u64 ? 128 : win32 ? 88 : 104), 1) & 16) != 0;
+    uint64_t const options = cat_uint(block, header + (u64 ? 128 : win32 ? 88 : 104), 1);
+    bool const multilabel = (options & 16) != 0;
 
-    Rcpp::List const columns = Rcpp::List::create(
+    Rcpp::List columns = Rcpp::List::create(
       Rcpp::Named("start") = start_col,
       Rcpp::Named("end") = end_col,
       Rcpp::Named("label") = label_col,
@@ -383,12 +455,27 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       Rcpp::Named("missing") = missing,
       Rcpp::Named("nested") = nested_col
     );
+    if (informat) {
+      if (numeric_values) columns["label"] = value_col;
+      columns["special"] = special_col;
+    }
+    if (picture) {
+      columns["prefix"] = prefix_col;
+      columns["fill"] = fill_col;
+      columns["mult"] = mult_col;
+      columns["decsep"] = decsep_col;
+      columns["dig3sep"] = dig3sep_col;
+      columns["datatype"] = datatype_col;
+    }
 
     format_names.push_back(name);
     formats.push_back(Rcpp::List::create(
       Rcpp::Named("data") = columns,
       Rcpp::Named("fuzz") = fuzz,
-      Rcpp::Named("multilabel") = multilabel
+      Rcpp::Named("multilabel") = multilabel,
+      Rcpp::Named("kind") = informat ? "informat" : picture ? "picture" : "format",
+      Rcpp::Named("numeric") = !is_chr,
+      Rcpp::Named("round") = picture && (options & 1) != 0
     ));
   }
 
@@ -399,6 +486,13 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     SET_STRING_ELT(res_names, static_cast<R_xlen_t>(i), cat_string(format_names[i]));
   }
   res.attr("names") = res_names;
+  Rcpp::CharacterVector types_out(static_cast<R_xlen_t>(other_types.size())), names_out(static_cast<R_xlen_t>(other_types.size()));
+  for (size_t i = 0; i < other_types.size(); ++i) {
+    SET_STRING_ELT(types_out, static_cast<R_xlen_t>(i), cat_string(other_types[i].substr(0, other_types[i].find_last_not_of(' ') + 1)));
+    SET_STRING_ELT(names_out, static_cast<R_xlen_t>(i), cat_string(other_names[i]));
+  }
+  res.attr("other_types") = types_out;
+  res.attr("other_names") = names_out;
   res.attr("encoding") = static_cast<int>(static_cast<uint8_t>(cat[70]));
 
   return res;

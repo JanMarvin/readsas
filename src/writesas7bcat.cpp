@@ -135,6 +135,7 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
     Rcpp::CharacterVector const label = fmt["label"];
     Rcpp::LogicalVector const nested = fmt["nested"];
     Rcpp::IntegerVector const width = fmt["width"];
+    Rcpp::IntegerVector const decimals = fmt["decimals"];
 
     std::vector<std::string> label_records;
     int default_width = 1;
@@ -145,7 +146,7 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
       std::string record;
       if (nested[i]) {
         has_nested = true;
-        add_uint(record, 0xff09, 2);
+        add_uint(record, 9 + 256 * static_cast<uint64_t>(decimals[i]), 2);
         add_uint(record, static_cast<uint64_t>(width[i]), 2);
         add_uint(record, 0, 4);
         record += padded(text, 32);
