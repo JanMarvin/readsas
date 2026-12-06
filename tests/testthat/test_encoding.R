@@ -8,15 +8,15 @@ test_that("single byte encodings are converted by readsas", {
   # euro sign and umlaut in windows-1252
   bytes <- rawToChar(as.raw(c(0x80, 0x20, 0xe4)))
   got <- readsas:::recode_strings(bytes, "windows-1252", TRUE, TRUE)
-  expect_identical(as.character(got), "€ ä")
+  expect_identical(as.character(got), "\u20ac \u00e4")
   expect_identical(Encoding(got), "UTF-8")
   expect_identical(attr(got, "replaced"), 0L)
 
   # and back, characters missing in the encoding give NA or the substitute byte
-  back <- readsas:::recode_strings(c("€ ä", "東", "abc", NA), "windows-1252", FALSE, FALSE)
+  back <- readsas:::recode_strings(c("\u20ac \u00e4", "\u6771", "abc", NA), "windows-1252", FALSE, FALSE)
   expect_identical(charToRaw(back[1]), as.raw(c(0x80, 0x20, 0xe4)))
   expect_identical(back[2:4], c(NA, "abc", NA))
-  sub <- readsas:::recode_strings("東", "windows-1252", FALSE, TRUE)
+  sub <- readsas:::recode_strings("\u6771", "windows-1252", FALSE, TRUE)
   expect_identical(charToRaw(sub), as.raw(0x1a))
 
   # EBCDIC keeps no ASCII byte
@@ -28,7 +28,7 @@ test_that("invalid UTF-8 is replaced", {
 
   bytes <- rawToChar(as.raw(c(0x41, 0xc3, 0x28, 0xe2, 0x82, 0x42, 0xff)))
   got <- readsas:::recode_strings(bytes, "UTF-8", TRUE, TRUE)
-  expect_identical(as.character(got), "A�(�B�")
+  expect_identical(as.character(got), "A\ufffd(\ufffdB\ufffd")
   expect_identical(attr(got, "replaced"), 1L)
 
   # in a data file
@@ -41,13 +41,13 @@ test_that("invalid UTF-8 is replaced", {
   writeBin(raw, fl)
 
   expect_warning(got <- read.sas(fl), "1 strings contained bytes not valid in UTF-8")
-  expect_identical(got$x, c("A�(�B�", "ok"))
+  expect_identical(got$x, c("A\ufffd(\ufffdB\ufffd", "ok"))
 })
 
 test_that("aliases of encodings are found without stringi", {
 
   fl <- tempfile(fileext = ".sas7bdat")
-  df <- data.frame(x = c("Müller", "plain"))
+  df <- data.frame(x = c("M\u00fcller", "plain"))
 
   for (alias in c("latin9", "cp850", "utf8", "x-iso-8859-11")) {
     expected <- c(latin9 = "ISO-8859-15", cp850 = "IBM850", utf8 = "UTF-8",

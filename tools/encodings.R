@@ -43,7 +43,7 @@ for (e in names) {
   stopifnot(length(preferred) <= 16)
   preferred <- c(preferred, rep(0L, 16 - length(preferred)))
 
-  substitute <- as.integer(suppressWarnings(stri_encode("一", "UTF-8", e, to_raw = TRUE))[[1]])
+  substitute <- as.integer(suppressWarnings(stri_encode("\u4e00", "UTF-8", e, to_raw = TRUE))[[1]])
   stopifnot(length(substitute) == 1)
 
   bits <- vapply(0:3, function(w) {
