@@ -25,11 +25,12 @@ recode_strings <- function(x, encoding, into_utf8, substitute) {
 #' @param rids sorted record references of an index (page * 65536 + record)
 #' @param recode convert strings to UTF-8, if the encoding is known here
 #' @param keep_missing keep the type of the missing values in the attribute mtype
+#' @param threads number of threads used to read the rows
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode = FALSE, keep_missing = FALSE) {
-    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode, keep_missing)
+readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode = FALSE, keep_missing = FALSE, threads = 1L) {
+    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode, keep_missing, threads)
 }
 
 readsas7bcat <- function(filePath) {

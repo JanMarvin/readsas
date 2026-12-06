@@ -9,7 +9,10 @@
 
 #include "sas.h"
 
-std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
+// without warn, a row of the wrong size is reported in mismatch instead of a warning.
+// Reading in threads requires this, warnings are only possible in the main thread
+std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr,
+                     bool warn = true, size_t* mismatch = nullptr) {
     // writing into a string of the final size is faster than appending to it.
     // total counts all bytes of the row, even those which do not fit
     size_t const size = static_cast<size_t>(reslen);
@@ -104,13 +107,18 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
         }
     }
 
-    if (total != size)
-        Rcpp::warning("SASYZCRL: string size %d != %d\n", total, reslen);
+    if (total != size) {
+        if (warn)
+            Rcpp::warning("SASYZCRL: string size %d != %d\n", total, reslen);
+        else if (mismatch != nullptr)
+            *mismatch = total;
+    }
 
     return res;
 }
 
-std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
+std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr,
+                     bool warn = true, size_t* mismatch = nullptr) {
     size_t const size = static_cast<size_t>(reslen);
     std::string res(size, '\0');
     size_t total = 0;
@@ -198,8 +206,12 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
         }
     }
 
-    if (total != size)
-        Rcpp::warning("SASYZCR2 mismatch: %d != %d", total, reslen);
+    if (total != size) {
+        if (warn)
+            Rcpp::warning("SASYZCR2 mismatch: %d != %d", total, reslen);
+        else if (mismatch != nullptr)
+            *mismatch = total;
+    }
 
     return res;
 }
