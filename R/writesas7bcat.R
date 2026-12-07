@@ -19,7 +19,8 @@
 #' `end_excl` and `other` default to `FALSE`, `missing` and `nested` to `NA`. For
 #' numeric formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA`
 #' is. The attribute `fuzz` of a numeric format defaults to `1e-12`. Overlapping
-#' ranges require the attribute `multilabel` to be `TRUE`.
+#' ranges require the attribute `multilabel` to be `TRUE`. The ranges are sorted, unless the
+#' attribute `notsorted` is `TRUE`.
 #' @param filepath path of the file to write
 #' @param platform the platform the catalog is written for
 #' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
@@ -28,6 +29,9 @@
 #' @param encoding encoding of labels and character values, see [write_sas()]. It has to match the
 #' encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
 #' name to [read_cat()].
+#' @param sequential if `TRUE` a sequential catalog is written, as SAS writes with its tape
+#' engine (`V9TAPE`). It is the default for the extension `.sas7scat`. SAS can only use the
+#' formats after copying the catalog to a disk library. Only written for 64 bit Linux.
 #' @return Nothing, the file is written.
 #' @seealso [read_cat()], [write_sas()]
 #'
@@ -52,9 +56,11 @@
 #'
 #' @export
 write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
-                           encoding = "UTF-8") {
+                           encoding = "UTF-8", sequential = endsWith(tolower(filepath), ".sas7scat")) {
 
   platform <- match.arg(platform)
+  if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
+  if (sequential && platform != "linux") stop("sequential catalogs are only written for linux")
   to <- sas_write_encoding(encoding)$name
   filepath <- path.expand(filepath)
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
@@ -142,6 +148,7 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
     flags <- start_excl[use] * 4L + end_excl[use] * 8L
     fuzz <- 0
     multilabel <- FALSE
+    notsorted <- isTRUE(attr(df, "notsorted"))
     lo_tag <- hi_tag <- NULL
 
     if (is_chr) {
@@ -179,6 +186,8 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
                             (b[prev] == a[prev + 1] & !end_excl[use][ord][prev] & !start_excl[use][ord][prev + 1]))
       }
 
+      # ranges of notsorted formats keep their order
+      if (notsorted) ord <- seq_len(m)
       lo <- lo[ord]
       hi <- hi[ord]
 
@@ -220,6 +229,7 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
                                (b[prev] == a[prev + 1] & !end_excl[use][ord][prev] & !start_excl[use][ord][prev + 1])))
       }
 
+      if (notsorted) ord <- seq_len(m)
       lo <- lo[ord]
       hi <- hi[ord]
       lo_tag <- lo_tag[ord]
@@ -234,11 +244,18 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
       name = name, label = text, nested = is_nested, width = width, decimals = decimals,
       index = as.integer(label_index[ord]), flags = as.integer(flags[ord]),
       lo = lo, hi = hi, lo_tag = lo_tag, hi_tag = hi_tag,
-      other = any(other), multilabel = multilabel, fuzz = as.double(fuzz)
+      other = any(other), multilabel = multilabel, notsorted = notsorted, fuzz = as.double(fuzz)
     )
   }
 
-  out <- writesas7bcat(formats, platform, as_datetime(Sys.time()))
+  # the member name of a sequential catalog, the name of the file if it is a valid one
+  member <- toupper(basename(filepath))
+  if (endsWith(member, ".SAS7SCAT")) member <- substr(member, 1, nchar(member) - 9)
+  chars <- strsplit(member, "")[[1]]
+  if (!length(chars) || length(chars) > 32 || !all(chars %in% c(LETTERS, 0:9, "_")) || chars[1] %in% 0:9)
+    member <- "FORMATS"
+
+  out <- writesas7bcat(formats, platform, as_datetime(Sys.time()), sequential, member)
 
   target <- filepath
   replace <- !in_place && file.exists(filepath)

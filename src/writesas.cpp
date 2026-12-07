@@ -298,7 +298,8 @@ uint32_t password_hash(const std::string& pw) {
 void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
-              Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath) {
+              Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath,
+              bool sequential) {
 
   uint8_t const encoding = static_cast<uint8_t>(encoding32);
   uint32_t const k = static_cast<uint32_t>(dat.size());
@@ -341,6 +342,15 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   }
   if (any_numeric)
     rowlength = (rowlength + 7) / 8 * 8;
+
+  // rows of sequential files hold the columns in their order, without padding
+  if (sequential) {
+    rowlength = 0;
+    for (uint32_t i = 0; i < k; ++i) {
+      col_offset[i] = rowlength;
+      rowlength += static_cast<uint64_t>(colwidth[static_cast<R_xlen_t>(i)]);
+    }
+  }
 
   // a page has to hold at least one row
   uint64_t const min_page_size = page_header + 2 * pointer_size + rowlength;
@@ -963,6 +973,242 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     // #nocov end
   }
 
+  /* Sequential (tape) files have no pages. After the header follows a stream cut
+   * into blocks, see the reader: items of a length word and as many bytes, a length
+   * word never spans two blocks. The metadata is built here, the rows follow it.
+   */
+  uint64_t const seq_block = 131072;
+  std::string seq_meta;
+  uint64_t seq_blocks = 0;
+
+  auto seq_word = [&](std::string &out, uint64_t start, int64_t value) {
+    uint64_t const pos = start + out.size();
+    if (seq_block - pos % seq_block < 8)
+      out.append(static_cast<size_t>(seq_block - pos % seq_block), '\0');
+    std::string bytes(8, '\0');
+    put<int64_t>(bytes, 0, value);
+    out += bytes;
+  };
+  auto seq_item = [&](std::string &out, const std::string &bytes) {
+    seq_word(out, 0, static_cast<int64_t>(bytes.size()));
+    out += bytes;
+  };
+
+  if (sequential) {
+    std::vector<std::string> names(k), labels(k), fmts(k), ifmts(k);
+    bool long_formats = false, long_informats = false, any_label = false;
+    for (uint32_t i = 0; i < k; ++i) {
+      names[i] = Rcpp::as<std::string>(nvarnames[static_cast<R_xlen_t>(i)]);
+      labels[i] = Rcpp::as<std::string>(nvarlabels[static_cast<R_xlen_t>(i)]);
+      fmts[i] = Rcpp::as<std::string>(nformats[static_cast<R_xlen_t>(i)]);
+      ifmts[i] = Rcpp::as<std::string>(ninformats[static_cast<R_xlen_t>(i)]);
+      long_formats = long_formats || fmts[i].size() > 8;
+      long_informats = long_informats || ifmts[i].size() > 8;
+      any_label = any_label || !labels[i].empty();
+    }
+
+    std::vector<std::string> declarations;
+    /* index declarations: "#IDX    ", name (32 bytes, nul padded), 40 5, 42 length
+     * of the name, 46 number of columns, 48 the columns from 1, then 2 zeros
+     */
+    for (size_t i = 0; i < index_columns.size(); ++i) {
+      std::string name = Rcpp::as<std::string>(indexnames[static_cast<R_xlen_t>(i)]);
+      if (index_columns[i].size() == 1)
+        name = names[index_columns[i][0]];
+      std::string decl(48 + 2 * index_columns[i].size() + 2, '\0');
+      decl.replace(0, 8, "#IDX    ");
+      decl.replace(8, std::min<size_t>(name.size(), 32), name.substr(0, 32));
+      put<uint16_t>(decl, 40, 5);
+      put<uint16_t>(decl, 42, static_cast<uint16_t>(name.size()));
+      put<uint16_t>(decl, 46, static_cast<uint16_t>(index_columns[i].size()));
+      for (size_t c = 0; c < index_columns[i].size(); ++c)
+        put<uint16_t>(decl, 48 + 2 * c, static_cast<uint16_t>(index_columns[i][c] + 1));
+      declarations.push_back(decl);
+    }
+
+    // member header: 40 variables, 48 row length, 56 361, 64 version (301 with
+    // long format names), 72 number and 80 summed length of the index declarations,
+    // 92 length of the data set label, 94 label
+    std::string member(352, '\0');
+    put<uint64_t>(member, 0, 352);
+    member.replace(8, 16, "XOEA            ");
+    put<uint64_t>(member, 40, k);
+    put<uint64_t>(member, 48, rowlength);
+    put<uint64_t>(member, 56, 361);
+    put<uint64_t>(member, 64, long_formats || long_informats ? 301 : 201);
+    uint64_t declared = 0;
+    for (const std::string &decl : declarations)
+      declared += decl.size();
+    put<uint64_t>(member, 72, declarations.size());
+    put<uint64_t>(member, 80, declared);
+    std::string const dslabel = dataset_label.substr(0, 256);
+    put<uint16_t>(member, 92, static_cast<uint16_t>(dslabel.size()));
+    member.replace(94, dslabel.size(), dslabel);
+    seq_meta = member;
+    // check value: the creation time XOR the 8 byte words of the member header
+    // from offset 8, SAS rejects the file if it does not match the header
+    uint64_t check = 0;
+    std::memcpy(&check, &dateval, sizeof(check));
+    for (size_t at = 8; at < member.size(); at += 8) {
+      uint64_t word = 0;
+      std::memcpy(&word, member.data() + at, sizeof(word));
+      check ^= word;
+    }
+    std::string check_bytes(8, '\0');
+    put<uint64_t>(check_bytes, 0, check);
+    seq_meta += check_bytes;
+
+    /* strings of a kind are stored in heaps of 1024 bytes: 8 unused bytes, the
+     * number of strings, the strings padded with nul bytes to 8. The offset tables
+     * refer to the strings in order, -1 for none
+     */
+    std::vector<std::string> const *kinds[4] = {&names, &labels, &fmts, &ifmts};
+    std::vector<std::vector<std::string>> heaps(4);
+    std::vector<std::string> tables(4);
+    for (size_t kind = 0; kind < 4; ++kind) {
+      std::vector<std::string> const &kind_strings = *kinds[kind];
+      for (uint32_t i = 0; i < k; ++i) {
+        std::string const &str = kind_strings[i];
+        bool const stored = kind == 0 || (kind == 1 && !str.empty()) || (kind > 1 && str.size() > 8);
+        if (!stored) {
+          // labels have entries only for the variables with one
+          if (kind != 1) {
+            std::string entry(8, '\0');
+            put<int64_t>(entry, 0, -1);
+            tables[kind] += entry;
+          }
+          continue;
+        }
+        std::string padded = str;
+        padded.resize((padded.size() + 7) / 8 * 8, '\0');
+        if (heaps[kind].empty() || heaps[kind].back().size() + padded.size() > 1024) {
+          heaps[kind].emplace_back(16, '\0');
+        }
+        std::string &heap = heaps[kind].back();
+        std::string entry(8, '\0');
+        put<int64_t>(entry, 0, static_cast<int64_t>(heap.size()));
+        tables[kind] += entry;
+        heap += padded;
+        uint64_t count = 0;
+        std::memcpy(&count, heap.data() + 8, sizeof(count));
+        put<uint64_t>(heap, 8, count + 1);
+      }
+    }
+    if (!long_formats) tables[2].clear();
+    if (!long_informats) tables[3].clear();
+
+    // column list as in data sets, without the subheader header and its tail
+    std::string list;
+    {
+      uint32_t list_slots = std::max(k * 13 / 10, 2U);
+      for (uint32_t d = 2; d * d <= list_slots; ++d) {
+        if (list_slots % d == 0) {
+          ++list_slots;
+          d = 1;
+        }
+      }
+      std::vector<int16_t> table(list_slots, 0);
+      bool hashed = true;
+      for (uint32_t i = 0; i < k && hashed; ++i) {
+        uint32_t hash = 0;
+        hashed = name_hash(names[i], encoding == 20, hash);
+        uint32_t pos = hash % list_slots;
+        uint32_t const step = std::max((hash / list_slots) % list_slots, 1U);
+        while (table[pos] != 0) {
+          table[pos] = static_cast<int16_t>(-std::abs(table[pos]));
+          pos = (pos + step) % list_slots;
+        }
+        table[pos] = static_cast<int16_t>(i + 1);
+      }
+      if (hashed) {
+        list.assign(22 + 2 * static_cast<size_t>(list_slots), '\0');
+        put<uint64_t>(list, 0, list.size());
+        put<uint16_t>(list, 8, static_cast<uint16_t>(k));
+        put<uint16_t>(list, 10, static_cast<uint16_t>(list_slots));
+        put<uint16_t>(list, 12, 1);
+        put<uint16_t>(list, 14, static_cast<uint16_t>(k));
+        for (uint32_t i = 0; i < list_slots; ++i)
+          put<int16_t>(list, 22 + 2 * static_cast<size_t>(i), table[i]);
+      }
+    }
+
+    // directory: heaps of names and labels, labels, list length, longest name and
+    // label, sum of the name lengths
+    std::string dir(56, '\0');
+    uint64_t nlabels = 0;
+    for (uint32_t i = 0; i < k; ++i)
+      if (!labels[i].empty()) ++nlabels;
+    put<uint64_t>(dir, 0, heaps[0].size());
+    put<uint64_t>(dir, 8, heaps[1].size());
+    put<uint64_t>(dir, 16, nlabels);
+    put<uint64_t>(dir, 24, list.size());
+    put<uint64_t>(dir, 32, max_name_len);
+    put<uint64_t>(dir, 40, max_label_len);
+    put<uint64_t>(dir, 48, name_len_sum);
+    seq_item(seq_meta, dir);
+
+    if (long_formats || long_informats) {
+      std::string heap_counts(64, '\0');
+      put<uint64_t>(heap_counts, 0, long_formats ? heaps[2].size() : 0);
+      put<uint64_t>(heap_counts, 8, long_informats ? heaps[3].size() : 0);
+      seq_item(seq_meta, heap_counts);
+    }
+    for (size_t kind = 0; kind < 4; ++kind)
+      if (!heaps[kind].empty() && !tables[kind].empty())
+        seq_item(seq_meta, tables[kind]);
+    for (size_t kind = 0; kind < 4; ++kind) {
+      if (tables[kind].empty())
+        continue;
+      for (std::string heap : heaps[kind]) {
+        heap.resize(1024, '\0');
+        seq_item(seq_meta, heap);
+      }
+    }
+    seq_item(seq_meta, list);
+
+    /* one record per variable: 0 "NAME", 8 / 16 length of a long format / informat
+     * name, 24 widths and decimals, 40 0x1c0 (0x180 for longer names), 48 offset,
+     * 56 and 60 width, 64 length of name and label, 68 format, 76 informat (blank
+     * padded, nul for long names), 84 type, 86 index flag, 136 number of the variable
+     */
+    for (uint32_t i = 0; i < k; ++i) {
+      std::string rec(160, '\0');
+      rec.replace(0, 4, "NAME");
+      if (fmts[i].size() > 8) put<uint32_t>(rec, 8, static_cast<uint32_t>(fmts[i].size()));
+      if (ifmts[i].size() > 8) put<uint32_t>(rec, 16, static_cast<uint32_t>(ifmts[i].size()));
+      put<uint16_t>(rec, 24, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
+      put<uint16_t>(rec, 26, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
+      put<uint16_t>(rec, 28, static_cast<uint16_t>(iwidth[static_cast<R_xlen_t>(i)]));
+      put<uint16_t>(rec, 30, static_cast<uint16_t>(idecim[static_cast<R_xlen_t>(i)]));
+      put<uint32_t>(rec, 40, names[i].size() > 8 ? 0x180U : 0x1c0U);
+      put<uint64_t>(rec, 48, col_offset[i]);
+      put<int32_t>(rec, 56, colwidth[static_cast<R_xlen_t>(i)]);
+      put<int32_t>(rec, 60, colwidth[static_cast<R_xlen_t>(i)]);
+      put<uint16_t>(rec, 64, static_cast<uint16_t>(names[i].size()));
+      put<uint16_t>(rec, 66, static_cast<uint16_t>(labels[i].size()));
+      if (fmts[i].size() <= 8) rec.replace(68, 8, fmts[i] + std::string(8 - fmts[i].size(), ' '));
+      if (ifmts[i].size() <= 8) rec.replace(76, 8, ifmts[i] + std::string(8 - ifmts[i].size(), ' '));
+      put<uint8_t>(rec, 84, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(i)]));
+      put<uint8_t>(rec, 86, static_cast<uint8_t>(indexed_flag[i]));
+      put<uint16_t>(rec, 136, static_cast<uint16_t>(i + 1));
+      seq_item(seq_meta, rec);
+    }
+
+    for (const std::string &decl : declarations)
+      seq_item(seq_meta, decl);
+
+    seq_word(seq_meta, 0, -2);
+
+    // the rows follow, then -1. The last block is filled up
+    uint64_t stream_end = seq_meta.size();
+    for (uint32_t r = 0; r <= n; ++r) {
+      if (seq_block - stream_end % seq_block < 8)
+        stream_end += seq_block - stream_end % seq_block;
+      stream_end += 8 + (r < n ? rowlength : 0);
+    }
+    seq_blocks = (stream_end + seq_block - 1) / seq_block;
+  }
+
   std::fstream sas (filePath, std::ios::out | std::ios::binary);
   if (!sas.is_open())
     Rcpp::stop("could not open file for writing");
@@ -976,11 +1222,14 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   double created = dateval, created2 = 0;
   double modified = dateval, modified2 = 0;
   double thrdts = dateval;
-  uint32_t pageseqnum32 = page_mask;
+  // sequential files have no pages, SAS writes a page mask of 0
+  uint32_t pageseqnum32 = sequential ? 0 : page_mask;
 
   int32_t
   mn1 = 0, mn2 = 0, mn3 = 0, mn4 = 1619126978, mn5 = -820964173,
     mn6 = 561853, mn7 = -1942894839, mn8 = 286269208;
+  // byte 15 is 0x70 in sequential files
+  if (sequential) mn4 = 1887562434;
 
   // magic number
   writebin(mn1, sas, 0);
@@ -1086,6 +1335,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   std::string sasfile = "SAS FILE";
   writestr(sasfile, static_cast<int32_t>(sasfile.size()), sas);
 
+  // sequential files have no data set name: 32 blanks, then zeros
+  if (sequential) dataset = std::string(32, ' ') + std::string(32, '\0');
   dataset.resize(64, ' ');
   writestr(dataset, 64, sas);
 
@@ -1103,13 +1354,20 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(created2, sas, swapit);
   writebin(modified2, sas, swapit);
 
-  writebin(headersize, sas, swapit);
-  writebin(static_cast<int32_t>(page_size), sas, swapit);
+  if (sequential) {
+    headersize = static_cast<int32_t>(seq_block);
+    writebin(headersize, sas, swapit);
+    writebin(static_cast<int32_t>(seq_block), sas, swapit);
+    writebin(static_cast<int64_t>(seq_blocks), sas, swapit);
+  } else {
+    writebin(headersize, sas, swapit);
+    writebin(static_cast<int32_t>(page_size), sas, swapit);
 
-  if (bit32)
-    writebin(static_cast<int32_t>(total_pages), sas, swapit);
-  else
-    writebin(static_cast<int64_t>(total_pages), sas, swapit);
+    if (bit32)
+      writebin(static_cast<int32_t>(total_pages), sas, swapit);
+    else
+      writebin(static_cast<int64_t>(total_pages), sas, swapit);
+  }
 
   writebin(unkdub, sas, swapit);
 
@@ -1163,6 +1421,31 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   sas.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
 
   // end of header -------------------------------------------------------- //
+
+  if (sequential) {
+    std::string out = seq_meta;
+    uint64_t written = 0;
+    std::string row_bytes(static_cast<size_t>(rowlength), '\0');
+    for (uint32_t r = 0; r < n; ++r) {
+      if (r % 10000 == 0)
+        Rcpp::checkUserInterrupt();
+      put_row(row_bytes, 0, r);
+      seq_word(out, written, static_cast<int64_t>(rowlength));
+      out += row_bytes;
+      if (out.size() > 1048576) {
+        sas.write(out.data(), static_cast<std::streamsize>(out.size()));
+        written += out.size();
+        out.clear();
+      }
+    }
+    seq_word(out, written, -1);
+    out.resize(static_cast<size_t>(seq_blocks * seq_block - written), '\0');
+    sas.write(out.data(), static_cast<std::streamsize>(out.size()));
+    sas.close();
+    if (!sas)
+      Rcpp::stop("could not write file");
+    return;
+  }
 
   uint64_t row = 0;
 

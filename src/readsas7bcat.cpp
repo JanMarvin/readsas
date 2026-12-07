@@ -59,6 +59,8 @@ struct CatEntry {
   bool informat = false;
   uint64_t page = 0;
   uint64_t off = 0;
+  // the records of an entry of a sequential catalog
+  std::string records;
 };
 
 struct CatRecord {
@@ -91,6 +93,9 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     Rcpp::stop("invalid catalog directory");
   uint64_t const page_count = (cat.size() - header_size) / page_size;
 
+  // byte 15 of the magic number is 0x73 in catalogs of the sequential (tape) engine
+  bool const sequential = static_cast<uint8_t>(cat[15]) == 0x73;
+
   // The directory is a tree of pages starting at the first one
   uint64_t const page_header = u64 ? 32 : 16;
   uint64_t const record_size = 48 + ptr;
@@ -100,6 +105,94 @@ Rcpp::List readsas7bcat(const std::string filePath) {
   std::map<std::string, size_t> entry_index;
   // entries which are neither formats nor informats
   std::vector<std::string> other_types, other_names;
+
+  /* A sequential catalog is a stream after the header, cut into blocks of the
+   * page size, like a sequential data set: items of a length word and as many
+   * bytes, a length word starts in the next block if fewer than 8 bytes are
+   * left. First the library item (XLES), then for each entry an XLEOBJS item:
+   * 8 type, 44 length of the name (16 bit), 46 name. The records of the entry
+   * follow as pairs of items: {length, type} (8 bytes each) and the data. -2
+   * ends an entry, -1 the catalog.
+   */
+  if (sequential) {
+    todo.clear();
+    uint64_t const stream_size = cat.size() - header_size;
+    uint64_t at = 0;
+
+    auto word = [&](uint64_t& pos) {
+      if (page_size - pos % page_size < 8)
+        pos += page_size - pos % page_size;
+      uint64_t const value = cat_uint(cat, header_size + pos, 8);
+      pos += 8;
+      return static_cast<int64_t>(value);
+    };
+    auto item = [&](uint64_t& pos) {
+      int64_t const len = word(pos);
+      if (len < 0 || static_cast<uint64_t>(len) > stream_size - std::min(pos, stream_size))
+        Rcpp::stop("invalid sequential catalog");
+      std::string bytes = cat_bytes(cat, header_size + pos, static_cast<uint64_t>(len));
+      pos += static_cast<uint64_t>(len);
+      return bytes;
+    };
+
+    std::string const library = item(at);
+    if (library.compare(0, 4, "XLES") != 0)
+      Rcpp::stop("invalid sequential catalog");
+
+    for (;;) {
+      uint64_t next = at;
+      if (word(next) == -1)
+        break;
+      std::string const object = item(at);
+      if (object.size() < 82 || object.compare(0, 8, "XLEOBJS ") != 0)
+        Rcpp::stop("invalid sequential catalog");
+
+      std::string const type = drop_nul(object.substr(8, 8));
+      uint64_t const name_len = std::min(cat_uint(object, 44, 2), static_cast<uint64_t>(32));
+      std::string const entry_name = object.substr(46, static_cast<size_t>(name_len));
+
+      std::string records;
+      for (;;) {
+        next = at;
+        if (word(next) == -2) {
+          at = next;
+          break;
+        }
+        std::string const info = item(at);
+        uint64_t const len = cat_uint(info, 0, 8);
+        uint64_t const rtype = cat_uint(info, 8, 8);
+        std::string const data = item(at);
+        if (len != data.size() || rtype > 0xffff || len > 0xffffffff)
+          Rcpp::stop("invalid sequential catalog");
+        // records of {uint16 type, uint32 length, data}, as in catalogs on disk
+        for (uint64_t b = 0; b < 2; ++b)
+          records.push_back(static_cast<char>((rtype >> (8 * b)) & 0xff));
+        for (uint64_t b = 0; b < 4; ++b)
+          records.push_back(static_cast<char>((len >> (8 * b)) & 0xff));
+        records.append(data);
+      }
+
+      bool const informat = type == "INFMT   " || type == "INFMTC  ";
+      if (!informat && type != "FORMAT  " && type != "FORMATC ") {
+        other_types.push_back(type);
+        other_names.push_back(entry_name);
+        continue;
+      }
+      CatEntry entry;
+      entry.name = entry_name;
+      entry.informat = informat;
+      if (type == "FORMATC " || type == "INFMTC  ") entry.name = "$" + entry.name;
+      entry.records = records;
+      std::string const key = (informat ? "i" : "f") + entry.name;
+      std::map<std::string, size_t>::iterator const found = entry_index.find(key);
+      if (found == entry_index.end()) {
+        entry_index[key] = entries.size();
+        entries.push_back(entry);
+      } else {
+        entries[found->second] = entry;
+      }
+    }
+  }
 
   while (!todo.empty()) {
     uint64_t const page = todo.back();
@@ -171,34 +264,38 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     std::string const name = entries[e].name;
     const char * const cname = name.c_str();
 
-    // the directory points to a XLSR record, which points to the first block
-    if (entries[e].page < 1 || entries[e].page > page_count)
-      Rcpp::stop("invalid catalog entry: %s", cname);
-    uint64_t const xlsr = header_size + (entries[e].page - 1) * page_size + entries[e].off;
-    if (xlsr + 3 * ptr > cat.size() || cat.compare(static_cast<size_t>(xlsr), 4, "XLSR") != 0)
-      Rcpp::stop("invalid catalog entry: %s", cname);
-
-    uint64_t page = cat_uint(cat, xlsr + ptr, ptr);
-    uint64_t off = cat_uint(cat, xlsr + 2 * ptr, 2);
-
-    uint64_t const block_header = u64 ? 32 : 16;
     std::string block;
-    std::set<uint64_t> visited_blocks;
-
-    while (page > 0) {
-      if (page > page_count)
+    if (sequential) {
+      block = entries[e].records;
+    } else {
+      // the directory points to a XLSR record, which points to the first block
+      if (entries[e].page < 1 || entries[e].page > page_count)
         Rcpp::stop("invalid catalog entry: %s", cname);
-      uint64_t const pos = header_size + (page - 1) * page_size + off;
-      if (pos + block_header > cat.size() || !visited_blocks.insert(pos).second)
-        Rcpp::stop("invalid catalog entry: %s", cname);
-
-      uint64_t const len = cat_uint(cat, pos + ptr + 2, 2);
-      if (pos + block_header + len > cat.size())
+      uint64_t const xlsr = header_size + (entries[e].page - 1) * page_size + entries[e].off;
+      if (xlsr + 3 * ptr > cat.size() || cat.compare(static_cast<size_t>(xlsr), 4, "XLSR") != 0)
         Rcpp::stop("invalid catalog entry: %s", cname);
 
-      block.append(cat, static_cast<size_t>(pos + block_header), static_cast<size_t>(len));
-      page = cat_uint(cat, pos, ptr);
-      off = cat_uint(cat, pos + ptr, 2);
+      uint64_t page = cat_uint(cat, xlsr + ptr, ptr);
+      uint64_t off = cat_uint(cat, xlsr + 2 * ptr, 2);
+
+      uint64_t const block_header = u64 ? 32 : 16;
+      std::set<uint64_t> visited_blocks;
+
+      while (page > 0) {
+        if (page > page_count)
+          Rcpp::stop("invalid catalog entry: %s", cname);
+        uint64_t const pos = header_size + (page - 1) * page_size + off;
+        if (pos + block_header > cat.size() || !visited_blocks.insert(pos).second)
+          Rcpp::stop("invalid catalog entry: %s", cname);
+
+        uint64_t const len = cat_uint(cat, pos + ptr + 2, 2);
+        if (pos + block_header + len > cat.size())
+          Rcpp::stop("invalid catalog entry: %s", cname);
+
+        block.append(cat, static_cast<size_t>(pos + block_header), static_cast<size_t>(len));
+        page = cat_uint(cat, pos, ptr);
+        off = cat_uint(cat, pos + ptr, 2);
+      }
     }
 
     // records of {uint16 type, uint32 length, data}
@@ -442,8 +539,10 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       uint64_t const bits = cat_uint(block, header + (u64 ? 56 : win32 ? 40 : 48), 8);
       std::memcpy(&fuzz, &bits, sizeof(double));
     }
+    // flag 16 keeps the ranges in their order, the byte at 138 marks multilabel formats
     uint64_t const options = cat_uint(block, header + (u64 ? 128 : win32 ? 88 : 104), 1);
-    bool const multilabel = (options & 16) != 0;
+    bool const multilabel = cat_uint(block, header + (u64 ? 138 : win32 ? 98 : 114), 1) != 0;
+    bool const notsorted = (options & 16) != 0 && !multilabel;
 
     Rcpp::List columns = Rcpp::List::create(
       Rcpp::Named("start") = start_col,
@@ -473,6 +572,7 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       Rcpp::Named("data") = columns,
       Rcpp::Named("fuzz") = fuzz,
       Rcpp::Named("multilabel") = multilabel,
+      Rcpp::Named("notsorted") = notsorted,
       Rcpp::Named("kind") = informat ? "informat" : picture ? "picture" : "format",
       Rcpp::Named("numeric") = !is_chr,
       Rcpp::Named("round") = picture && (options & 1) != 0

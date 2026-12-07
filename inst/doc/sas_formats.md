@@ -768,6 +768,214 @@ same encoding are interchangeable for reading; the writer writes the first one.
 | 247 | x-MacRomania |
 
 
+# sas7sdat sequential files {#sas7sdat}
+
+
+SAS writes these files with its sequential (tape) engines, for example `V9TAPE`. On
+Unix a library of this engine is a directory, its members have the extension
+`.sas7sdat`.
+
+
+
+
+## File {#sdat_file}
+
+
+The file starts with the [header of a data set](#bdat_header), with two differences:
+byte 15 is `0x70` instead of `0x60`, the data set name is blank and the page mask is
+0. The files seen
+have a header and pages of 131072 bytes. Other sizes occur, and the page count can be
+0 if the header could not be updated once the file was written.
+
+There are no pages. Everything after the header is a single stream, cut into blocks
+of the page size. Offsets below count from the start of the stream. Integers and
+doubles use the byte order of the header, integers have 8 bytes unless noted.
+
+The stream is a sequence of items. Most items are a length word followed by as many
+bytes. A length word never spans two blocks: if fewer than 8 bytes are left in a
+block, they are filler and the word starts at the beginning of the next block. All
+other bytes continue from one block into the next, including those of rows. After
+the end marker the rest of the last block is filler.
+
+| Item                       | Content                                                    |
+|----------------------------|------------------------------------------------------------|
+| member header              | 352 bytes, no length word                                  |
+| check value                | 8 bytes, no length word, see below                         |
+| directory                  | length word 56 and 56 bytes                                |
+| heap counts                | only in version 301: length word 64 and 8 counts           |
+| offset tables              | one for each kind of strings with heaps                    |
+| string heaps               | the heaps of each kind, in the order of the tables         |
+| column list                | as in [data sets](#bdat_list), from offset 2 `il` + 8 on   |
+| variable records           | one per variable, length word 160 and 160 bytes            |
+| index declarations         | one per index, see below                                   |
+| -2                         | start of the rows, a word                                  |
+| rows                       | length word with the row length, then the row              |
+| -1                         | end of the rows, a word                                    |
+
+The number of rows is not stored; the rows are read up to the end marker.
+
+The writer writes a header and blocks of 131072 bytes with the page count, the data
+set name as 32 blanks followed by zeros, the columns of a row in their order without
+padding, as SAS does, and the column list in every file, also for a single column. It leaves the
+list out (length 0) if a name cannot be hashed, see [Column list](#bdat_list).
+
+
+## Member header {#sdat_member}
+
+
+| Offset | Size | Content                                                               |
+|--------|------|-----------------------------------------------------------------------|
+| 0      | 8    | 352, the size of the member header                                    |
+| 8      | 16   | `XOEA` and 12 blanks                                                  |
+| 40     | 8    | number of variables                                                   |
+| 48     | 8    | row length                                                            |
+| 56     | 8    | 361, unknown                                                          |
+| 64     | 8    | version: 301 if the heap counts follow the directory, else 201        |
+| 72     | 8    | number of index declarations                                          |
+| 80     | 8    | summed length of the index declarations, without length words         |
+| 92     | 2    | length of the data set label                                          |
+| 94     |      | data set label                                                        |
+
+The other bytes are 0. The check value after the member header is the creation time of
+the header (the 8 bytes of the double) XORed with the 43 words of 8 bytes of the member
+header from offset 8, in the byte order of the file. SAS reports an invalid header if
+it does not match.
+
+SAS writes version 301 if a format or informat name is longer
+than 8 bytes; whether other properties lead to it is not known.
+
+
+## Directory {#sdat_directory}
+
+
+The 56 bytes after the length word:
+
+| Offset | Content                                                                    |
+|--------|----------------------------------------------------------------------------|
+| 0      | number of heaps of the names                                               |
+| 8      | number of heaps of the labels                                              |
+| 16     | number of labels                                                           |
+| 24     | length of the column list                                                  |
+| 32     | length of the longest name                                                 |
+| 40     | length of the longest label                                                |
+| 48     | sum of the lengths of the names                                            |
+
+The heap counts of version 301 are 8 words: the number of heaps of the format names
+longer than 8 bytes, of such informat names, and 6 words which were 0.
+
+The kinds of strings are, in this order: names, labels, long format names, long
+informat names and the 6 unknown kinds. Every kind with at least one heap has an
+offset table, all tables come before the first heap. An offset table is a length word
+and one 8 byte offset per entry. The tables of the names, formats and informats have
+an entry for every variable, -1 for a variable without such a string. The table of
+the labels has an entry for every label, in the order of the variables having one.
+
+A heap is a length word, 1024, and as many bytes:
+
+| Offset | Size | Content                                                               |
+|--------|------|-----------------------------------------------------------------------|
+| 0      | 8    | unused, any value                                                     |
+| 8      | 8    | number of strings in the heap                                         |
+| 16     |      | the strings, each padded with nul bytes to a multiple of 8            |
+
+The entries of a table which are not -1 refer to the strings of the heaps of their
+kind in order: the first entries to the strings of the first heap, as many as it
+holds, the next ones to the second heap, and so on. An offset counts from the start
+of its heap after the length word. A string that does not fit into a heap starts the
+next one. The strings are not terminated, their lengths are in the variable records.
+
+
+## Variable records {#sdat_variables}
+
+
+The 160 bytes after the length word. Unlisted bytes are 0.
+
+| Offset | Size | Content                                                               |
+|--------|------|-----------------------------------------------------------------------|
+| 0      | 4    | `NAME`                                                                |
+| 8      | 4    | length of a format name longer than 8 bytes, else 0                   |
+| 16     | 4    | length of an informat name longer than 8 bytes, else 0                |
+| 24     | 2    | format width                                                          |
+| 26     | 2    | format decimals                                                       |
+| 28     | 2    | informat width                                                        |
+| 30     | 2    | informat decimals                                                     |
+| 40     | 4    | `0x1c0` if the name has at most 8 bytes, else `0x180`                 |
+| 48     | 8    | offset in the row                                                     |
+| 56     | 4    | width                                                                 |
+| 60     | 4    | width                                                                 |
+| 64     | 2    | length of the name                                                    |
+| 66     | 2    | length of the label                                                   |
+| 68     | 8    | format name, padded with blanks, nul bytes for a longer name          |
+| 76     | 8    | informat name, padded with blanks, nul bytes for a longer name        |
+| 84     | 1    | type: 1 numeric, 2 character                                          |
+| 86     | 1    | 1 if the variable has a simple index, else 0                          |
+| 136    | 4    | number of the variable, counting from 1                               |
+
+Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
+
+
+## Index declarations {#sdat_index}
+
+
+A sequential file has no index, but it keeps the declarations of the indexes of the
+data set it was copied from. SAS creates the indexes again when the data set is
+copied to a disk library. A declaration is a length word and as many bytes, 52 for
+the one simple index seen:
+
+| Offset | Size   | Content                                                         |
+|--------|--------|-----------------------------------------------------------------|
+| 0      | 8      | `#IDX` and 4 blanks                                             |
+| 8      | 32     | name of the index, nul padded                                   |
+| 40     | 2      | 5                                                               |
+| 42     | 2      | 3, unknown                                                      |
+| 46     | 2      | number of columns                                               |
+| 48     | 2 each | columns, from 1, followed by 2 zeros                            |
+
+The writer writes the length of the name at 42 and the flag at 86 of the variable
+records as in the [column attributes](#bdat_attributes) of data sets: 1 for a simple
+index, 2 for a part of a composite one. SAS 9.4 creates simple and composite indexes
+from such declarations when it copies the data set to a disk library. The meaning of
+the value at 42 and the declaration of unique indexes are not confirmed.
+
+
+## Catalogs {#scat_file}
+
+
+Sequential catalogs (`.sas7scat`) have the [header of a catalog](#bcat_file) with byte
+15 `0x73`, a header of 8192 bytes and blocks of 65536 bytes. The stream follows the
+rules of [sequential data sets](#sdat_file). Checked on one catalog written by SAS 9.4
+on 64 bit Linux, with value and picture formats, informats, and their options.
+
+| Item                     | Content                                                     |
+|--------------------------|-------------------------------------------------------------|
+| library                  | `XLES` item, once                                           |
+| entry                    | `XLEOBJS` item, then the records of the entry, then -2      |
+| -1                       | end of the catalog, a word                                  |
+
+The `XLES` item has 376 bytes: `XLES` and 4 blanks, at 8 the length of the member name
+(16 bit), at 10 the name (32 bytes, nul padded), at 42 `CATALOG `, 272 blanks from 52
+and 202 at 328 (8 bytes, unknown).
+
+The `XLEOBJS` item has 392 bytes:
+
+| Offset | Size | Content                                                               |
+|--------|------|-----------------------------------------------------------------------|
+| 0      | 8    | `XLEOBJS` and a blank                                                 |
+| 8      | 8    | entry type, e.g. `FORMAT  ` or `INFMT   `                             |
+| 16     | 8    | creation time                                                         |
+| 24     | 8    | modification time                                                     |
+| 32     | 4    | 4096, unknown                                                         |
+| 36     | 4    | length of the header record                                           |
+| 44     | 2    | length of the name                                                    |
+| 46     | 32   | name, nul padded                                                      |
+| 80     | 44   | blanks                                                                |
+| 336    | 18   | key widths as in the [XLSR records](#bcat_xlsr), with a blank          |
+| 356    | 8    | blanks                                                                |
+
+The records of an entry are those of [catalogs](#bcat_records), each as two items: 16
+bytes with the length and the type of the record (8 bytes each), then the data.
+
+
 # sas7bcat catalogs {#sas7bcat}
 
 
@@ -961,9 +1169,9 @@ Data of the header record, with t = 16 / 16 / 12:
 | summed length of the label records, each rounded up to 8 | 80 / 68 / 60     | p    |
 | summed length of the range records, each rounded up to 8 | 88 / 72 / 64     | p    |
 | key widths of start and end                             | 112 / 92 / 76     | 2 each |
-| default width, not multilabel                           | 116 / 96 / 80     | 2 each |
+| default width; 1 if the ranges are sorted              | 116 / 96 / 80     | 2 each |
 | range kind, variable length keys                        | 121 / 101 / 85    | 1 each |
-| flags, 16 multilabel, 8 nested, 4 variable length keys (not on 64 bit Windows), 2 default width over 40, 1 round | 128 / 104 / 88 | 1 |
+| flags, 16 ranges in the order of definition (multilabel or `notsorted`), 8 nested, 4 variable length keys (not on 64 bit Windows), 2 default width over 40, 1 round | 128 / 104 / 88 | 1 |
 | multilabel                                              | 138 / 114 / 98    | 1    |
 
 The record is 152 / 120 / 100 bytes long. Names longer than 8 bytes follow in full

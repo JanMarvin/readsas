@@ -63,11 +63,11 @@ password_hash <- function(pw) {
 #' @param indexpath index file to write, if there are indexes
 #' @keywords internal
 #' @noRd
-writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath) {
-    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath))
+writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential) {
+    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential))
 }
 
-writesas7bcat <- function(formats, platform, created) {
-    .Call(`_readsas_writesas7bcat`, formats, platform, created)
+writesas7bcat <- function(formats, platform, created, sequential, member) {
+    .Call(`_readsas_writesas7bcat`, formats, platform, created, sequential, member)
 }
 

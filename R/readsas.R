@@ -3,7 +3,8 @@
 #' @description Reads a sas7bdat file into a data frame. Files written by SAS on
 #' Windows, Linux and Unix, with 32 or 64 bit and either byte order, are
 #' supported, with and without compression. `file` can be the path to a file or
-#' a URL.
+#' a URL. Files of the sequential (tape) engines are read as well, such as the
+#' members of a `V9TAPE` library (`.sas7sdat`).
 #'
 #' @details Variables with a date, datetime or time format are converted to `Date`,
 #' `POSIXct` and times (text like `"02:14:13"`, or an `hms` object if the package
@@ -50,7 +51,7 @@
 #' missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
 #' result of [read_cat()] or `TRUE` for the file with the name of the data set
-#' and the extension `.sas7bcat`. Variables using one of its formats are returned
+#' and the extension `.sas7bcat` (`.sas7scat` for a `.sas7sdat` file). Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
 #' @param password the password of a protected data set. A message is printed if it matches neither
@@ -377,8 +378,10 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   if (isTRUE(catalog)) {
-    catalog <- if (endsWith(tolower(file), ".sas7bdat")) substr(file, 1, nchar(file) - 9) else file
-    catalog <- paste0(catalog, ".sas7bcat")
+    # the catalog of a sequential file is a sequential one
+    sequential <- endsWith(tolower(file), ".sas7sdat")
+    stem <- if (sequential || endsWith(tolower(file), ".sas7bdat")) substr(file, 1, nchar(file) - 9) else file
+    catalog <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
   }
 
   if (!is.null(catalog) && !isFALSE(catalog)) {

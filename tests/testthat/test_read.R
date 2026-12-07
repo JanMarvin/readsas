@@ -511,3 +511,38 @@ test_that("dotted names are the same functions", {
   expect_identical(write.sas, write_sas)
   expect_identical(write.cat, write_cat)
 })
+
+test_that("sequential files are read", {
+  # rows of numbers and strings of any length, the declaration of a simple index on Age
+  fl <- system.file("extdata", "idx.sas7sdat", package = "readsas")
+  dat <- read_sas(fl)
+  expect_equal(dim(dat), c(19L, 5L))
+  expect_equal(names(dat), c("Name", "Sex", "Age", "Height", "Weight"))
+  expect_equal(dat$Name[c(1, 19)], c("Alfred", "William"))
+  expect_equal(dat$Weight[c(1, 19)], c(112.5, 112))
+  indexes <- list("Age")
+  names(indexes) <- ""
+  expect_identical(attr(dat, "indexes"), indexes)
+
+  sel <- read_sas(fl, select.rows = c(1, 19), select.cols = c("Name", "Weight"))
+  expect_equal(sel, dat[c(1, 19), c("Name", "Weight")], ignore_attr = TRUE)
+  expect_equal(nrow(read_sas(fl, select.rows = 0)), 0)
+
+  got <- read_sas(fl, where = list(Age = 12, Sex = "M"))
+  expect_equal(got$Name, c("James", "John", "Robert"))
+
+  # names and labels in several heaps, long format and informat names
+  fl <- system.file("extdata", "wide.sas7sdat", package = "readsas")
+  dat <- read_sas(fl)
+  expect_equal(dim(dat), c(1L, 302L))
+  expect_equal(names(dat)[c(1, 127, 300:302)], c("v1", "v127", "v300", "x", "j"))
+  expect_equal(unlist(dat[1, c(1, 127, 300)]), c(v1 = 1, v127 = 127, v300 = 300))
+  labels <- attr(dat, "labels")
+  expect_equal(labels[c(15, 300, 301)], c(
+    "a fairly long label for variable number 15 to fill the string heap",
+    "a fairly long label for variable number 300 to fill the string heap",
+    ""
+  ))
+  expect_equal(attr(dat, "formats")[301], "LONGFORMATNAME.")
+  expect_equal(attr(dat, "informats")[301], "LONGINFORMATNAME.")
+})

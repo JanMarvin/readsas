@@ -344,6 +344,9 @@ Rcpp::List readsas(const char * filePath,
   std::vector<std::string> formats;
   std::vector<std::string> varnames; // (k)
 
+  // the strings of the variables of sequential files
+  std::vector<std::string> seq_names, seq_formats, seq_informats, seq_labels, seq_indexnames;
+
   // read 2* 4*4 = 32
   // 0 - 31: Magic Number
   int32_t mn1 = 0, mn2 = 0, mn3 = 0, mn4 = 0;
@@ -366,6 +369,11 @@ Rcpp::List readsas(const char * filePath,
 
   if (mn1 != 0)
     Rcpp::warning("mn1 != 0");
+
+  // byte 15 of the magic number is 0x70 in files of the sequential (tape) engine
+  unsigned char magic4[sizeof(mn4)];
+  std::memcpy(magic4, &mn4, sizeof(mn4));
+  bool const sequential = magic4[3] == 0x70;
   // End Magicnumber
 
   /*
@@ -730,8 +738,326 @@ Rcpp::List readsas(const char * filePath,
     return true;
   };
 
+  /* Sequential files (written by the tape engine) have no
+   * pages. After the header follows a single stream, cut into blocks of the page
+   * size. A length word never spans two blocks: if fewer than 8 bytes are left in
+   * a block, the word starts in the next one. Everything else continues across
+   * the blocks. The page count can be 0.
+   */
+  if (sequential) {
+
+    if (u64 != 4)
+      Rcpp::stop("sequential files of 32 bit SAS are not supported");
+
+    uint64_t const stream_size = filesize - headersize;
+    std::string block;
+    uint64_t cached = UINT64_MAX;
+
+    // copy len bytes from position at of the stream
+    auto fetch = [&](uint64_t at, char* dst, uint64_t len) {
+      while (len > 0) {
+        uint64_t const blk = at / pagesize;
+        if (blk != cached) {
+          uint64_t const start = blk * pagesize;
+          if (start >= stream_size)
+            Rcpp::stop("the sequential file ends unexpectedly");
+          block.resize(static_cast<size_t>(std::min(static_cast<uint64_t>(pagesize), stream_size - start)));
+          sas.clear();
+          sas.seekg(static_cast<std::streamoff>(headersize + start), sas.beg);
+          if (!sas.read(&block[0], static_cast<std::streamsize>(block.size())))
+            Rcpp::stop("readbin: a binary read error occurred");
+          cached = blk;
+        }
+        uint64_t const in_block = at - blk * pagesize;
+        if (in_block >= block.size())
+          Rcpp::stop("the sequential file ends unexpectedly");
+        uint64_t const take = std::min(len, static_cast<uint64_t>(block.size()) - in_block);
+        std::memcpy(dst, block.data() + in_block, static_cast<size_t>(take));
+        dst += take;
+        at += take;
+        len -= take;
+      }
+    };
+
+    // a length word, at is moved behind it
+    auto word = [&](uint64_t& at) {
+      if (pagesize - at % pagesize < 8)
+        at += pagesize - at % pagesize;
+      int64_t value = 0;
+      fetch(at, reinterpret_cast<char*>(&value), sizeof(value));
+      at += sizeof(value);
+      if (swapit) value = swap_endian(value);
+      return value;
+    };
+
+    // a length word and the bytes it counts
+    auto item = [&](uint64_t& at) {
+      int64_t const len = word(at);
+      if (len < 0 || static_cast<uint64_t>(len) > stream_size - std::min(at, stream_size))
+        Rcpp::stop("invalid length in the sequential file");
+      std::string bytes(static_cast<size_t>(len), '\0');
+      if (len > 0) fetch(at, &bytes[0], static_cast<uint64_t>(len));
+      at += static_cast<uint64_t>(len);
+      return bytes;
+    };
+
+    /* member header, 352 bytes
+     *   40: number of variables, 48: row length, 64: 201, or 301 if the strings
+     *   table follows the directory, 92: length of the data set label, 94: label
+     */
+    std::string member(352, '\0');
+    fetch(0, &member[0], member.size());
+    std::istringstream mh(member);
+    int64_t nvar = 0, rowlen = 0, version = 0;
+    mh.seekg(40);
+    nvar = readbin(nvar, mh, swapit);
+    rowlen = readbin(rowlen, mh, swapit);
+    mh.seekg(64);
+    version = readbin(version, mh, swapit);
+    mh.seekg(92);
+    uint16_t dslablen = 0;
+    dslablen = readbin(dslablen, mh, swapit);
+    sw = member.substr(94, std::min(static_cast<size_t>(dslablen), member.size() - 94));
+
+    // #nocov start
+    if (debug)
+      Rcpp::Rcout << "sequential: " << nvar << " variables, row length " << rowlen
+                  << ", version " << version << std::endl;
+    // #nocov end
+
+    if (nvar <= 0 || nvar > 32767 || rowlen <= 0 || static_cast<uint64_t>(rowlen) > stream_size)
+      Rcpp::stop("invalid member header in the sequential file");
+    if (version != 201 && version != 301)
+      Rcpp::stop("unknown version %d of the sequential file", static_cast<int>(version));
+
+    k = nvar;
+    rowlength = static_cast<uint64_t>(rowlen);
+    size_t const ncol = static_cast<size_t>(nvar);
+
+    /* directory: creation time, then [56] with 0: number of name heaps, 8: number
+     * of label heaps, 16: number of labels. In version 301 follow the numbers of
+     * the heaps of 8 additional kinds of strings: long format names, long informat
+     * names and 6 unknown ones. Then one table of 8 byte offsets for each kind with
+     * heaps, in this order, and then the heaps in the same order. A heap holds at
+     * byte 8 the number of its strings. The entries of a table refer to these
+     * strings in order, the offsets count from the start of their heap.
+     */
+    uint64_t at = 352;
+    word(at);
+    std::istringstream fixed(item(at));
+    std::vector<int64_t> nheaps(10, 0);
+    int64_t nlabels = 0;
+    nheaps[0] = readbin(nheaps[0], fixed, swapit);
+    nheaps[1] = readbin(nheaps[1], fixed, swapit);
+    nlabels = readbin(nlabels, fixed, swapit);
+
+    if (version == 301) {
+      std::istringstream counts(item(at));
+      for (size_t kind = 2; kind < nheaps.size(); ++kind)
+        nheaps[kind] = readbin(nheaps[kind], counts, swapit);
+    }
+
+    // kinds of strings: 0 names, 1 labels, 2 formats, 3 informats
+    std::vector<std::vector<int64_t>> offsets(nheaps.size());
+    std::vector<std::vector<std::string>> heaps(nheaps.size());
+    for (size_t kind = 0; kind < nheaps.size(); ++kind) {
+      if (nheaps[kind] < 0)
+        Rcpp::stop("invalid directory in the sequential file");
+      if (nheaps[kind] == 0) continue;
+      std::string const table = item(at);
+      std::istringstream entries(table);
+      offsets[kind].resize(table.size() / 8);
+      for (size_t i = 0; i < offsets[kind].size(); ++i)
+        offsets[kind][i] = readbin(offsets[kind][i], entries, swapit);
+    }
+    for (size_t kind = 0; kind < nheaps.size(); ++kind) {
+      for (int64_t h = 0; h < nheaps[kind]; ++h)
+        heaps[kind].push_back(item(at));
+    }
+
+    // the heap of every entry of the tables, -1 if the entry has no string
+    std::vector<std::vector<int64_t>> entry_heap(nheaps.size());
+    for (size_t kind = 0; kind < nheaps.size(); ++kind) {
+      size_t h = 0;
+      int64_t used = 0;
+      for (size_t i = 0; i < offsets[kind].size(); ++i) {
+        entry_heap[kind].push_back(-1);
+        if (offsets[kind][i] < 0) continue;
+        while (h < heaps[kind].size()) {
+          int64_t count = 0;
+          if (heaps[kind][h].size() >= 16) {
+            std::istringstream heap(heaps[kind][h]);
+            heap.seekg(8);
+            count = readbin(count, heap, swapit);
+          }
+          if (used < count) break;
+          ++h;
+          used = 0;
+        }
+        if (h == heaps[kind].size())
+          Rcpp::stop("invalid string in the sequential file");
+        entry_heap[kind][i] = static_cast<int64_t>(h);
+        ++used;
+      }
+    }
+
+    // the string of a kind at entry i, empty if there is none
+    auto heap_string = [&](size_t kind, size_t i, uint64_t len) {
+      if (len == 0 || i >= offsets[kind].size() || entry_heap[kind][i] < 0)
+        return std::string();
+      std::string const& heap = heaps[kind][static_cast<size_t>(entry_heap[kind][i])];
+      uint64_t const off = static_cast<uint64_t>(offsets[kind][i]);
+      if (off > heap.size() || len > heap.size() - off)
+        Rcpp::stop("invalid string in the sequential file");
+      return heap.substr(static_cast<size_t>(off), static_cast<size_t>(len));
+    };
+
+    // column list, the same as in data sets
+    item(at);
+
+    /* one record of 160 bytes per variable
+     *   0: "NAME", 8: length of a long format name, 16: of a long informat name,
+     *   24: format width and decimals, 28: informat width and decimals (16 bit),
+     *   48: offset in the row, 56: width, 64: length of the name, 66: of the label,
+     *   68: format name, 76: informat name (8 bytes, blank padded), 84: type (1 byte),
+     *   86: 1 if the variable has a simple index (1 byte)
+     */
+    hasattributes = true;
+    size_t label_no = 0;
+    for (size_t i = 0; i < ncol; ++i) {
+      std::string const record = item(at);
+      if (record.size() < 160 || record.compare(0, 4, "NAME") != 0)
+        Rcpp::stop("invalid variable record in the sequential file");
+      std::istringstream rec(record);
+
+      uint32_t fmtlen = 0, ifmtlen = 0;
+      rec.seekg(8);
+      fmtlen = readbin(fmtlen, rec, swapit);
+      rec.seekg(16);
+      ifmtlen = readbin(ifmtlen, rec, swapit);
+
+      int16_t fw = 0, fd = 0, ifw = 0, ifd = 0;
+      rec.seekg(24);
+      fw = readbin(fw, rec, swapit);
+      fd = readbin(fd, rec, swapit);
+      ifw = readbin(ifw, rec, swapit);
+      ifd = readbin(ifd, rec, swapit);
+
+      int64_t off = 0;
+      int32_t wid = 0;
+      rec.seekg(48);
+      off = readbin(off, rec, swapit);
+      wid = readbin(wid, rec, swapit);
+
+      uint16_t namelen = 0, lablen = 0;
+      rec.seekg(64);
+      namelen = readbin(namelen, rec, swapit);
+      lablen = readbin(lablen, rec, swapit);
+
+      std::string fmtname(8, '\0'), ifmtname(8, '\0');
+      fmtname = readstring(fmtname, rec);
+      ifmtname = readstring(ifmtname, rec);
+      fmtname.erase(fmtname.find_last_not_of(std::string(" \0", 2)) + 1);
+      ifmtname.erase(ifmtname.find_last_not_of(std::string(" \0", 2)) + 1);
+
+      uint8_t typ = 0;
+      typ = readbin(typ, rec, swapit);
+
+      std::string name = heap_string(0, i, namelen);
+      std::string label;
+      if (lablen > 0)
+        label = heap_string(1, label_no++, lablen);
+      if (fmtlen > 0)
+        fmtname = heap_string(2, i, fmtlen);
+      if (ifmtlen > 0)
+        ifmtname = heap_string(3, i, ifmtlen);
+
+      // #nocov start
+      if (debug)
+        Rcpp::Rcout << name << " " << static_cast<int32_t>(typ) << " " << off << " " << wid << " "
+                    << fmtname << fw << "." << fd << " " << ifmtname << ifw << "." << ifd
+                    << " " << label << std::endl;
+      // #nocov end
+
+      CN_Poi cnpoi;
+      cnpoi.CN_LEN = static_cast<int16_t>(namelen);
+      cnpois.push_back(cnpoi);
+      seq_names.push_back(name);
+      seq_labels.push_back(label);
+      seq_formats.push_back(fmtname);
+      seq_informats.push_back(ifmtname);
+      vartyps.push_back(typ);
+      colwidth.push_back(wid);
+      coloffset.push_back(off);
+      fmt_width.push_back(fw);
+      fmt_decim.push_back(fd);
+      ifmt_width.push_back(ifw);
+      ifmt_decim.push_back(ifd);
+    }
+
+    if (label_no != static_cast<size_t>(nlabels))
+      Rcpp::warning("the sequential file has %d labels, %d are used",
+                    static_cast<int>(nlabels), static_cast<int>(label_no));
+
+    /* items up to the start of the rows (-2). Index declarations begin with
+     * "#IDX    ", followed by the name (32 bytes, nul padded), 40: 5, 46: number of
+     * columns, 48: the columns, from 1 (16 bit each)
+     */
+    for (;;) {
+      uint64_t next = at;
+      if (word(next) == -2) {
+        at = next;
+        break;
+      }
+      std::string const declaration = item(at);
+      if (declaration.compare(0, 8, "#IDX    ") != 0 || declaration.size() < 48)
+        continue;
+      std::istringstream decl(declaration);
+      std::string name(32, '\0');
+      decl.seekg(8);
+      name = readstring(name, decl);
+      name.erase(name.find_last_not_of(std::string(" \0", 2)) + 1);
+      uint16_t ncols = 0;
+      decl.seekg(46);
+      ncols = readbin(ncols, decl, swapit);
+      if (declaration.size() < 48 + 2 * static_cast<size_t>(ncols))
+        Rcpp::stop("invalid index declaration in the sequential file");
+      Rcpp::IntegerVector declared(1 + ncols);
+      declared[0] = static_cast<int32_t>(indexes.size()) + 1;
+      for (uint16_t i = 0; i < ncols; ++i) {
+        uint16_t col = 0;
+        col = readbin(col, decl, swapit);
+        declared[1 + i] = col;
+      }
+      indexes.push_back(declared);
+      index_ref.push_back(idxofflen());
+      // a simple index has the name of its column
+      seq_indexnames.push_back(ncols == 1 ? std::string() : name);
+    }
+
+    // every row is a record of the row length, the rows end with -1. Only the
+    // positions of the selected rows are kept
+    while (!header_only) {
+      int64_t const len = word(at);
+      if (len == -1) break;
+      if (len != rowlen || rowlength > stream_size - at)
+        Rcpp::stop("invalid row in the sequential file");
+      int64_t const row = outrow++;
+      if (!selecting || any_keepr(wanted, row)) {
+        RowRef ref;
+        ref.off = headersize + at;
+        ref.len = static_cast<uint32_t>(rowlength);
+        rowrefs.push_back(ref);
+      }
+      at += rowlength;
+      if (row % 1048576 == 0)
+        Rcpp::checkUserInterrupt();
+    }
+    n = outrow;
+  }
+
   // begin reading pages ---------------------------------------------------//
-  for (size_t pg = 0; pg < npages; ++pg) {
+  for (size_t pg = 0; pg < npages && !sequential; ++pg) {
     Rcpp::checkUserInterrupt();
 
     /* should already be at this position for pg == 1 */
@@ -2133,11 +2459,15 @@ Rcpp::List readsas(const char * filePath,
                   << std::endl;
     // #nocov end
 
-    uint64_t vpos = varname_pos.at(static_cast<size_t>(cnpois[i].CN_IDX)) + static_cast<uint64_t>(cnpois[i].CN_OFF);
-    sas.seekg(static_cast<std::streamoff>(vpos), sas.beg);
-
+    uint64_t vpos = 0;
     std::string varname(static_cast<size_t>(cnpois[i].CN_LEN), '\0');
-    varname = readstring(varname, sas);
+    if (sequential) {
+      varname = seq_names[i];
+    } else {
+      vpos = varname_pos.at(static_cast<size_t>(cnpois[i].CN_IDX)) + static_cast<uint64_t>(cnpois[i].CN_OFF);
+      sas.seekg(static_cast<std::streamoff>(vpos), sas.beg);
+      varname = readstring(varname, sas);
+    }
 
     uint32_t hash = 0;
     if (name_hash_ok == 1 && !name_hash(varname, encoding == 20, hash))
@@ -2274,7 +2604,9 @@ Rcpp::List readsas(const char * filePath,
 
         /* read formats and labels */
         std::string format = "";
-        if (i < fmt.size() && fmt[i].LEN > 0) {
+        if (sequential) {
+          format = seq_formats[i];
+        } else if (i < fmt.size() && fmt[i].LEN > 0) {
           uint64_t fpos = varname_pos.at(static_cast<size_t>(fmt[i].IDX)) + static_cast<uint64_t>(fmt[i].OFF);
           sas.seekg(static_cast<std::streamoff>(fpos), sas.beg);
           format.resize(static_cast<size_t>(fmt[i].LEN), '\0');
@@ -2282,7 +2614,9 @@ Rcpp::List readsas(const char * filePath,
         }
 
         std:: string label = "";
-        if (i < lbl.size() && lbl[i].LEN > 0) {
+        if (sequential) {
+          label = seq_labels[i];
+        } else if (i < lbl.size() && lbl[i].LEN > 0) {
           uint64_t lpos = varname_pos.at(static_cast<size_t>(lbl[i].IDX)) + static_cast<uint64_t>(lbl[i].OFF);
           sas.seekg(static_cast<std::streamoff>(lpos), sas.beg);
           label.resize(static_cast<size_t>(lbl[i].LEN), '\0');
@@ -2295,7 +2629,9 @@ Rcpp::List readsas(const char * filePath,
         // #nocov end
 
         std::string informat = "";
-        if (i < ifmt.size() && ifmt[i].LEN > 0) {
+        if (sequential) {
+          informat = seq_informats[i];
+        } else if (i < ifmt.size() && ifmt[i].LEN > 0) {
           uint64_t ipos = varname_pos.at(static_cast<size_t>(ifmt[i].IDX)) + static_cast<uint64_t>(ifmt[i].OFF);
           sas.seekg(static_cast<std::streamoff>(ipos), sas.beg);
           informat.resize(static_cast<size_t>(ifmt[i].LEN), '\0');
@@ -2325,6 +2661,8 @@ Rcpp::List readsas(const char * filePath,
     sas.seekg(static_cast<std::streamoff>(at), sas.beg);
     indexnames[static_cast<R_xlen_t>(i)] = readstring(name, sas);
   }
+  for (size_t i = 0; i < seq_indexnames.size(); ++i)
+    indexnames[static_cast<R_xlen_t>(i)] = seq_indexnames[i];
 
   // 2. fill it with data
 
@@ -2421,7 +2759,7 @@ Rcpp::List readsas(const char * filePath,
   // careful and handle certain offsets.
   // uncompressed data marks deleted rows in a bitmap of the page, compressed
   // data in the compression flag of the subheader pointers.
-  if (compr == 0) {
+  if (compr == 0 && !sequential) {
 
     // #nocov start
     if (debug)
@@ -2527,7 +2865,8 @@ Rcpp::List readsas(const char * filePath,
   // close file. compressed rows are read from the references found above
   sas.close();
 
-  if ((compr == 1) || (compr == 2)) {
+  // like the rows of compressed files, the rows of sequential files are located first
+  if ((compr == 1) || (compr == 2) || sequential) {
 
     // #nocov start
     if (debug)
@@ -2732,6 +3071,7 @@ Rcpp::List readsas(const char * filePath,
 
   df.attr("headersize") = headersize;
   df.attr("pagesize") = pagesize;
+  df.attr("sequential") = sequential;
 
   df.attr("cvec") = cvec;
   df.attr("rvec") = rvec;

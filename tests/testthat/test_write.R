@@ -1107,3 +1107,120 @@ test_that("generated format names use up to 32 bytes", {
 
   unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
 })
+
+test_that("sequential files are written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+
+  fl <- system.file("extdata", "wide.sas7sdat", package = "readsas")
+  dat <- read_sas(fl)
+  tmp <- file.path(dir, "wide.sas7sdat")
+  expect_warning(write_sas(dat, tmp), "LONGFORMATNAME")
+  got <- read_sas(tmp)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  for (a in c("labels", "formats", "informats"))
+    expect_identical(attr(got, a), attr(dat, a))
+  # the header and a single block
+  expect_equal(file.size(tmp), 131072 * 2)
+
+  # length words never span two blocks
+  n <- 20000
+  big <- data.frame(c = sprintf("%020d", seq_len(n)), i = seq_len(n) + 0.5)
+  tmp <- file.path(dir, "big.sas7sdat")
+  write_sas(big, tmp, dataset_label = "rows over several blocks", formats = c(i = "DOLLAR8.2"))
+  got <- read_sas(tmp)
+  expect_equal(got, big, ignore_attr = TRUE)
+  expect_equal(attr(got, "dataset_label"), "rows over several blocks")
+  expect_equal(attr(got, "formats"), c("", "DOLLAR8.2"))
+
+  # factors, a sequential catalog and declarations of indexes
+  dat <- data.frame(id = 1:3, sex = factor(c("m", "f", "m")), s = c("a", "b", "c"))
+  tmp <- file.path(dir, "fac.sas7sdat")
+  write_sas(dat, tmp, catalog = TRUE, indexes = list("id", ids = c("id", "s")))
+  expect_true(file.exists(file.path(dir, "fac.sas7scat")))
+  expect_false(file.exists(file.path(dir, "fac.sas7bndx")))
+  got <- read_sas(tmp, catalog = TRUE)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  indexes <- list("id", ids = c("id", "s"))
+  names(indexes)[1] <- ""
+  expect_identical(attr(got, "indexes"), indexes)
+
+  # no rows and a single column
+  tmp <- file.path(dir, "one.sas7sdat")
+  write_sas(data.frame(x = numeric()), tmp)
+  expect_equal(dim(read_sas(tmp)), c(0L, 1L))
+
+  expect_error(write_sas(dat, tmp, compress = 1), "not compressed")
+  expect_error(write_sas(dat, tmp, bit32 = TRUE), "64 bit")
+  expect_error(write_sas(dat, tmp, sequential = NA), "TRUE or FALSE")
+})
+
+test_that("sequential catalogs are read and written", {
+  fl <- system.file("extdata", "formats.sas7scat", package = "readsas")
+  cat <- read_cat(fl)
+  expect_equal(cat$LONGFORMATNAME$label, c("zero", "one"))
+  expect_equal(attr(cat, "informats")$LONGINFORMATNAME$start, c("a", "b"))
+
+  tmp <- tempfile(fileext = ".sas7scat")
+  on.exit(unlink(tmp))
+  write_cat(cat, tmp)
+  got <- read_cat(tmp)
+  expect_equal(got$LONGFORMATNAME, cat$LONGFORMATNAME)
+  expect_error(write_cat(cat, tmp, platform = "windows"), "only written for linux")
+})
+
+test_that("notsorted formats keep their order", {
+  fmt <- data.frame(start = c(3, 1), label = c("c", "a"))
+  attr(fmt, "notsorted") <- TRUE
+  for (ext in c(".sas7bcat", ".sas7scat")) {
+    tmp <- tempfile(fileext = ext)
+    write_cat(list(ns = fmt, plain = fmt[, 1:2]), tmp)
+    got <- read_cat(tmp)
+    unlink(tmp)
+    expect_equal(got$NS$start, c(3, 1))
+    expect_true(attr(got$NS, "notsorted"))
+    expect_null(attr(got$NS, "multilabel"))
+    expect_equal(got$PLAIN$start, c(1, 3))
+    expect_null(attr(got$PLAIN, "notsorted"))
+  }
+})
+
+test_that("files are converted between sas7bdat and sas7sdat", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  keep <- c("formats", "informats", "labels", "colwidth", "vartyps", "dataset_label", "encoding")
+
+  # compression of the source is not carried over to a sequential file
+  dat <- read_sas(system.file("extdata", "compression_char.sas7bdat", package = "readsas"))
+  tmp <- file.path(dir, "compressed.sas7sdat")
+  write_sas(dat, tmp)
+  got <- read_sas(tmp)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_identical(attributes(got)[keep], attributes(dat)[keep])
+  expect_true(attr(got, "sequential"))
+
+  # short numbers are kept
+  sh <- data.frame(s3 = c(1, 2, -3, NA), s4 = c(100, 65536, -5, 0.5), s8 = c(pi, 1, 2, 3))
+  tmp <- file.path(dir, "short.sas7bdat")
+  write_sas(sh, tmp)
+  short <- read_sas(tmp)
+  attr(short, "colwidth") <- c(3L, 4L, 8L)
+  tmp <- file.path(dir, "short.sas7sdat")
+  write_sas(short, tmp)
+  got <- read_sas(tmp)
+  expect_equal(got, sh, ignore_attr = TRUE)
+  expect_equal(attr(got, "colwidth"), c(3L, 4L, 8L))
+
+  # the blocks of sequential files do not become pages of a data set
+  dat <- read_sas(system.file("extdata", "idx.sas7sdat", package = "readsas"))
+  attr(dat, "headersize") <- 512L
+  attr(dat, "pagesize") <- 512L
+  tmp <- file.path(dir, "idx.sas7bdat")
+  write_sas(dat, tmp)
+  got <- read_sas(tmp)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_false(attr(got, "sequential"))
+  expect_true(file.exists(file.path(dir, "idx.sas7bndx")))
+})

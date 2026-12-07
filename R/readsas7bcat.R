@@ -21,7 +21,8 @@
 #' }
 #' Names of character formats start with `$`. Numeric formats have the attribute
 #' `fuzz`, the tolerance used to match values. Formats with overlapping ranges,
-#' where a value has several labels, have the attribute `multilabel`.
+#' where a value has several labels, have the attribute `multilabel`, formats that keep
+#' their ranges in the order they were defined the attribute `notsorted`.
 #'
 #' What is not a value format is returned in attributes of the list:
 #' \itemize{
@@ -95,6 +96,8 @@ read_cat <- function(file, encoding = NULL) {
       attr(df, "fuzz") <- parsed[[i]]$fuzz
     if (parsed[[i]]$multilabel)
       attr(df, "multilabel") <- TRUE
+    if (parsed[[i]]$notsorted)
+      attr(df, "notsorted") <- TRUE
     if (parsed[[i]]$round)
       attr(df, "round") <- TRUE
 
