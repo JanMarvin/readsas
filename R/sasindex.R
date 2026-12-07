@@ -209,6 +209,10 @@ lookup_rows <- function(filepath, keys, password, scan) {
     m_keys <- match(values[[i]], distinct)
     code_data <- (code_data - 1) * length(distinct) + m_data
     code_keys <- (code_keys - 1) * length(distinct) + m_keys
+    # codes stay below the number of keys squared
+    combined <- unique(code_keys)
+    code_data <- match(code_data, combined)
+    code_keys <- match(code_keys, combined)
   }
   hit <- if (length(values[[1]])) code_data %in% code_keys else logical(nrow(data))
 

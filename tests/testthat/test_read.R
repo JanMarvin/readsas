@@ -489,3 +489,18 @@ test_that("missing.type keeps the kind of missing values", {
   sel <- read.sas(f, select.rows = c(2, 3), missing.type = TRUE)
   expect_equal(attr(sel, "missing")$x, miss$x[2:3])
 })
+
+test_that("where scans do not mix up neighboring combinations", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(fl))
+
+  # 20000^4 is far beyond 2^53
+  n <- 20000
+  dat <- data.frame(a = c(n, 1), b = c(n, 1), c = c(n, 1), d = c(n - 1, 1))
+  write.sas(dat, fl)
+  keys <- data.frame(a = seq_len(n), b = seq_len(n), c = seq_len(n), d = seq_len(n))
+
+  got <- read.sas(fl, where = keys)
+  expect_equal(got, dat[2, ], ignore_attr = TRUE)
+})
