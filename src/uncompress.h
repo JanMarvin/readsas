@@ -113,7 +113,7 @@ inline void SASYZCRL(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::
     }
 
     if (total != size)
-        Rcpp::warning("SASYZCRL: string size %d != %d\n", total, reslen);
+        Rcpp::warning("SASYZCRL: string size %d != %d", total, reslen);
 }
 
 inline void SASYZCR2(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {

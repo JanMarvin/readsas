@@ -2616,7 +2616,7 @@ Rcpp::List readsas(const char * filePath,
     std::string pagebuf;
     uint64_t cached = UINT64_MAX;
     std::string single;
-  std::string unc;
+    std::string unc;
 
     for (size_t block_start = 0; block_start < nrows; block_start += block) {
 
