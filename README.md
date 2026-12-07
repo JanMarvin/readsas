@@ -3,7 +3,7 @@
 
 <!-- badges: start -->
 
-![R-CMD-check](https://github.com/JanMarvin/readspss/workflows/R-CMD-check/badge.svg)
+![R-CMD-check](https://github.com/JanMarvin/readsas/actions/workflows/check-standard.yaml/badge.svg)
 [![Codecov test
 coverage](https://codecov.io/gh/JanMarvin/readsas/branch/main/graph/badge.svg)](https://app.codecov.io/gh/JanMarvin/readsas?branch=main)
 [![readsas status
@@ -24,10 +24,10 @@ R package using Rcpp to read and write SAS files without SAS: data sets
   compressed, 32 or 64 bit, in many encodings, with passwords, SAS
   formats, labels, a format catalog and indexes. A data set read with
   `read.sas()` is written the way it was read.
-- `read.cat()` and `write.cat()` read and write format
-  catalogs: value formats, with ranges, multiple labels and nested
-  formats. Picture formats, informats and the names of other catalog
-  entries are returned for information.
+- `read.cat()` and `write.cat()` read and write format catalogs: value
+  formats, with ranges, multiple labels and nested formats. Picture
+  formats, informats and the names of other catalog entries are returned
+  for information.
 
 As with other releases of the `read` series, focus is on being as
 accurate as possible. Speed is welcome, but a secondary goal. The file
@@ -107,8 +107,8 @@ head(dd)
 #> Hornet Sportabout 18.7 175
 ```
 
-`where` reads the rows with certain values. If the data set has an
-index, SAS creates it as a sas7bndx file next to the data, it is used to
+`where` reads the rows with certain values. If the data set has an index
+(a sas7bndx file next to it, as SAS creates it), the index is used to
 find them.
 
 ``` r
@@ -210,9 +210,9 @@ Cummins in their R package
 for the python library
 [`sas7bdat`](https://bitbucket.org/jaredhobbs/sas7bdat/src/master/), and
 by EPAM in the Java library [`parso`](https://github.com/epam/parso) was
-crucial. Without their decryption of the SAS format, this package would
-not have been possible.
+crucial. Without their work on decoding the SAS format, this package
+would not have been possible.
 
 Further testing was done using the R package
-[`haven`](https://github.com/tidyverse/haven) by Hadley Wickam and Evan
+[`haven`](https://github.com/tidyverse/haven) by Hadley Wickham and Evan
 Miller.
