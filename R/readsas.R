@@ -145,12 +145,9 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   }
 
-  tempstr <- tempfile()
-  on.exit(unlink(tempstr), add = TRUE)
-
   if (is.numeric(select.cols)) {
     # no rows are read, only the names of the variables
-    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, numeric(0)))
+    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0)))
     select.cols <- variables[select.cols]
     if (anyNA(select.cols)) stop("select.cols is out of range")
   }
@@ -160,7 +157,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert, numeric(0), recode, missing.type)
+                  convert, numeric(0), recode, missing.type)
 
   missing_types <- attr(data, "mtype")
   attr(data, "mtype") <- NULL

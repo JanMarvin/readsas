@@ -20,7 +20,6 @@ recode_strings <- function(x, encoding, into_utf8, substitute) {
 #' @param selectrows_ integer vector of selected rows
 #' @param selectcols_ character vector of selected rows
 #' @param empty_to_na logical convert '' to NA_character_
-#' @param tempstr filepath used for temp output when uncompressing
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 #' @param rids sorted record references of an index (page * 65536 + record)
 #' @param recode convert strings to UTF-8, if the encoding is known here
@@ -28,8 +27,8 @@ recode_strings <- function(x, encoding, into_utf8, substitute) {
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
-readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode = FALSE, keep_missing = FALSE) {
-    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, tempstr, convert, rids, recode, keep_missing)
+readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, convert, rids, recode = FALSE, keep_missing = FALSE) {
+    .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, convert, rids, recode, keep_missing)
 }
 
 readsas7bcat <- function(filePath) {

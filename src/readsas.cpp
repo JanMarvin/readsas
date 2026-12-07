@@ -264,7 +264,6 @@ Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encodi
 //' @param selectrows_ integer vector of selected rows
 //' @param selectcols_ character vector of selected rows
 //' @param empty_to_na logical convert '' to NA_character_
-//' @param tempstr filepath used for temp output when uncompressing
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 //' @param rids sorted record references of an index (page * 65536 + record)
 //' @param recode convert strings to UTF-8, if the encoding is known here
@@ -278,7 +277,6 @@ Rcpp::List readsas(const char * filePath,
                    Rcpp::Nullable<Rcpp::IntegerVector> selectrows_,
                    Rcpp::Nullable<Rcpp::CharacterVector> selectcols_,
                    const bool empty_to_na,
-                   std::string tempstr,
                    const bool convert,
                    Rcpp::NumericVector rids,
                    bool recode = false,
@@ -290,9 +288,6 @@ Rcpp::List readsas(const char * filePath,
   if (sas) {
 
     sas.seekg(0, std::ios_base::beg);
-
-    if (tempstr.compare("") == 0) tempstr = ".readsas_unc_tmp_file";
-    std::fstream out (tempstr, std::ios::out | std::ios::binary);
 
     int compr = 0;
 
@@ -701,8 +696,7 @@ Rcpp::List readsas(const char * filePath,
     uint64_t pre_pagenumx = 0;
     uint64_t pagenumx = 0;
 
-    // rows of compressed files are written to a temporary file. Only the selected
-    // ones are decompressed and written.
+    // rows of compressed files are located first. Only the selected ones are decompressed.
     bool const selecting = selectrows_.isNotNull();
     Rcpp::IntegerVector wanted;
     if (selecting)
@@ -980,11 +974,6 @@ Rcpp::List readsas(const char * filePath,
           std::streamoff const srcpos = static_cast<std::streamoff>(isrow ? potabs[sc].SH_OFF : pagepos);
           src.seekg(srcpos, src.beg);
 
-          // not sure yet, whats the right thing to do here
-          bool page0not = 0;
-          if ((pg == 0) && (sc != 3) && (compr == 0))
-            page0not = (PAGE_TYPE == 0) &&  (potabs[sc].SH_LEN == rowlength);
-
           int64_t sas_offset = alignval;
           // rows can be shorter than a signature
           if (! ((potabs[sc].COMPRESSION == 4) ||
@@ -1037,11 +1026,6 @@ Rcpp::List readsas(const char * filePath,
           if (sas_hex.compare("fffffffa") == 0 ||
               sas_hex.compare("fffffffffffffffa") == 0)
             sas_offset_table = 11;
-          if (potabs[sc].COMPRESSION == 4)
-            sas_offset_table = 9;
-          // metadata can be as long as a row, only data without a known signature is a row
-          if (page0not && sas_offset_table == 0)
-            sas_offset_table = 10;
 
           // there can be uncompressed rows in the data. metadata of the same length has a known signature
           if (sas_offset_table == 0 && potabs[sc].COMPRESSION == 0 && potabs[sc].SH_TYPE == 1 &&
@@ -1064,7 +1048,7 @@ Rcpp::List readsas(const char * filePath,
           }
 
           // metadata that looks like a row is parsed from the file
-          if (isrow && sas_offset_table != 0 && sas_offset_table != 9)
+          if (isrow && sas_offset_table != 0)
             sas.seekg(static_cast<std::streamoff>(pagepos + (u64 == 4 ? 8 : 4)), sas.beg);
 
           switch(sas_offset_table)
@@ -1979,48 +1963,6 @@ Rcpp::List readsas(const char * filePath,
               break;
             }
 
-          case 9:
-            {
-
-              // #nocov start
-              if (debug)
-                Rcpp::Rcout << "-------- case 9 "<< sas.tellg()  << std::endl;
-              // #nocov end
-
-              uint64_t const clen = potabs[sc].SH_LEN;
-              if (clen > pagesize)
-                Rcpp::stop("compressed row is longer than a page");
-              std::string cstr(static_cast<size_t>(clen), '\0');
-              cstr = readstring(cstr, src);
-
-              std::string const ustr = compr == 1 ? SASYZCRL(clen, rowlength, cstr)
-                                                  : SASYZCR2(clen, rowlength, cstr);
-
-              out.write(ustr.data(), static_cast<std::streamsize>(ustr.size()));
-
-              break;
-            }
-
-          case 10:
-            {
-              // #nocov start
-              if (debug)
-                Rcpp::Rcout << "-------- case 10 "<< sas.tellg()  << std::endl;
-              // #nocov end
-
-              if ((potabs[sc].SH_LEN > alignval) &&
-                  (potabs[sc].SH_LEN < pagesize))
-              {
-                // uncompressed row containing data
-                sas.seekg(static_cast<std::streamoff>(pagepos), sas.beg);
-                std::string row(static_cast<size_t>(potabs[sc].SH_LEN), '\0');
-                row = readstring(row, sas);
-                out.write(row.data(), static_cast<std::streamsize>(row.size()));
-              }
-
-              break;
-            }
-
           case 11:
             {
 
@@ -2152,8 +2094,6 @@ Rcpp::List readsas(const char * filePath,
       if (header_only && columns_complete())
         break;
     }
-
-    out.close();
 
     // in uncompressed files the records follow the subheader pointers of a page
     if (compr == 0) {
@@ -2588,7 +2528,7 @@ Rcpp::List readsas(const char * filePath,
       }
     }
 
-    // close file. compressed data is imported from a different file
+    // close file. compressed rows are read from the references found above
     sas.close();
 
     if ((compr == 1) || (compr == 2)) {
@@ -2739,12 +2679,6 @@ Rcpp::List readsas(const char * filePath,
           Rcpp::checkUserInterrupt();
       }
 
-    }
-
-    if (!debug) {
-      if ( remove(tempstr.c_str()) != 0 )
-        Rcpp::warning("Could not remove temporary file containing",
-                "uncompressed data");
     }
 
     if (debug) {
