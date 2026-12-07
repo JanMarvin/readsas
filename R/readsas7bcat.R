@@ -70,7 +70,7 @@ read.cat <- function(file, encoding = NULL) {
     filepath <- get.filepath(file)
   }
   if (!file.exists(filepath))
-    return(message("File not found."))
+    stop("File not found.")
 
   parsed <- readsas7bcat(filepath)
 

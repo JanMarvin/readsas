@@ -110,7 +110,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     filepath <- get.filepath(file)
   }
   if (!file.exists(filepath))
-    return(message("File not found."))
+    stop("File not found.")
 
   if (!is.null(password)) {
     if (!is.character(password) || length(password) != 1 || is.na(password))
@@ -136,7 +136,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # check that it is a numeric
     if (!is.numeric(select.rows)) {
-      return(message("select.rows must be of type numeric"))
+      stop("select.rows must be of type numeric")
     } else {
       if (any(select.rows < 0)) stop("select.rows must be >= 0")
 
@@ -153,7 +153,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   if (!is.null(select.cols) && !is.character(select.cols)) {
-    return(message("select.cols must be of type character or numeric"))
+    stop("select.cols must be of type character or numeric")
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,

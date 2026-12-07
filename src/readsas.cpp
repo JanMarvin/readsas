@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2019, 2022-2023 Jan Marvin Garbuszus
+ * Copyright (C) 2019, 2022-2026 Jan Marvin Garbuszus
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -253,7 +253,7 @@ Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encodi
 //' @param filePath The full systempath to the sas7bdat file you want to import.
 //' @param debug print debug information
 //' @param selectrows_ integer vector of selected rows
-//' @param selectcols_ character vector of selected rows
+//' @param selectcols_ character vector of selected columns
 //' @param empty_to_na logical convert '' to NA_character_
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 //' @param rids sorted record references of an index (page * 65536 + record)
@@ -2435,7 +2435,7 @@ Rcpp::List readsas(const char * filePath,
 
       /* nmin is not a c vector starting at 0. i is initialized at -1 so will
        * be 0 once its bigger than nmin. This allows to import only the
-       * selected rows. Once nmax is reached, import will Rcpp::stop.
+       * selected rows. Once nmax is reached, the loop is left.
        */
 
       bool keepr = false;
@@ -2542,7 +2542,7 @@ Rcpp::List readsas(const char * filePath,
 
       /* nmin is not a c vector starting at 0. i is initialized at -1 so will
        * be 0 once its bigger than nmin. This allows to import only the
-       * selected rows. Once nmax is reached, import will Rcpp::stop.
+       * selected rows. Once nmax is reached, the loop is left.
        */
 
       bool keepr = false;

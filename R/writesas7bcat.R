@@ -206,7 +206,8 @@ write.cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
       # missing values come first
       ord <- order(!is_missing, ifelse(is_missing, lo_tag, lo))
 
-      # missing values are placed below all numbers
+      # the offset only sorts missing values before numbers; overlaps between
+      # missing values and numbers are not compared
       a <- ifelse(is_missing, lo_tag - 100, lo)[ord]
       b <- ifelse(is_missing, hi_tag - 100, hi)[ord]
       if (any(a > b)) stop(name, ": start is greater than end")
