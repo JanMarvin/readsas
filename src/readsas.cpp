@@ -131,61 +131,54 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
 
 // copy the selected columns of a single row into row i of the data frame
 static void parse_row(const char* row, const std::vector<Target>& targets, R_xlen_t i,
-                      std::vector<int>& non_ascii, bool swapit, bool empty_to_na, bool convert, bool debug,
+                      std::vector<int>& non_ascii, bool empty_to_na, bool debug,
                       Recoder const& rec, std::string& converted, R_xlen_t& replaced) {
 
   for (Target const& target : targets) {
 
     size_t const len = target.len;
 
-    if (target.numbers != nullptr) {
+    const char* const start = row + target.pos;
+    size_t used = len;
+    while (used > 0 && start[used - 1] == ' ') --used;
+    // #nocov start
+    if (debug && i == 0)
+      Rcpp::Rcout << std::string(start, used) << std::endl;
+    // #nocov end
 
-      parse_number(row, target, i, swapit, convert, debug);
+    SEXP const vec = target.strings;
+    if (empty_to_na && used == 0) {
+      SET_STRING_ELT(vec, i, NA_STRING);
+      continue;
+    }
+    // a string ends at the first nul
+    const void* const nul = std::memchr(start, '\0', used);
+    if (nul != nullptr) used = static_cast<size_t>(static_cast<const char*>(nul) - start);
 
+    // columns without any such byte are not recoded
+    unsigned char bits = 0;
+    for (size_t b = 0; b < used; ++b)
+      bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(start[b]));
+    if (bits & 0x80)
+      non_ascii[static_cast<size_t>(target.col)] = 1;
+
+    // strings are converted to UTF-8 if the encoding is known here
+    const char* str = start;
+    size_t size = used;
+    cetype_t enc = CE_NATIVE;
+    if (rec.active() && ((bits & 0x80) || !rec.ascii_kept)) {
+      if (!to_utf8(start, used, rec, converted)) ++replaced;
+      str = converted.data();
+      size = converted.size();
+      enc = CE_UTF8;
+    }
+
+    // equal values often follow each other, this spares the lookup in the string cache
+    SEXP const last = i > 0 ? STRING_ELT(vec, i - 1) : R_BlankString;
+    if (static_cast<size_t>(LENGTH(last)) == size && last != NA_STRING && std::memcmp(CHAR(last), str, size) == 0) {
+      SET_STRING_ELT(vec, i, last);
     } else {
-
-      const char* const start = row + target.pos;
-      size_t used = len;
-      while (used > 0 && start[used - 1] == ' ') --used;
-      // #nocov start
-      if (debug && i == 0)
-        Rcpp::Rcout << std::string(start, used) << std::endl;
-      // #nocov end
-
-      SEXP const vec = target.strings;
-      if (empty_to_na && used == 0) {
-        SET_STRING_ELT(vec, i, NA_STRING);
-        continue;
-      }
-      // a string ends at the first nul
-      const void* const nul = std::memchr(start, '\0', used);
-      if (nul != nullptr) used = static_cast<size_t>(static_cast<const char*>(nul) - start);
-
-      // columns without any such byte are not recoded
-      unsigned char bits = 0;
-      for (size_t b = 0; b < used; ++b)
-        bits = static_cast<unsigned char>(bits | static_cast<unsigned char>(start[b]));
-      if (bits & 0x80)
-        non_ascii[static_cast<size_t>(target.col)] = 1;
-
-      // strings are converted to UTF-8 if the encoding is known here
-      const char* str = start;
-      size_t size = used;
-      cetype_t enc = CE_NATIVE;
-      if (rec.active() && ((bits & 0x80) || !rec.ascii_kept)) {
-        if (!to_utf8(start, used, rec, converted)) ++replaced;
-        str = converted.data();
-        size = converted.size();
-        enc = CE_UTF8;
-      }
-
-      // equal values often follow each other, this spares the lookup in the string cache
-      SEXP const last = i > 0 ? STRING_ELT(vec, i - 1) : R_BlankString;
-      if (static_cast<size_t>(LENGTH(last)) == size && last != NA_STRING && std::memcmp(CHAR(last), str, size) == 0) {
-        SET_STRING_ELT(vec, i, last);
-      } else {
-        SET_STRING_ELT(vec, i, Rf_mkCharLenCE(str, static_cast<int>(size), enc));
-      }
+      SET_STRING_ELT(vec, i, Rf_mkCharLenCE(str, static_cast<int>(size), enc));
     }
   }
 }
@@ -1552,7 +1545,7 @@ Rcpp::List readsas(const char * filePath,
             int16_t num_nonzero = 0;
             num_nonzero = readbin(num_nonzero, sas, swapit);
 
-            int8_t unklen = 94; // should be 94
+            int8_t unklen = 94;
             if (u64 != 4) unklen = 50;
             for (int jj = 0; jj < unklen/2; ++jj) {
               unk16 = readbin(unk16, sas, swapit);
@@ -2678,7 +2671,7 @@ Rcpp::List readsas(const char * filePath,
       if (!str_targets.empty()) {
         for (size_t r = block_start; r < block_end; ++r)
           parse_row(&rows[(r - block_start) * width], str_targets, static_cast<R_xlen_t>(r), non_ascii,
-                    swapit, empty_to_na, convert, debug, rec, converted, replaced);
+                    empty_to_na, debug, rec, converted, replaced);
       }
 
       if ((block_start / block) % 1024 == 0)
@@ -2701,9 +2694,6 @@ Rcpp::List readsas(const char * filePath,
     df.attr("names") = varnames;
 
   df.attr("class") = "data.frame";
-
-  if (varnames.size() > kk)
-    df.attr("varnames") = varnames;
 
   if (keep_missing) df.attr("mtype") = mtype;
 
