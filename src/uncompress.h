@@ -9,7 +9,7 @@
 
 #include "sas.h"
 
-std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
+inline std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
     // writing into a string of the final size is faster than appending to it.
     // total counts all bytes of the row, even those which do not fit
     size_t const size = static_cast<size_t>(reslen);
@@ -59,16 +59,28 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
                 }
                 break;
             }
+            case 0x50: { // Repeat '@' (0x40)
+                if (rowoff < rowlen) {
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
+                    fill(count, '@');
+                    rowoff++;
+                }
+                break;
+            }
             case 0x60: { // Repeat Space (0x20)
-                size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
-                fill(count, ' ');
-                rowoff++;
+                if (rowoff < rowlen) {
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
+                    fill(count, ' ');
+                    rowoff++;
+                }
                 break;
             }
             case 0x70: { // Repeat Zero (0x00)
-                size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
-                fill(count, '\0');
-                rowoff++;
+                if (rowoff < rowlen) {
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
+                    fill(count, '\0');
+                    rowoff++;
+                }
                 break;
             }
             case 0x80: case 0x90: case 0xA0: case 0xB0: { // Small Literal Copy
@@ -110,7 +122,7 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
     return res;
 }
 
-std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
+inline std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
     size_t const size = static_cast<size_t>(reslen);
     std::string res(size, '\0');
     size_t total = 0;

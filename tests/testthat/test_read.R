@@ -364,6 +364,31 @@ test_that("selected rows of compressed files equal those of the full data", {
 
 })
 
+test_that("runs of at signs in compressed rows are read", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(id = 1:3, s = c(strrep("@", 40), "ab", strrep("@", 40)), pad = "x")
+  write.sas(dat, fl, compress = 1)
+  expect_equal(read.sas(fl), dat, ignore_attr = TRUE)
+
+  # the writer repeats the byte with the command 0x40, the command 0x50 repeats the at sign
+  # and 0xd0 adds two more
+  bytes <- readBin(fl, "raw", file.size(fl))
+  run <- as.raw(c(0x40, 22, 0x40))
+  patched <- 0
+  for (pos in which(bytes == run[1])) {
+    if (identical(bytes[pos + 0:2], run)) {
+      bytes[pos + 0:2] <- as.raw(c(0x50, 21, 0xd0))
+      patched <- patched + 1
+    }
+  }
+  expect_gt(patched, 0)
+  writeBin(bytes, fl)
+  expect_equal(read.sas(fl), dat, ignore_attr = TRUE)
+
+  unlink(fl)
+})
+
 test_that("rows beyond the end of the file are reported", {
 
   fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
