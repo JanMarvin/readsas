@@ -19,8 +19,9 @@ convert_to_time(x)
 }
 \value{
 \code{convert_to_date()} returns a \code{Date}, \code{convert_to_datetime()} a \code{POSIXct}
-in UTC and \code{convert_to_time()} text like \code{"04:04:46"}, or an \code{hms} object if the
-package hms is loaded.
+in UTC. The result of \code{convert_to_time()} depends on whether the namespace of the
+package hms is loaded: if it is, an \code{hms} object is returned, otherwise text like
+\code{"04:04:46"}.
 }
 \description{
 SAS stores dates as the number of days since 1960-01-01, datetimes

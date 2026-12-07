@@ -31,6 +31,8 @@
 #' @param recode if `TRUE` strings are converted to UTF-8, using the encoding stored in the file
 #' @param select.rows integer vector of the rows to read. The rows are returned
 #' sorted. If `0` is included, no rows are returned (only the structure of the data set).
+#' Rows are counted as stored in the file. In uncompressed files this includes rows marked
+#' as deleted, in compressed files it does not.
 #' @param select.cols character vector of names or integer vector of positions of the
 #' variables to read. They are returned in the order of the file.
 #' @param remove_deleted if `TRUE` rows marked as deleted in the file are removed
@@ -462,8 +464,9 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 #' @param x a numeric vector, days for `convert_to_date()`, seconds for
 #' `convert_to_datetime()` and `convert_to_time()`
 #' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a `POSIXct`
-#' in UTC and `convert_to_time()` text like `"04:04:46"`, or an `hms` object if the
-#' package hms is loaded.
+#' in UTC. The result of `convert_to_time()` depends on whether the namespace of the
+#' package hms is loaded: if it is, an `hms` object is returned, otherwise text like
+#' `"04:04:46"`.
 #'
 #' @examples
 #' # 2000-03-17
