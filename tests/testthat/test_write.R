@@ -832,6 +832,25 @@ test_that("formats keep their case with and without a catalog", {
   unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
 })
 
+test_that("an index file of a replaced data set is removed", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  ndx <- sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)
+  dat <- data.frame(id = 1:3)
+
+  write.sas(dat, fil, indexes = "id")
+  expect_true(file.exists(ndx))
+  write.sas(dat, fil)
+  expect_false(file.exists(ndx))
+  expect_null(attr(read.sas(fil), "indexes"))
+
+  write.sas(dat, fil, indexes = "id")
+  write.sas(dat, fil, in_place = TRUE)
+  expect_false(file.exists(ndx))
+
+  unlink(fil)
+})
+
 test_that("the extension is handled the same way for all files", {
 
   # the directory contains the extension as well

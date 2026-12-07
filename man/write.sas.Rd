@@ -83,7 +83,8 @@ To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
 name. The indexes are written into a file next to the data set, with the extension
 \code{.sas7bndx}. SAS uses them on 64 bit Linux, other platforms do not use indexes of
 Linux files. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
-a file read with \code{\link[=read.sas]{read.sas()}} are written again.}
+a file read with \code{\link[=read.sas]{read.sas()}} are written again. An existing index file of the data
+set is removed if the new one has no indexes.}
 }
 \value{
 Nothing, the file is written.

@@ -61,7 +61,8 @@
 #' name. The indexes are written into a file next to the data set, with the extension
 #' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
 #' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
-#' a file read with [read.sas()] are written again.
+#' a file read with [read.sas()] are written again. An existing index file of the data
+#' set is removed if the new one has no indexes.
 #' @return Nothing, the file is written.
 #' @seealso [read.sas()], [write.cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -542,6 +543,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
   if (index_target != index_path && !file.rename(index_target, index_path)) stop("could not write ", index_path)
+  if (overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)
   if (catalog) write.cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
   invisible()
 }
