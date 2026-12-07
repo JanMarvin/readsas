@@ -277,9 +277,11 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   for (i in which(file_types %in% 1 & base %in% time_formats & vapply(dat, is.character, NA))) {
     x <- dat[[i]]
     negative <- startsWith(x, "-") %in% TRUE
-    secs <- vapply(strsplit(substring(x, 1 + negative), ":", fixed = TRUE), function(part) {
-      if (length(part) == 3) sum(suppressWarnings(as.numeric(part)) * c(3600, 60, 1)) else NA_real_
-    }, 0)
+    parts <- strsplit(substring(x, 1 + negative), ":", fixed = TRUE)
+    ok <- lengths(parts) == 3
+    m <- matrix(suppressWarnings(as.numeric(unlist(parts[ok]))), nrow = 3)
+    secs <- rep(NA_real_, length(x))
+    secs[ok] <- colSums(m * c(3600, 60, 1))
     secs[negative] <- -secs[negative]
     if (all(!is.na(secs) | x %in% c(NA, ""))) dat[[i]] <- as.difftime(secs, units = "secs")
   }
