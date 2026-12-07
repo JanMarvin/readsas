@@ -832,6 +832,28 @@ test_that("formats keep their case with and without a catalog", {
   unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
 })
 
+test_that("the extension is handled the same way for all files", {
+
+  # the directory contains the extension as well
+  dir <- tempfile(fileext = ".sas7bdat.d")
+  dir.create(dir)
+  dat <- data.frame(id = 1:3, g = factor(c("a", "b", "a")))
+
+  for (name in c("x.sas7bdat", "Y.SAS7BDAT")) {
+    fil <- file.path(dir, name)
+    write.sas(dat, fil, indexes = "id", catalog = TRUE)
+    stem <- substr(name, 1, nchar(name) - 9)
+    expect_true(all(file.exists(file.path(dir, paste0(stem, c(".sas7bndx", ".sas7bcat"))))))
+    expect_identical(sas_index(fil)$variables, "id")
+    expect_identical(sas_index_rows(fil, list(id = 2)), 2L)
+    expect_identical(attr(read.sas(fil), "dataset"), toupper(stem))
+    expect_s3_class(read.sas(fil, catalog = TRUE)$g, "factor")
+  }
+  expect_identical(length(list.files(dir)), 6L)
+
+  unlink(dir, recursive = TRUE)
+})
+
 test_that("only columns with non-ASCII strings are converted", {
   fl <- tempfile(fileext = ".sas7bdat")
   df <- data.frame(a = c("x", "y"), b = c("x", "M\u00fcnchen"), c = c("K\u00f6ln", "y"),

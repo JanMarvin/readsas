@@ -98,8 +98,9 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
-  catalog_path <- if (endsWith(tolower(filepath), ".sas7bdat")) substr(filepath, 1, nchar(filepath) - 9) else filepath
-  catalog_path <- paste0(catalog_path, ".sas7bcat")
+  has_ext <- endsWith(tolower(filepath), ".sas7bdat")
+  stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
+  catalog_path <- paste0(stem, ".sas7bcat")
 
   # data read from a sas7bdat file is written as it was, arguments take precedence
   file_vars <- attr(dat, "varnames")
@@ -130,12 +131,12 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       dataset_label <- attr(dat, "dataset_label")
   }
 
-  index_path <- paste0(sub(".sas7bdat", "", filepath, fixed = TRUE), ".sas7bndx")
+  index_path <- paste0(stem, ".sas7bndx")
   index_wanted <- !missing(indexes)
   if (!index_wanted && from_file) {
     # indexes of the file, as far as their variables are still there
     indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
-    if (length(indexes) && (bit32 || NROW(dat) == 0 || !endsWith(filepath, ".sas7bdat"))) {
+    if (length(indexes) && (bit32 || NROW(dat) == 0 || !has_ext)) {
       warning("indexes are only written into 64 bit sas7bdat files with rows")
       indexes <- NULL
     }
@@ -143,7 +144,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   indexes <- as.list(indexes)
   if (length(indexes)) {
     if (bit32) stop("indexes are only supported for 64 bit files")
-    if (!endsWith(filepath, ".sas7bdat")) stop("indexes need a file with the extension .sas7bdat")
+    if (!has_ext) stop("indexes need a file with the extension .sas7bdat")
     if (NROW(dat) == 0) stop("indexes need at least one row")
     if (!all(vapply(indexes, function(x) is.character(x) && length(x) > 0 && !anyDuplicated(x), NA)))
       stop("indexes must be a list of variable names")
@@ -360,7 +361,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     warning("unknown SAS format, SAS needs a format catalog to read the file: ",
             paste0(unique(user_name[unknown]), collapse = ", "))
 
-  if (missing(dataset_name)) dataset_name <- toupper(sub(".sas7bdat", "", basename(filepath), fixed = TRUE))
+  if (missing(dataset_name)) dataset_name <- toupper(basename(stem))
   # unknown characters in the data set name and label are replaced
   ch <- strsplit(enc2utf8(dataset_name), "")[[1]]
   ch[is.na(to_sas_encoding(ch, to))] <- "_"
