@@ -21,7 +21,8 @@
 #' `NA` finds all kinds of missing values.
 #' @param password the password of a protected data set, see [read.sas()]
 #'
-#' @return `sas_index()`: a data frame with a row per index and its variables.
+#' @return `sas_index()`: a data frame with a row per index, the name of the index as
+#' declared (`""` for simple indexes) and its variables.
 #' `sas_index_rows()`: an integer vector of row numbers, empty if nothing matches.
 #'
 #' @examples
@@ -47,11 +48,21 @@ sas_index <- function(file, password = NULL) {
   if (!file.exists(indexpath))
     stop("there is no index file ", indexpath)
 
-  variables <- names(read.sas(filepath, select.rows = 0, password = password))
+  # the declared indexes are not available without reading a row
+  header <- suppressWarnings(read.sas(filepath, select.rows = 1, password = password))
+  variables <- names(header)
+  declared <- attr(header, "indexes")
   indexes <- readsasndx(indexpath)
+
+  index_names <- character(length(indexes))
+  for (i in seq_along(indexes)) {
+    match_declared <- which(vapply(declared, identical, NA, variables[indexes[[i]]$variables]))
+    if (length(match_declared)) index_names[i] <- names(declared)[match_declared[1]]
+  }
 
   data.frame(
     index = seq_along(indexes),
+    name = index_names,
     variables = vapply(indexes, function(x) paste(variables[x$variables], collapse = ", "), "")
   )
 }

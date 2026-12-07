@@ -19,7 +19,8 @@ variables of one index. Each position or row is one combination of values.
 \code{NA} finds all kinds of missing values.}
 }
 \value{
-\code{sas_index()}: a data frame with a row per index and its variables.
+\code{sas_index()}: a data frame with a row per index, the name of the index as
+declared (\code{""} for simple indexes) and its variables.
 \code{sas_index_rows()}: an integer vector of row numbers, empty if nothing matches.
 }
 \description{

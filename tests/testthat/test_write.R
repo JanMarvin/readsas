@@ -783,6 +783,7 @@ test_that("indexes are written and read back", {
     expect_equal(got, dat, ignore_attr = TRUE)
     expect_identical(attr(got, "indexes"), indexes)
     expect_equal(sas_index(fil)$variables, c("id", "grp", "grp, id", "one", "k"))
+    expect_identical(sas_index(fil)$name, c("", "", "gi", "", ""))
     expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n))), c(1L, 20L))
     expect_identical(sas_index_rows(fil, list(grp = "M\u00fcller")), 2L)
     expect_identical(sas_index_rows(fil, list(grp = c("a", ""), id = c(0, NA))), c(1L, 3L))
