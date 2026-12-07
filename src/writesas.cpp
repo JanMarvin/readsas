@@ -992,19 +992,19 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(mn7, sas, 0);
     writebin(mn8, sas, 0);
 
-    int8_t ALIGN_1_CHECKER_VALUE = 51;
-    if (bit32 == 1) ALIGN_1_CHECKER_VALUE = 34;
-    int8_t U64_BYTE_CHECKER_VALUE = 51;
-    if (bit32 == 1) U64_BYTE_CHECKER_VALUE = 50;
-    if (U64_BYTE_CHECKER_VALUE == 51) ALIGN_2_VALUE = 4;
+    int8_t U64_CHECKER = 51;
+    if (bit32 == 1) U64_CHECKER = 34;
+    int8_t ALIGN_CHECKER = 51;
+    if (bit32 == 1) ALIGN_CHECKER = 50;
+    if (ALIGN_CHECKER == 51) ALIGN_2_VALUE = 4;
 
     pkt2 = 34, pkt3 = 0;
 
     // '3' marks 8 byte integers (byte 32) and 4 byte padding of the header (byte 35)
-    writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
+    writebin(U64_CHECKER, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);
-    writebin(U64_BYTE_CHECKER_VALUE, sas, swapit);
+    writebin(ALIGN_CHECKER, sas, swapit);
 
     // byte 37 endianness (1 little), byte 39 platform ('1' unix, '2' windows)
     int8_t ENDIANNESS = 1;
@@ -1042,15 +1042,15 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     writebin(pkt3, sas, swapit);
     writebin(pkt4, sas, swapit);
 
-    int8_t U64_BYTE_CHECKER_VALUE2 = 51;
-    if (bit32 == 1) U64_BYTE_CHECKER_VALUE2 = 50;
+    int8_t ALIGN_CHECKER2 = 51;
+    if (bit32 == 1) ALIGN_CHECKER2 = 50;
 
     pkt1 = 0, pkt2 = 34, pkt3 = 0, pkt4 = 0;
 
-    writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
+    writebin(U64_CHECKER, sas, swapit);
     writebin(pkt2, sas, swapit);
     writebin(pkt3, sas, swapit);
-    writebin(U64_BYTE_CHECKER_VALUE2, sas, swapit);
+    writebin(ALIGN_CHECKER2, sas, swapit);
 
     pkt1 = 51, pkt2 = 0, pkt3 = 2, pkt4 = 0;
     if (bit32 == 1) pkt1 = 34;

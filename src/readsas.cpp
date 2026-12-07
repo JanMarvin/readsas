@@ -287,7 +287,7 @@ Rcpp::List readsas(const char * filePath,
 
   bool hasattributes = 0, hasproc = 1, swapit = 0, c5first = 0;
   int8_t  unk8  = 0;
-  int8_t ALIGN_1_CHECKER_VALUE = 0;
+  int8_t U64_CHECKER = 0;
   int8_t ALIGN_2_VALUE = 0;
   int8_t ENDIANNESS = 0;
   int16_t unk16 = 0;
@@ -377,19 +377,20 @@ Rcpp::List readsas(const char * filePath,
   if (debug) Rcpp::Rcout << sas.tellg() << std::endl;
 
   if (debug) Rcpp::Rcout << " ---- block ---- " << sas.tellg()  << std::endl;
+  // byte 32 is '3' for 8 byte integers, byte 35 is '3' for 4 bytes of padding
   /* begin block of 4 ----------------------------------------------------- */
-  ALIGN_1_CHECKER_VALUE = readbin(ALIGN_1_CHECKER_VALUE, sas, 0); // 51 or 34
-  if (ALIGN_1_CHECKER_VALUE == 51) u64 = 4;// 51 is b'3'
-  if (debug) Rprintf("ALIGN_1_CHECKER_VALUE: %d \n", ALIGN_1_CHECKER_VALUE);
+  U64_CHECKER = readbin(U64_CHECKER, sas, 0); // 51 or 34
+  if (U64_CHECKER == 51) u64 = 4;// 51 is b'3'
+  if (debug) Rprintf("U64_CHECKER: %d \n", U64_CHECKER);
 
   unk8 = readbin(unk8, sas, 0);
   if (debug) Rprintf("%d\n", unk8);
   unk8 = readbin(unk8, sas, 0);
   if (debug) Rprintf("%d\n", unk8);
-  int8_t U64_BYTE_CHECKER_VALUE = 0;
-  U64_BYTE_CHECKER_VALUE = readbin(U64_BYTE_CHECKER_VALUE, sas, 0);
-  if (U64_BYTE_CHECKER_VALUE == 51) ALIGN_2_VALUE = 4;
-  if (debug) Rprintf("U64_BYTE_CHECKER_VALUE: %d \n", U64_BYTE_CHECKER_VALUE);
+  int8_t ALIGN_CHECKER = 0;
+  ALIGN_CHECKER = readbin(ALIGN_CHECKER, sas, 0);
+  if (ALIGN_CHECKER == 51) ALIGN_2_VALUE = 4;
+  if (debug) Rprintf("ALIGN_CHECKER: %d \n", ALIGN_CHECKER);
   // end block of 4
 
   if (debug) Rcpp::Rcout << " ---- block ---- " << sas.tellg()  << std::endl;
@@ -455,20 +456,20 @@ Rcpp::List readsas(const char * filePath,
   unk8 = readbin(unk8, sas, swapit);
   if (debug) Rprintf("%d\n", unk8);
 
-  int8_t U64_BYTE_CHECKER_VALUE2 = 0;
+  int8_t ALIGN_CHECKER2 = 0;
 
   /* SAS written files repeat the first two blocks here */
 
   if (debug) Rcpp::Rcout << " ---- block ---- " << sas.tellg()  << std::endl;
   /* begin block of 4 ----------------------------------------------------- */
   unk8 = readbin(unk8, sas, swapit);
-  if (debug) Rprintf("ALIGN_1_CHECKER_VALUE2 %d\n", unk8);
+  if (debug) Rprintf("U64_CHECKER2 %d\n", unk8);
   unk8 = readbin(unk8, sas, swapit);
   if (debug) Rprintf("%d\n", unk8);
   unk8 = readbin(unk8, sas, swapit);
   if (debug) Rprintf("%d\n", unk8);
-  U64_BYTE_CHECKER_VALUE2 = readbin(U64_BYTE_CHECKER_VALUE2, sas, swapit);
-  if (debug) Rprintf("U64_BYTE_CHECKER_VALUE2 %d\n", U64_BYTE_CHECKER_VALUE2);
+  ALIGN_CHECKER2 = readbin(ALIGN_CHECKER2, sas, swapit);
+  if (debug) Rprintf("ALIGN_CHECKER2 %d\n", ALIGN_CHECKER2);
 
   if (debug) Rcpp::Rcout << " ---- block ---- " << sas.tellg()  << std::endl;
   /* begin block of 4 ----------------------------------------------------- */
