@@ -1,11 +1,7 @@
 #ifndef UNCOMPRESS_H
 #define UNCOMPRESS_H
 
-/*
- * Both functions are c++ conversions of java functions from the parso library
- * Licensed under the Apache License, Version 2.0. Copyright 2015 EPAM
- *
- */
+// Decompression of SASYZCRL (run length encoding) and SASYZCR2 (Ross data compression) rows.
 
 #include "sas.h"
 
