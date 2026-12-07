@@ -1124,8 +1124,10 @@ Rcpp::List readsas(const char * filePath,
 
               for (int z = 0; z < numzeros; ++z) {
                 unk64 = readbin(unk64, sas, swapit);
-                if (unk64 != 0)
+                // #nocov start
+                if (debug && unk64 != 0)
                   Rcpp::warning("val is %d. expected a zero", unk64);
+                // #nocov end
               }
 
               // zeros up to 440 / 220: page signature of the first page (mask ^ 1)
@@ -1133,8 +1135,10 @@ Rcpp::List readsas(const char * filePath,
 
               for (int z = 0; z < 8; ++z) {
                 unk64 = readbin(unk64, sas, swapit);
-                if (unk64 != 0)
+                // #nocov start
+                if (debug && unk64 != 0)
                   Rcpp::warning("val0 is %d. expected a zero", unk64);
+                // #nocov end
               }
               unk32 = readbin(unk32, sas, swapit);
 
@@ -1179,8 +1183,10 @@ Rcpp::List readsas(const char * filePath,
 
               for (int z = 0; z < 10; ++z) {
                 unk64 = readbin(unk64, sas, swapit);
-                if (unk64 != 0 && debug)
+                // #nocov start
+                if (debug && unk64 != 0)
                   Rcpp::warning("val1 is %d. expected a zero", unk64);
+                // #nocov end
               }
 
               if (debug) Rcpp::Rcout << "###############" << std::endl;
@@ -1340,8 +1346,10 @@ Rcpp::List readsas(const char * filePath,
 
               for (int z = 0; z < numzeros; ++z) {
                 unk64 = readbin((int32_t)unk64, sas, swapit);
-                if (unk64 != 0 && debug)
+                // #nocov start
+                if (debug && unk64 != 0)
                   Rcpp::warning("val1 is %d. expected a zero", unk64);
+                // #nocov end
               }
 
               // zeros up to 440 / 220: page signature of the first page (mask ^ 1)
@@ -1400,8 +1408,10 @@ Rcpp::List readsas(const char * filePath,
 
               for (int z = 0; z < 10; ++z) {
                 unk64 = readbin((int32_t)unk64, sas, swapit);
-                if (unk64 != 0)
+                // #nocov start
+                if (debug && unk64 != 0)
                   Rcpp::warning("val2 is %d. expected a zero", unk64);
+                // #nocov end
               }
 
               if (debug) Rcpp::Rcout << "###############" << std::endl;
@@ -1514,9 +1524,10 @@ Rcpp::List readsas(const char * filePath,
                       swlen, todata, textoff);
             // #nocov end
 
-            if (!((dataoffset == 1) ||(dataoffset == 256) || (dataoffset == 1280)))
-              Rcpp::warning("debug: dataoffset is unexpectedly %d\n",
-                      dataoffset);
+            // #nocov start
+            if (debug && !(dataoffset == 1 || dataoffset == 256 || dataoffset == 1280))
+              Rcpp::warning("debug: dataoffset is unexpectedly %d", dataoffset);
+            // #nocov end
 
             break;
           }
@@ -1676,10 +1687,11 @@ Rcpp::List readsas(const char * filePath,
 
             unk.push_back(unks);
 
-            if ((unks.IDX != 0) | (unks.OFF != 0) | (unks.LEN != 0)) {
-              Rcpp::warning("case3: unk is not 0 as expected, but %d %d %d\n",
+            // #nocov start
+            if (debug && (unks.IDX != 0 || unks.OFF != 0 || unks.LEN != 0))
+              Rcpp::warning("case3: unk is not 0 as expected, but %d %d %d",
                       unks.IDX, unks.OFF, unks.LEN);
-            }
+            // #nocov end
 
             break;
           }
@@ -1770,9 +1782,10 @@ Rcpp::List readsas(const char * filePath,
               std::string empty (static_cast<size_t>(tmp), '\0');
               if (tmp > 0) {
                 empty = readstring(empty, sas);
-                if (!(empty.compare("                ") == 0))
-                  Rcpp::warning("non empty 'empty' string found %s \n",
-                          empty);
+                // #nocov start
+                if (debug && empty != "                ")
+                  Rcpp::warning("non empty 'empty' string found %s", empty);
+                // #nocov end
               }
 
               // proc that created the file
