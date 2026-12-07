@@ -248,8 +248,11 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       chars <- strsplit(toupper(names(dat)[i]), "")[[1]]
       chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
       if (chars[1] %in% 0:9) chars <- c("_", chars)
-      if (chars[min(length(chars), 24)] %in% 0:9) chars <- append(chars, "_", min(length(chars), 24))
-      name <- paste0(if (is.character(x)) "$", paste(chars[seq_len(min(length(chars), 25))], collapse = ""))
+      chars <- chars[seq_len(min(length(chars), 25))]
+      if (chars[length(chars)] %in% 0:9) {
+        if (length(chars) < 25) chars <- c(chars, "_") else chars[25] <- "_"
+      }
+      name <- paste0(if (is.character(x)) "$", paste(chars, collapse = ""))
       while (name %in% c(names(value_labels), sas_formats)) name <- paste0(name, "_")
 
       rows <- data.frame(start = start, label = label, stringsAsFactors = FALSE)

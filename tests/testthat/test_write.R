@@ -851,6 +851,27 @@ test_that("an index file of a replaced data set is removed", {
   unlink(fil)
 })
 
+test_that("generated format names do not end in a digit", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    a = factor(c("x", "y", "x")),
+    b = factor(c("u", "v", "v")),
+    c = factor(c("p", "q", "p"))
+  )
+  names(dat) <- c(paste0(strrep("a", 24), "1x"), "a1", "a2")
+  write.sas(dat, fil, catalog = TRUE)
+
+  got <- read.sas(fil, catalog = TRUE)
+  expect_true(all(vapply(got, is.factor, NA)))
+  expect_equal(got, dat, ignore_attr = TRUE)
+  fmt <- attr(got, "formats")
+  expect_false(any(substr(fmt, nchar(fmt) - 1, nchar(fmt) - 1) %in% 0:9))
+  expect_identical(anyDuplicated(fmt), 0L)
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
+})
+
 test_that("the extension is handled the same way for all files", {
 
   # the directory contains the extension as well
