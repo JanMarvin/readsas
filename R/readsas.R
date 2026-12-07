@@ -16,13 +16,13 @@
 #' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as well as
 #' information about the file, such as `dataset`, `dataset_label`, `encoding`,
 #' `compression`, `created`, `modified`, `sasrel` (the SAS release) and `osname`.
-#' [write.sas()] uses them to write a file which looks like the one that was read.
+#' [write_sas()] uses them to write a file which looks like the one that was read.
 #' The attribute `name_hash` tells whether all variable names are found in the
 #' hash table of the names stored in the file. It is `NA` if the file has no such
 #' table or a variable name contains characters it cannot be checked for.
 #'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
-#' Pass it as `catalog` to get factors, see [read.cat()].
+#' Pass it as `catalog` to get factors, see [read_cat()].
 #'
 #' @param file path to a sas7bdat file or a URL
 #' @param debug print debug information
@@ -31,6 +31,8 @@
 #' @param recode if `TRUE` strings are converted to UTF-8, using the encoding stored in the file
 #' @param select.rows integer vector of the rows to read. The rows are returned
 #' sorted. If `0` is included, no rows are returned (only the structure of the data set).
+#' Rows are counted as stored in the file. In uncompressed files this includes rows marked
+#' as deleted, in compressed files it does not.
 #' @param select.cols character vector of names or integer vector of positions of the
 #' variables to read. They are returned in the order of the file.
 #' @param remove_deleted if `TRUE` rows marked as deleted in the file are removed
@@ -47,7 +49,7 @@
 #' `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by `convert` are not
 #' missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
-#' result of [read.cat()] or `TRUE` for the file with the name of the data set
+#' result of [read_cat()] or `TRUE` for the file with the name of the data set
 #' and the extension `.sas7bcat`. Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
@@ -60,13 +62,13 @@
 #' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
 #' read and compared. Cannot be used together with `select.rows`.
 #' @return A data frame.
-#' @seealso [write.sas()], [read.cat()], [sas_index()]
+#' @seealso [write_sas()], [read_cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
 #'
 #' @examples
 #' fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
-#' cars <- read.sas(fl)
+#' cars <- read_sas(fl)
 #' head(cars)
 #'
 #' # variable labels and the formats used in SAS
@@ -75,25 +77,25 @@
 #'
 #' # only some variables and rows
 #' fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
-#' read.sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+#' read_sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
 #'
 #' # rows with certain values
-#' read.sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+#' read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
 #'
 #' # value labels from a format catalog are returned as factors
 #' tmp <- tempfile(fileext = ".sas7bdat")
 #' dat <- data.frame(id = 1:3, sex = factor(c("male", "female", "male")))
-#' write.sas(dat, tmp, catalog = TRUE)
-#' read.sas(tmp, catalog = TRUE)$sex
+#' write_sas(dat, tmp, catalog = TRUE)
+#' read_sas(tmp, catalog = TRUE)$sex
 #'
 #' \donttest{
 #' # data sets can be read from the web
 #' url <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat"
-#' head(read.sas(url))
+#' head(read_sas(url))
 #' }
 #'
 #' @export
-read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
+read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
                      catalog = NULL, password = NULL, where = NULL,
@@ -110,7 +112,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     filepath <- get.filepath(file)
   }
   if (!file.exists(filepath))
-    return(message("File not found."))
+    stop("File not found.")
 
   if (!is.null(password)) {
     if (!is.character(password) || length(password) != 1 || is.na(password))
@@ -136,7 +138,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # check that it is a numeric
     if (!is.numeric(select.rows)) {
-      return(message("select.rows must be of type numeric"))
+      stop("select.rows must be of type numeric")
     } else {
       if (any(select.rows < 0)) stop("select.rows must be >= 0")
 
@@ -145,27 +147,24 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   }
 
-  tempstr <- tempfile()
-  on.exit(unlink(tempstr), add = TRUE)
-
   if (is.numeric(select.cols)) {
     # no rows are read, only the names of the variables
-    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, tempstr, FALSE, numeric(0)))
+    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0)))
     select.cols <- variables[select.cols]
     if (anyNA(select.cols)) stop("select.cols is out of range")
   }
 
   if (!is.null(select.cols) && !is.character(select.cols)) {
-    return(message("select.cols must be of type character or numeric"))
+    stop("select.cols must be of type character or numeric")
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  tempstr, convert, numeric(0), recode, missing.type)
+                  convert, numeric(0), recode, missing.type)
 
   missing_types <- attr(data, "mtype")
   attr(data, "mtype") <- NULL
 
-  cvec <- ifelse(rownames, -1, substitute())
+  keep_cols <- if (rownames) -1 else TRUE
 
   # rownames start at 0
   row_names <- attr(data, "rvec") + 1
@@ -178,6 +177,15 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     row.names(data) <- row_names
   }
 
+  # variables of the declared indexes, by index number, composite indexes are named
+  declared <- attr(data, "indexes")
+  by_number <- order(vapply(declared, function(x) x[1], 0L))
+  # positions of the columns of data in the file
+  in_file <- which(attr(data, "cvec") >= 0)
+  indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
+  names(indexes) <- attr(data, "indexnames")[by_number]
+  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
+
   if (rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
@@ -187,14 +195,6 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   encoding <- attr(data, "encoding")
 
-  # variables of the declared indexes, by index number, composite indexes are named
-  declared <- attr(data, "indexes")
-  by_number <- order(vapply(declared, function(x) x[1], 0L))
-  # positions of the columns of data in the file
-  in_file <- which(attr(data, "cvec") >= 0)
-  indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
-  names(indexes) <- attr(data, "indexnames")[by_number]
-  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
   attr(data, "ridrows") <- attr(data, "obs") <- attr(data, "update_cycle") <- NULL
   non_ascii <- attr(data, "non_ascii")
   # the strings of the data are converted to UTF-8 already
@@ -203,20 +203,20 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   attr(data, "non_ascii") <- attr(data, "recoded") <- attr(data, "replaced") <- NULL
 
   ## shorten attributes and reassign
-  labels  <- attr(data, "labels")  <- attr(data, "labels")[cvec]
-  formats <- attr(data, "formats") <- attr(data, "formats")[cvec]
+  labels  <- attr(data, "labels")  <- attr(data, "labels")[keep_cols]
+  formats <- attr(data, "formats") <- attr(data, "formats")[keep_cols]
 
-  attr(data, "varnames") <- attr(data, "varnames")[cvec]
-  informats <- attr(data, "informats")[cvec]
-  fmt_width  <- attr(data, "fmt_width")[cvec]
-  fmt_decim  <- attr(data, "fmt_decim")[cvec]
-  ifmt_width <- attr(data, "ifmt_width")[cvec]
-  ifmt_decim <- attr(data, "ifmt_decim")[cvec]
+  attr(data, "varnames") <- attr(data, "varnames")[keep_cols]
+  informats <- attr(data, "informats")[keep_cols]
+  fmt_width  <- attr(data, "fmt_width")[keep_cols]
+  fmt_decim  <- attr(data, "fmt_decim")[keep_cols]
+  ifmt_width <- attr(data, "ifmt_width")[keep_cols]
+  ifmt_decim <- attr(data, "ifmt_decim")[keep_cols]
   attr(data, "fmt_width") <- attr(data, "fmt_decim") <- NULL
   attr(data, "ifmt_width") <- attr(data, "ifmt_decim") <- NULL
   attr(data, "dataset") <- trimws(attr(data, "dataset"), "right", whitespace = "[ ]")
-  attr(data, "colwidth") <- attr(data, "colwidth")[cvec]
-  attr(data, "vartyps")  <- attr(data, "vartyps")[cvec]
+  attr(data, "colwidth") <- attr(data, "colwidth")[keep_cols]
+  attr(data, "vartyps")  <- attr(data, "vartyps")[keep_cols]
 
 
   # override encoding argument if file contains no valid information
@@ -342,7 +342,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       # deleted row in compressed data
       if (!all(val)) {
 
-        if (all_rows && del_rows != length(val[val == FALSE]))
+        if (all_rows && del_rows != sum(!val))
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[val, , drop = FALSE]
@@ -350,7 +350,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
       } else {
 
-        if (all_rows && del_rows != length(del[del == TRUE]))
+        if (all_rows && del_rows != sum(del))
           warning("number of deleted rows does not match the indicated number of deleted rows")
 
         data <- data[!del, , drop = FALSE]
@@ -360,7 +360,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     }
 
     # better safe than sorry
-    if (all_rows && del_rows > 0 && (all(isFALSE(del)) || all(isTRUE(val))))
+    if (all_rows && del_rows > 0 && !any(del) && all(val))
       warning("file indicated deleted rows, but none was found")
 
     if (all_rows && del_rows == 0 && (any(del) || !all(val)))
@@ -385,13 +385,13 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # catalogs without an encoding use the one of the data file
     if (is.character(catalog))
-      catalog <- read.cat(catalog, encoding = if (recode) encoding)
+      catalog <- read_cat(catalog, encoding = if (recode) encoding)
 
-    formats <- toupper(attr(data, "formats"))
+    catalog_formats <- toupper(attr(data, "formats"))
 
-    for (var in which(formats %in% names(catalog))) {
+    for (var in which(catalog_formats %in% names(catalog))) {
 
-      fmt <- catalog[[formats[var]]]
+      fmt <- catalog[[catalog_formats[var]]]
       x <- data[[var]]
       values <- unique(x[!is.na(x)])
 
@@ -436,8 +436,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       label <- fmt$label[row]
       label[is.na(label)] <- as.character(values)[is.na(label)]
 
-      label <- label[match(x, values)]
-      data[[var]] <- factor(label, levels = unique(label[order(x, method = "radix")]))
+      data[[var]] <- factor(label[match(x, values)],
+                            levels = unique(label[order(values, method = "radix")]))
     }
 
   }
@@ -454,28 +454,32 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   data
 }
 
+#' @rdname read_sas
+#' @aliases read.sas
+#' @description `read.sas()` is the same function as `read_sas()`.
+#' @usage NULL
+#' @export
+read.sas <- read_sas
+
 #' Convert SAS dates and times
 #'
 #' @description SAS stores dates as the number of days since 1960-01-01, datetimes
 #' as the number of seconds since 1960-01-01 00:00:00 and times as the number of
-#' seconds since midnight. [read.sas()] applies these functions to variables with a
+#' seconds since midnight. [read_sas()] applies these functions to variables with a
 #' date, datetime or time format. They are useful for variables with other formats.
 #'
 #' @param x a numeric vector, days for `convert_to_date()`, seconds for
 #' `convert_to_datetime()` and `convert_to_time()`
 #' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a `POSIXct`
-#' in UTC and `convert_to_time()` text like `"04:04:46"`, or an `hms` object if the
-#' package hms is loaded.
+#' in UTC. The result of `convert_to_time()` depends on whether the namespace of the
+#' package hms is loaded: if it is, an `hms` object is returned, otherwise text like
+#' `"04:04:46"`.
 #'
 #' @examples
-#' # 2000-03-17
-#' convert_to_date(14686)
-#'
-#' # 2012-11-10 03:49:19
-#' convert_to_datetime(1668138559)
-#'
-#' # 4 hours, 4 minutes and 46 seconds after midnight
-#' convert_to_time(14686)
+#' convert_to_date(0)  # 1960-01-01
+#' convert_to_date(14686)  # 2000-03-17
+#' convert_to_datetime(1668138559)  # 2012-11-10 03:49:19 UTC
+#' convert_to_time(3723)  # 01:02:03
 #'
 #' @name converttimedate
 #' @export
@@ -560,14 +564,16 @@ file_passwords <- function(filepath) {
   if (length(header) < 312 || !identical(header[13:16], as.raw(c(0xc2, 0xea, 0x81, 0x60))))
     return(rep(NA_real_, 3))
 
-  # 4 bytes of salt, followed by the three passwords XORed with it
+  # 4 bytes of salt, followed by the three passwords XORed with it, as words in
+  # the byte order of the file, byte 38 is 0 for big endian
   offset <- 288 + 4 * (header[33] == charToRaw("3")) + 4 * (header[36] == charToRaw("3"))
+  place <- if (header[38] == as.raw(0)) 256^(3:0) else 256^(0:3)
   salt <- header[offset + 1:4]
   stored <- vapply(1:3, function(i) {
-    sum(as.integer(xor(header[offset + 4 * i + 1:4], salt)) * 256^(0:3))
+    sum(as.integer(xor(header[offset + 4 * i + 1:4], salt)) * place)
   }, 0)
 
-  # "LNoe" is no password, some files not written by SAS use 0
-  stored[stored %in% c(0, 0x656F4E4C)] <- NA
+  # the bytes "LNoe" are no password, some files not written by SAS use 0
+  stored[stored %in% c(0, sum(as.integer(charToRaw("LNoe")) * place))] <- NA
   stored
 }

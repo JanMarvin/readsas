@@ -12,23 +12,24 @@ sas_index_rows(file, keys, password = NULL)
 \arguments{
 \item{file}{the sas7bdat file}
 
-\item{password}{the password of a protected data set, see \code{\link[=read.sas]{read.sas()}}}
+\item{password}{the password of a protected data set, see \code{\link[=read_sas]{read_sas()}}}
 
 \item{keys}{a named list or data frame of the values to look up. The names are
 variables of one index. Each position or row is one combination of values.
 \code{NA} finds all kinds of missing values.}
 }
 \value{
-\code{sas_index()}: a data frame with a row per index and its variables.
+\code{sas_index()}: a data frame with a row per index, the name of the index as
+declared (\code{""} for simple indexes) and its variables.
 \code{sas_index_rows()}: an integer vector of row numbers, empty if nothing matches.
 }
 \description{
 \code{sas_index()} lists the indexes of a data set. \code{sas_index_rows()}
 looks up values in such an index and returns the numbers of the matching rows,
-to be passed to \code{select.rows} of \code{\link[=read.sas]{read.sas()}}. The data set does not have to be
+to be passed to \code{select.rows} of \code{\link[=read_sas]{read_sas()}}. The data set does not have to be
 read to find them. The index is taken from the file with the name of the data
 set and the extension \code{.sas7bndx}. Only indexes of 64 bit Linux or Unix
-files are supported, as written by SAS or \code{\link[=write.sas]{write.sas()}}.
+files are supported, as written by SAS or \code{\link[=write_sas]{write_sas()}}.
 }
 \details{
 It cannot be guaranteed that an index belongs to a data set, as
@@ -42,14 +43,14 @@ matters, read the data without the index and select the rows afterwards.
 \examples{
 tmp <- tempfile(fileext = ".sas7bdat")
 dat <- data.frame(id = c(5, 3, 8, 3), grp = c("a", "b", "a", "b"))
-write.sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
+write_sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
 
 sas_index(tmp)
 rows <- sas_index_rows(tmp, list(id = 3))
 rows
-read.sas(tmp, select.rows = rows)
+read_sas(tmp, select.rows = rows)
 
 # the same, with where
-read.sas(tmp, where = list(grp = "a", id = 8))
+read_sas(tmp, where = list(grp = "a", id = 8))
 
 }

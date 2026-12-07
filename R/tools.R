@@ -1,6 +1,6 @@
 #' Construct File Path
 #'
-#' @param path path to dta file
+#' @param path path to the file
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 #' @author Sebastian Jeworutzki \email{sebastian.jeworutzki@@ruhr-uni-bochum.de}
 #' @keywords internal
@@ -12,7 +12,7 @@ get.filepath <- function(path = "") {
     filepath <- path
   }
   if (!file.exists(filepath)) {
-    return("File does not exist.")
+    stop("File not found.")
   }
 
   filepath

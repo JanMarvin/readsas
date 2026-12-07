@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2021, 2023 Jan Marvin Garbuszus
+ * Copyright (C) 2020-2021, 2023-2026 Jan Marvin Garbuszus
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -300,7 +300,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
               Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath) {
 
-  int8_t const encoding = static_cast<int8_t>(encoding32);
+  uint8_t const encoding = static_cast<uint8_t>(encoding32);
   uint32_t const k = static_cast<uint32_t>(dat.size());
   uint32_t const n = static_cast<uint32_t>(dat.nrows());
   Rcpp::CharacterVector nvarnames = Rcpp::as<Rcpp::CharacterVector>(dat.attr("names"));
@@ -372,7 +372,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         double const val = numbers[j][static_cast<R_xlen_t>(row)];
         uint64_t bits = 0;
         std::memcpy(&bits, &val, sizeof(bits));
-        // special missing values as read from SAS are kept
+        // doubles with the bit pattern of a SAS special missing value are written as they are,
+        // the reader returns plain NA for them
         if (std::isnan(val))
           bits = (bits & UINT64_C(0xFFFF00FFFFFFFFFF)) == UINT64_C(0xFFFF000000000000) ? bits : missing;
         else if (std::isinf(val))
@@ -967,7 +968,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     Rcpp::stop("could not open file for writing");
 
   bool const swapit = 0;
-  int8_t const zero8 = 0;
   int8_t ALIGN_2_VALUE = 0;
   int8_t pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 0;
   int8_t unk8 = 0;
@@ -978,197 +978,191 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   double thrdts = dateval;
   uint32_t pageseqnum32 = page_mask;
 
-    int32_t
-    mn1 = 0, mn2 = 0, mn3 = 0, mn4 = 1619126978, mn5 = -820964173,
-      mn6 = 561853, mn7 = -1942894839, mn8 = 286269208;
+  int32_t
+  mn1 = 0, mn2 = 0, mn3 = 0, mn4 = 1619126978, mn5 = -820964173,
+    mn6 = 561853, mn7 = -1942894839, mn8 = 286269208;
 
-    // magic number
-    writebin(mn1, sas, 0);
-    writebin(mn2, sas, 0);
-    writebin(mn3, sas, 0);
-    writebin(mn4, sas, 0);
-    writebin(mn5, sas, 0);
-    writebin(mn6, sas, 0);
-    writebin(mn7, sas, 0);
-    writebin(mn8, sas, 0);
+  // magic number
+  writebin(mn1, sas, 0);
+  writebin(mn2, sas, 0);
+  writebin(mn3, sas, 0);
+  writebin(mn4, sas, 0);
+  writebin(mn5, sas, 0);
+  writebin(mn6, sas, 0);
+  writebin(mn7, sas, 0);
+  writebin(mn8, sas, 0);
 
-    int8_t ALIGN_1_CHECKER_VALUE = 51;
-    if (bit32 == 1) ALIGN_1_CHECKER_VALUE = 34;
-    int8_t U64_BYTE_CHECKER_VALUE = 51;
-    if (bit32 == 1) U64_BYTE_CHECKER_VALUE = 50;
-    if (U64_BYTE_CHECKER_VALUE == 51) ALIGN_2_VALUE = 4;
+  int8_t U64_CHECKER = 51;
+  if (bit32 == 1) U64_CHECKER = 34;
+  int8_t ALIGN_CHECKER = 51;
+  if (bit32 == 1) ALIGN_CHECKER = 50;
+  if (ALIGN_CHECKER == 51) ALIGN_2_VALUE = 4;
 
-    pkt2 = 34, pkt3 = 0;
+  pkt2 = 34, pkt3 = 0;
 
-    // '3' marks 8 byte integers (byte 32) and 4 byte padding of the header (byte 35)
-    writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(U64_BYTE_CHECKER_VALUE, sas, swapit);
+  // '3' marks 8 byte integers (byte 32) and 4 byte padding of the header (byte 35)
+  writebin(U64_CHECKER, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(ALIGN_CHECKER, sas, swapit);
 
-    // byte 37 endianness (1 little), byte 39 platform ('1' unix, '2' windows)
-    int8_t ENDIANNESS = 1;
-    uint8_t PLATFORM = 49;
+  // byte 37 endianness (1 little), byte 39 platform ('1' unix, '2' windows)
+  int8_t ENDIANNESS = 1;
+  uint8_t PLATFORM = 49;
 
-    pkt1 = 51, pkt3 = 2;
-    if (bit32 == 1) pkt1 = 34;
-    writebin(pkt1, sas, swapit);
-    writebin(ENDIANNESS, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(PLATFORM, sas, swapit);
+  pkt1 = 51, pkt3 = 2;
+  if (bit32 == 1) pkt1 = 34;
+  writebin(pkt1, sas, swapit);
+  writebin(ENDIANNESS, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(PLATFORM, sas, swapit);
 
-    pkt1 = 1, pkt2 = 0, pkt3 = 0, pkt4 = 0;
-    writebin(pkt1, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  pkt1 = 1, pkt2 = 0, pkt3 = 0, pkt4 = 0;
+  writebin(pkt1, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
-    pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 20;
-    writebin(pkt1, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 20;
+  writebin(pkt1, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
-    // byte 50 and its copy at 74: 2 in files of 32 bit Linux
-    pkt1 = 0, pkt2 = 0, pkt3 = bit32 ? 2 : 3, pkt4 = 1;
-    writebin(pkt1, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  // byte 50 and its copy at 74: 2 in files of 32 bit Linux
+  pkt1 = 0, pkt2 = 0, pkt3 = bit32 ? 2 : 3, pkt4 = 1;
+  writebin(pkt1, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
-    pkt1 = 24, pkt2 = 31, pkt3 = 16, pkt4 = 17;
-    writebin(pkt1, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  pkt1 = 24, pkt2 = 31, pkt3 = 16, pkt4 = 17;
+  writebin(pkt1, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
-    int8_t U64_BYTE_CHECKER_VALUE2 = 51;
-    if (bit32 == 1) U64_BYTE_CHECKER_VALUE2 = 50;
+  int8_t ALIGN_CHECKER2 = 51;
+  if (bit32 == 1) ALIGN_CHECKER2 = 50;
 
-    pkt1 = 0, pkt2 = 34, pkt3 = 0, pkt4 = 0;
+  pkt1 = 0, pkt2 = 34, pkt3 = 0, pkt4 = 0;
 
-    writebin(ALIGN_1_CHECKER_VALUE, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(U64_BYTE_CHECKER_VALUE2, sas, swapit);
+  writebin(U64_CHECKER, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(ALIGN_CHECKER2, sas, swapit);
 
-    pkt1 = 51, pkt2 = 0, pkt3 = 2, pkt4 = 0;
-    if (bit32 == 1) pkt1 = 34;
-    writebin(pkt1, sas, swapit);
-    writebin(ENDIANNESS, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(PLATFORM, sas, swapit);
+  pkt1 = 51, pkt2 = 0, pkt3 = 2, pkt4 = 0;
+  if (bit32 == 1) pkt1 = 34;
+  writebin(pkt1, sas, swapit);
+  writebin(ENDIANNESS, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(PLATFORM, sas, swapit);
 
-    pkt1 = 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
-    if (bit32 == 1) pkt2 = 50, pkt4 = 34;
-    writebin(pkt1, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  pkt1 = 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
+  if (bit32 == 1) pkt2 = 50, pkt4 = 34;
+  writebin(pkt1, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
-    pkt1 = 51, pkt2 = 0, pkt3 = 0, pkt4 = 20;
-    if (bit32 == 1) pkt1 = 34;
-    // byte 70: file encoding
-    writebin(pkt1, sas, swapit);
-    writebin(unk8, sas, swapit);
-    writebin(encoding, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  pkt1 = 51, pkt2 = 0, pkt3 = 0, pkt4 = 20;
+  if (bit32 == 1) pkt1 = 34;
+  // byte 70: file encoding
+  writebin(pkt1, sas, swapit);
+  writebin(unk8, sas, swapit);
+  writebin(encoding, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
-    pkt1 = 0, pkt2 = 32, pkt3 = bit32 ? 2 : 3, pkt4 = 1;
-    writebin(pkt1, sas, swapit);
-    writebin(pkt2, sas, swapit);
-    writebin(pkt3, sas, swapit);
-    writebin(pkt4, sas, swapit);
+  pkt1 = 0, pkt2 = 32, pkt3 = bit32 ? 2 : 3, pkt4 = 1;
+  writebin(pkt1, sas, swapit);
+  writebin(pkt2, sas, swapit);
+  writebin(pkt3, sas, swapit);
+  writebin(pkt4, sas, swapit);
 
+  writebin(unk32, sas, swapit);
+  writebin(unk32, sas, swapit);
+
+  std::string sasfile = "SAS FILE";
+  writestr(sasfile, static_cast<int32_t>(sasfile.size()), sas);
+
+  dataset.resize(64, ' ');
+  writestr(dataset, 64, sas);
+
+  std::string filetype = "DATA";
+  writestr(filetype, 8, sas);
+
+  // byte 84 "SAS FILE", 92 data set name, 156 file type, then four timestamps,
+  // header size, page size and page count
+  if (ALIGN_2_VALUE == 4) {
     writebin(unk32, sas, swapit);
-    writebin(unk32, sas, swapit);
+  }
 
-    std::string sasfile = "SAS FILE";
-    writestr(sasfile, static_cast<int32_t>(sasfile.size()), sas);
+  writebin(created, sas, swapit);
+  writebin(modified, sas, swapit);
+  writebin(created2, sas, swapit);
+  writebin(modified2, sas, swapit);
 
-    dataset.resize(64, ' ');
-    writestr(dataset, 64, sas);
+  writebin(headersize, sas, swapit);
+  writebin(static_cast<int32_t>(page_size), sas, swapit);
 
-    std::string filetype = "DATA";
-    writestr(filetype, 8, sas);
+  if (bit32)
+    writebin(static_cast<int32_t>(total_pages), sas, swapit);
+  else
+    writebin(static_cast<int64_t>(total_pages), sas, swapit);
 
-    // byte 84 "SAS FILE", 92 data set name, 156 file type, then four timestamps,
-    // header size, page size and page count
-    if (ALIGN_2_VALUE == 4) {
-      writebin(unk32, sas, swapit);
-    }
+  writebin(unkdub, sas, swapit);
 
-    writebin(created, sas, swapit);
-    writebin(modified, sas, swapit);
-    writebin(created2, sas, swapit);
-    writebin(modified2, sas, swapit);
+  std::string sasrel = "9.0401M7";
+  sasrel.resize(8);
 
-    writebin(headersize, sas, swapit);
-    writebin(static_cast<int32_t>(page_size), sas, swapit);
+  std::string sasserv = "Linux";
+  sasserv.resize(16);
 
-    if (bit32)
-      writebin(static_cast<int32_t>(total_pages), sas, swapit);
-    else
-      writebin(static_cast<int64_t>(total_pages), sas, swapit);
+  std::string osver = "";
+  osver.resize(16);
 
-    writebin(unkdub, sas, swapit);
+  std::string osmaker = "";
+  osmaker.resize(16);
 
-    std::string sasrel = "9.0401M7";
-    sasrel.resize(8);
-    sasrel[sasrel.size()] = '\0';
+  std::string osname = "x86_64";
+  osname.resize(16);
 
-    std::string sasserv = "Linux";
-    sasserv.resize(16);
-    sasserv[sasserv.size()] = '\0';
+  writestr(sasrel, 8, sas);
+  writestr(sasserv, 16, sas);
+  writestr(osver, 16, sas);
+  writestr(osmaker, 16, sas);
+  writestr(osname, 16, sas);
 
-    std::string osver = "5.6.15-arch1-1";
-    osver.resize(16);
-    osver[osver.size()] = '\0';
+  // passwords: low 32 bits of the creation time, followed by the same value XORed
+  // with the hash of the read, write and alter password ("LNoe" if there is none)
+  uint64_t created_bits = 0;
+  std::memcpy(&created_bits, &created, sizeof(created_bits));
+  uint32_t salt = static_cast<uint32_t>(created_bits);
+  writebin(salt, sas, swapit);
+  for (R_xlen_t i = 0; i < 3; ++i) {
+    uint32_t const stored = salt ^ password_hash(Rcpp::as<std::string>(passwords[i]));
+    writebin(stored, sas, swapit);
+  }
 
-    std::string osmaker = "";
-    osmaker.resize(16);
-    osmaker[osmaker.size()] = '\0';
+  writebin(unkdub, sas, swapit);
+  writebin(unkdub, sas, swapit);
 
-    std::string osname = "x86_64";
-    osname.resize(16);
-    osname[osname.size()] = '\0';
+  // page mask at 320 | 328
+  writebin(pageseqnum32, sas, swapit);
+  writebin(unk32, sas, swapit);
 
-    writestr(sasrel, 8, sas);
-    writestr(sasserv, 16, sas);
-    writestr(osver, 16, sas);
-    writestr(osmaker, 16, sas);
-    writestr(osname, 16, sas);
+  writebin(thrdts, sas, swapit);
 
-    // passwords: low 32 bits of the creation time, followed by the same value XORed
-    // with the hash of the read, write and alter password ("LNoe" if there is none)
-    uint64_t created_bits = 0;
-    std::memcpy(&created_bits, &created, sizeof(created_bits));
-    uint32_t salt = static_cast<uint32_t>(created_bits);
-    writebin(salt, sas, swapit);
-    for (R_xlen_t i = 0; i < 3; ++i) {
-      uint32_t const stored = salt ^ password_hash(Rcpp::as<std::string>(passwords[i]));
-      writebin(stored, sas, swapit);
-    }
+  if (headersize < static_cast<int32_t>(sas.tellg()))
+    Rcpp::stop("headersize too small");
 
-    writebin(unkdub, sas, swapit);
-    writebin(unkdub, sas, swapit);
+  uint64_t const num_zeros = static_cast<uint64_t>(headersize - sas.tellg());
 
-    // page mask at 320 | 328
-    writebin(pageseqnum32, sas, swapit);
-    writebin(unk32, sas, swapit);
+  std::string const zeros(static_cast<size_t>(num_zeros), '\0');
+  sas.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
 
-    writebin(thrdts, sas, swapit);
-
-    if (headersize < static_cast<int32_t>(sas.tellg()))
-      Rcpp::stop("headersize to small");
-
-    uint64_t const num_zeros = static_cast<uint64_t>(headersize - sas.tellg());
-
-    for (uint64_t i = 0; i < num_zeros; ++i) {
-      writebin(zero8, sas, swapit);
-    }
-
-    // end of header -------------------------------------------------------- //
+  // end of header -------------------------------------------------------- //
 
   uint64_t row = 0;
 

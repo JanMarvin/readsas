@@ -1,19 +1,20 @@
 #' Write a SAS data set
 #'
 #' @description Writes a data frame as a sas7bdat file. The file can be read by SAS
-#' and other software.
+#' and other software. Some older SAS releases cannot read these files.
 #'
-#' @details Data read with [read.sas()] is written with the formats, informats,
+#' @details Data read with [read_sas()] is written with the formats, informats,
 #' variable labels, lengths, data set name and label, encoding, compression and page
 #' sizes of the file it was read from, so that the new file looks like the
 #' original. These are stored as attributes of the data frame. Selecting columns
-#' with `[` removes them, selecting rows keeps them. Arguments of `write.sas()` take
+#' with `[` removes them, selecting rows keeps them. Arguments of `write_sas()` take
 #' precedence over the attributes.
 #'
 #' Not carried over are sort information, constraints, passwords of the original, deleted
 #' rows, fractions of seconds of times and the date part of values with a `TOD` format.
 #'
-#' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format. Other
+#' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format.
+#' `POSIXct` columns are written as UTC times. Other
 #' columns use a format depending on their type. These defaults can be changed with the
 #' options `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
 #' `readsas.datetime_format`, `readsas.time_format` and `readsas.raw_format`,
@@ -27,7 +28,8 @@
 #' @param debug print debug information
 #' @param bit32 if `TRUE` a 32 bit file is written
 #' @param varlabels optional variable labels
-#' @param size optional size of header and pages in bytes
+#' @param size optional size of header and pages in bytes: one value for header and
+#' page size, or two
 #' @param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
 #' or `"Shift_JIS"` or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
 #' Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
@@ -47,7 +49,7 @@
 #' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
 #' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
 #' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
-#' [read.sas()], can read the file without it. An existing file with a password is only replaced
+#' [read_sas()], can read the file without it. An existing file with a password is only replaced
 #' if the new passwords match its own or if the new file has none.
 #' @param catalog if `TRUE`, factors are written as their integer codes and columns with a `labels`
 #' attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
@@ -55,15 +57,16 @@
 #' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
 #' error. Columns named in `formats` are not changed. The catalog is not password protected.
 #' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
-#' @param platform the platform the catalog is written for, see [write.cat()]
+#' @param platform the platform the catalog is written for, see [write_cat()]
 #' @param indexes optional indexes of the data set, a list of variable names, e.g.
 #' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
 #' name. The indexes are written into a file next to the data set, with the extension
 #' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
 #' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
-#' a file read with [read.sas()] are written again.
+#' a file read with [read_sas()] are written again. An existing index file of the data
+#' set is removed if the new one has no indexes.
 #' @return Nothing, the file is written.
-#' @seealso [read.sas()], [write.cat()]
+#' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 #' @useDynLib readsas, .registration=TRUE
 #'
@@ -74,32 +77,35 @@
 #'   day = as.Date("2024-02-28") + 0:2,
 #'   name = c("Anna", "Bjorn", "Chloe")
 #' )
-#' write.sas(dat, tmp)
-#' read.sas(tmp)
+#' write_sas(dat, tmp)
+#' read_sas(tmp)
 #'
 #' # SAS formats and variable labels
-#' write.sas(dat, tmp, formats = c(day = "ddmmyy10."),
+#' write_sas(dat, tmp, formats = c(day = "ddmmyy10."),
 #'           varlabels = c("Id", "Day", "Name"))
-#' res <- read.sas(tmp)
+#' res <- read_sas(tmp)
 #' attr(res, "formats")
 #' attr(res, "labels")
 #'
 #' # value labels are written into a format catalog
 #' dat$group <- factor(c("a", "b", "a"), labels = c("first", "second"))
-#' write.sas(dat, tmp, catalog = TRUE)
-#' read.sas(tmp, catalog = TRUE)$group
+#' write_sas(dat, tmp, catalog = TRUE)
+#' read_sas(tmp, catalog = TRUE)$group
 #'
 #' @export
-write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
+write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
                       indexes = NULL) {
 
+  if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
+
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
-  catalog_path <- if (endsWith(tolower(filepath), ".sas7bdat")) substr(filepath, 1, nchar(filepath) - 9) else filepath
-  catalog_path <- paste0(catalog_path, ".sas7bcat")
+  has_ext <- endsWith(tolower(filepath), ".sas7bdat")
+  stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
+  catalog_path <- paste0(stem, ".sas7bcat")
 
   # data read from a sas7bdat file is written as it was, arguments take precedence
   file_vars <- attr(dat, "varnames")
@@ -130,12 +136,12 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       dataset_label <- attr(dat, "dataset_label")
   }
 
-  index_path <- paste0(sub(".sas7bdat", "", filepath, fixed = TRUE), ".sas7bndx")
+  index_path <- paste0(stem, ".sas7bndx")
   index_wanted <- !missing(indexes)
   if (!index_wanted && from_file) {
     # indexes of the file, as far as their variables are still there
     indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
-    if (length(indexes) && (bit32 || NROW(dat) == 0 || !endsWith(filepath, ".sas7bdat"))) {
+    if (length(indexes) && (bit32 || NROW(dat) == 0 || !has_ext)) {
       warning("indexes are only written into 64 bit sas7bdat files with rows")
       indexes <- NULL
     }
@@ -143,7 +149,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   indexes <- as.list(indexes)
   if (length(indexes)) {
     if (bit32) stop("indexes are only supported for 64 bit files")
-    if (!endsWith(filepath, ".sas7bdat")) stop("indexes need a file with the extension .sas7bdat")
+    if (!has_ext) stop("indexes need a file with the extension .sas7bdat")
     if (NROW(dat) == 0) stop("indexes need at least one row")
     if (!all(vapply(indexes, function(x) is.character(x) && length(x) > 0 && !anyDuplicated(x), NA)))
       stop("indexes must be a list of variable names")
@@ -206,10 +212,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     size <- c(size[1], size[1])
   }
 
-  if (!inherits(dat, "data.frame")) {
-    dat <- as.data.frame(dat)
-  }
-
   enc <- sas_write_encoding(encoding)
   encoding <- enc$code
   to <- enc$name
@@ -246,9 +248,21 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       chars <- strsplit(toupper(names(dat)[i]), "")[[1]]
       chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
       if (chars[1] %in% 0:9) chars <- c("_", chars)
-      if (chars[min(length(chars), 24)] %in% 0:9) chars <- append(chars, "_", min(length(chars), 24))
-      name <- paste0(if (is.character(x)) "$", paste(chars[seq_len(min(length(chars), 25))], collapse = ""))
-      while (name %in% c(names(value_labels), sas_formats)) name <- paste0(name, "_")
+      # a name has 32 bytes, including the $ of character formats
+      limit <- if (is.character(x)) 31 else 32
+      chars <- chars[seq_len(min(length(chars), limit))]
+      if (chars[length(chars)] %in% 0:9) {
+        if (length(chars) < limit) chars <- c(chars, "_") else chars[limit] <- "_"
+      }
+      stem_chars <- chars
+      name <- paste0(if (is.character(x)) "$", paste(chars, collapse = ""))
+      # names taken by another format get more trailing underscores
+      taken <- 0
+      while (name %in% c(names(value_labels), sas_formats)) {
+        taken <- taken + 1
+        keep <- seq_len(min(length(stem_chars), limit - taken))
+        name <- paste0(if (is.character(x)) "$", paste(c(stem_chars[keep], rep("_", taken)), collapse = ""))
+      }
 
       rows <- data.frame(start = start, label = label, stringsAsFactors = FALSE)
       if (!is.character(x)) {
@@ -261,7 +275,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
     # fail before anything is written
     check <- tempfile()
-    write.cat(value_labels, check, platform, encoding = to)
+    write_cat(value_labels, check, platform, encoding = to)
     unlink(check)
   }
 
@@ -274,9 +288,11 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   for (i in which(file_types %in% 1 & base %in% time_formats & vapply(dat, is.character, NA))) {
     x <- dat[[i]]
     negative <- startsWith(x, "-") %in% TRUE
-    secs <- vapply(strsplit(substring(x, 1 + negative), ":", fixed = TRUE), function(part) {
-      if (length(part) == 3) sum(suppressWarnings(as.numeric(part)) * c(3600, 60, 1)) else NA_real_
-    }, 0)
+    parts <- strsplit(substring(x, 1 + negative), ":", fixed = TRUE)
+    ok <- lengths(parts) == 3
+    m <- matrix(suppressWarnings(as.numeric(unlist(parts[ok]))), nrow = 3)
+    secs <- rep(NA_real_, length(x))
+    secs[ok] <- colSums(m * c(3600, 60, 1))
     secs[negative] <- -secs[negative]
     if (all(!is.na(secs) | x %in% c(NA, ""))) dat[[i]] <- as.difftime(secs, units = "secs")
   }
@@ -360,7 +376,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     warning("unknown SAS format, SAS needs a format catalog to read the file: ",
             paste0(unique(user_name[unknown]), collapse = ", "))
 
-  if (missing(dataset_name)) dataset_name <- toupper(sub(".sas7bdat", "", basename(filepath), fixed = TRUE))
+  if (missing(dataset_name)) dataset_name <- toupper(basename(stem))
   # unknown characters in the data set name and label are replaced
   ch <- strsplit(enc2utf8(dataset_name), "")[[1]]
   ch[is.na(to_sas_encoding(ch, to))] <- "_"
@@ -400,43 +416,36 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   if (any(colwidth > 32767L)) stop("character variables are limited to 32767 bytes")
 
-  labels <- "testlab"
+  is_num <- vapply(dat, is.numeric, logical(1))
 
-  vartypen <- vapply(dat, is.numeric, logical(1))
+  column_formats <- character(ncol(dat))
+  column_formats[is_num] <- "BEST"
 
-  column_formats <- NA
-  column_formats[vartypen] <- "BEST"
-  column_formats[!vartypen] <- ""
-
-  width <- 0
-  width[vartypen] <- 32 # fix for now
-  width[!vartypen] <- 0 # colwidth[!vartypen]
+  width <- numeric(ncol(dat))
+  width[is_num] <- 32
 
   decim <- integer(ncol(dat))
 
-  is.Date <- function(x) inherits(x, "Date")
-  is.POSIX <- function(x) inherits(x, "POSIXt")
+  is_date <- vapply(dat, function(x) inherits(x, "Date"), logical(1))
+  dat[is_date] <- lapply(dat[is_date], as_date)
+  column_formats[is_date] <- "DATE"
+  width[is_date] <- 9
 
-  vartypen <- vapply(dat, is.Date, logical(1))
-  dat[vartypen] <- lapply(dat[vartypen], as_date)
-  column_formats[vartypen] <- "DATE"
-  width[vartypen] <- 9
-
-  vartypen <- vapply(dat, is.POSIX, logical(1))
-  dat[vartypen] <- lapply(dat[vartypen], as_datetime)
-  column_formats[vartypen] <- "DATETIME"
-  width[vartypen] <- 22
-  decim[vartypen] <- 3
+  is_datetime <- vapply(dat, function(x) inherits(x, "POSIXt"), logical(1))
+  dat[is_datetime] <- lapply(dat[is_datetime], as_datetime)
+  column_formats[is_datetime] <- "DATETIME"
+  width[is_datetime] <- 22
+  decim[is_datetime] <- 3
 
   # durations in days or weeks stay plain numbers
-  vartypen <- vapply(dat, function(x) inherits(x, "difftime") && units(x) %in% c("secs", "mins", "hours"), logical(1))
-  dat[vartypen] <- lapply(dat[vartypen], as.numeric, units = "secs")
-  column_formats[vartypen] <- "TIME"
-  width[vartypen] <- 8
+  is_time <- vapply(dat, function(x) inherits(x, "difftime") && units(x) %in% c("secs", "mins", "hours"), logical(1))
+  dat[is_time] <- lapply(dat[is_time], as.numeric, units = "secs")
+  column_formats[is_time] <- "TIME"
+  width[is_time] <- 8
 
-  vartypen <- vapply(dat, is.raw, logical(1))
-  column_formats[vartypen] <- "HEX"
-  width[vartypen] <- 2
+  is_raw <- vapply(dat, is.raw, logical(1))
+  column_formats[is_raw] <- "HEX"
+  width[is_raw] <- 2
 
   # numbers stored with less than 8 bytes, unless this would change values
   for (i in which(vartypes == 1 & file_types %in% 1 & file_widths %in% 3:7)) {
@@ -481,8 +490,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     print(width)
     message("decim")
     print(decim)
-    message("labels")
-    print(labels)
     # nocov end
   }
 
@@ -509,7 +516,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "informats") <- to_sas_encoding(informat_name, to)
   attr(dat, "iwidth")    <- informat_width
   attr(dat, "idecim")    <- informat_decim
-  attr(dat, "labels")    <- labels
   attr(dat, "varlabels") <- varlabels
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
@@ -541,6 +547,14 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
   if (index_target != index_path && !file.rename(index_target, index_path)) stop("could not write ", index_path)
-  if (catalog) write.cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
+  if (overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)
+  if (catalog) write_cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
   invisible()
 }
+
+#' @rdname write_sas
+#' @aliases write.sas
+#' @description `write.sas()` is the same function as `write_sas()`.
+#' @usage NULL
+#' @export
+write.sas <- write_sas

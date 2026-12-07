@@ -2,6 +2,6 @@
 ^\.github$
 ^.*\.Rproj$
 ^\.Rproj\.user$
-^.lintr$
+^\.lintr$
 ^codecov\.yml$
 ^tools$

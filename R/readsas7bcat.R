@@ -2,11 +2,12 @@
 #'
 #' @description Reads a format catalog (sas7bcat), the file in which SAS keeps
 #' value labels. Variables of a data set refer to them by the name of their
-#' format, e.g. `sex.`. Pass the result as `catalog` to [read.sas()] to get
+#' format, e.g. `sex.`. Pass the result as `catalog` to [read_sas()] to get
 #' factors. `file` can be the path to a file or a URL.
 #'
 #' @details The catalog is returned as a list with one data frame per value
-#' format. Printing it gives an overview.
+#' format. Printing it gives an overview. Catalogs written on big endian systems are
+#' not supported.
 #'
 #' Each row of a value format maps the values from `start` to `end` to `label`:
 #' \itemize{
@@ -35,32 +36,32 @@
 #' \item `entries`: the names and types of all other things a catalog can
 #' hold, for example macros or screens. Their content is not read.
 #' }
-#' Picture formats and informats are not applied by [read.sas()] and not written
-#' by [write.cat()].
+#' Picture formats and informats are not applied by [read_sas()] and not written
+#' by [write_cat()].
 #'
 #' @param file path to a sas7bcat file or a URL
 #' @param encoding encoding of the strings, used if the catalog does not record
 #' one. By default such strings are returned as stored.
-#' @param x a catalog returned by `read.cat()`
+#' @param x a catalog returned by `read_cat()`
 #' @param ... not used
 #' @return A list of class `sas7bcat`, see details.
-#' @seealso [write.cat()], [read.sas()]
+#' @seealso [write_cat()], [read_sas()]
 #'
 #' @examples
 #' fl <- system.file("extdata", "formats.sas7bcat", package = "readsas")
-#' fmts <- read.cat(fl)
+#' fmts <- read_cat(fl)
 #' fmts
 #' fmts[[1]]
 #'
 #' # a catalog with picture formats and informats
 #' fl <- system.file("extdata", "formats_informats.sas7bcat", package = "readsas")
-#' fmts <- read.cat(fl)
+#' fmts <- read_cat(fl)
 #' fmts
 #' attr(fmts, "pictures")$PSEP
 #' attr(fmts, "informats")$NINF
 #'
 #' @export
-read.cat <- function(file, encoding = NULL) {
+read_cat <- function(file, encoding = NULL) {
 
   if (length(grep("^(http|ftp|https)://", file))) {
     filepath <- tempfile()
@@ -70,7 +71,7 @@ read.cat <- function(file, encoding = NULL) {
     filepath <- get.filepath(file)
   }
   if (!file.exists(filepath))
-    return(message("File not found."))
+    stop("File not found.")
 
   parsed <- readsas7bcat(filepath)
 
@@ -130,7 +131,14 @@ read.cat <- function(file, encoding = NULL) {
   res
 }
 
-#' @rdname read.cat
+#' @rdname read_cat
+#' @aliases read.cat
+#' @description `read.cat()` is the same function as `read_cat()`.
+#' @usage NULL
+#' @export
+read.cat <- read_cat
+
+#' @rdname read_cat
 #' @export
 print.sas7bcat <- function(x, ...) {
 

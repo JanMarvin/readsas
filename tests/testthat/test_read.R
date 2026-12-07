@@ -5,7 +5,7 @@ fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
 ds <- read.sas(fl)
 
 test_that("read sas", {
-  expect_true(all.equal(cars, ds, check.attributes = FALSE))
+  expect_equal(cars, ds, ignore_attr = TRUE)
 })
 
 
@@ -56,7 +56,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.rows = c(2:5), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[2:5,], check.attributes = FALSE))
+  expect_equal(dd, mtcars[2:5,], ignore_attr = TRUE)
 })
 
 
@@ -66,7 +66,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[,c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[,c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -76,7 +76,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), select.rows = c(2:5), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[2:5,c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[2:5,c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -86,7 +86,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), select.rows = c(2,5), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[c(2,5), c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[c(2,5), c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -96,7 +96,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), select.rows = c(0), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[NULL, c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[NULL, c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -217,9 +217,9 @@ test_that("input is checked", {
 
   fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
 
-  expect_message(read.sas("~/does_not_exist.sas7bdat"), "File not found")
-  expect_message(read.sas(fl, select.rows = "a"), "select.rows must be of type numeric")
-  expect_message(read.sas(fl, select.cols = TRUE), "select.cols must be of type character")
+  expect_error(read.sas("~/does_not_exist.sas7bdat"), "File not found")
+  expect_error(read.sas(fl, select.rows = "a"), "select.rows must be of type numeric")
+  expect_error(read.sas(fl, select.cols = TRUE), "select.cols must be of type character")
   expect_equal(read.sas(fl, select.cols = 2), read.sas(fl)["dist"], ignore_attr = TRUE)
   expect_error(read.sas(fl, select.cols = 1000), "out of range")
   expect_error(read.sas(fl, select.rows = -1), "select.rows must be >= 0")
@@ -364,6 +364,46 @@ test_that("selected rows of compressed files equal those of the full data", {
 
 })
 
+test_that("runs of at signs in compressed rows are read", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(id = 1:3, s = c(strrep("@", 40), "ab", strrep("@", 40)), pad = "x")
+  write.sas(dat, fl, compress = 1)
+  expect_equal(read.sas(fl), dat, ignore_attr = TRUE)
+
+  # the writer repeats the byte with the command 0x40, the command 0x50 repeats the at sign
+  # and 0xd0 adds two more
+  bytes <- readBin(fl, "raw", file.size(fl))
+  run <- as.raw(c(0x40, 22, 0x40))
+  patched <- 0
+  for (pos in which(bytes == run[1])) {
+    if (identical(bytes[pos + 0:2], run)) {
+      bytes[pos + 0:2] <- as.raw(c(0x50, 21, 0xd0))
+      patched <- patched + 1
+    }
+  }
+  expect_gt(patched, 0)
+  writeBin(bytes, fl)
+  expect_equal(read.sas(fl), dat, ignore_attr = TRUE)
+
+  unlink(fl)
+})
+
+test_that("rows beyond the end of the file are reported", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  n <- nrow(read.sas(fl))
+
+  expect_warning(got <- read.sas(fl, select.rows = (n + 5):(n + 10)), "Reducing select.rows")
+  expect_identical(nrow(got), 0L)
+
+  expect_warning(got <- read.sas(fl, select.rows = c(1, n + 5)), "Reducing select.rows")
+  expect_identical(nrow(got), 1L)
+
+  expect_no_warning(got <- read.sas(fl, select.rows = c(1, n)))
+  expect_identical(nrow(got), 2L)
+})
+
 test_that("rows can be selected by value", {
 
   fl <- tempfile(fileext = ".sas7bdat")
@@ -382,6 +422,8 @@ test_that("rows can be selected by value", {
     expect_equal(read.sas(fl, where = data.frame(grp = c("a", "b"), id = c(6, 2)))$day, x$day[c(2, 6)])
     expect_equal(read.sas(fl, where = list(day = x$day[4]))$id, 4)
     expect_equal(nrow(read.sas(fl, where = list(id = 100))), 0)
+    expect_equal(read.sas(fl, where = list(id = c(2, NA), grp = c("b", "b")))$day, x$day[2:3])
+    expect_equal(read.sas(fl, where = list(grp = c("a", "b"), id = c(NA, 2), pad = rep(strrep("x", 100), 2)))$day, x$day[2])
   }
 
   expect_error(read.sas(fl, where = list(nope = 1)), "unknown variables")
@@ -446,4 +488,26 @@ test_that("missing.type keeps the kind of missing values", {
 
   sel <- read.sas(f, select.rows = c(2, 3), missing.type = TRUE)
   expect_equal(attr(sel, "missing")$x, miss$x[2:3])
+})
+
+test_that("where scans do not mix up neighboring combinations", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(fl))
+
+  # 20000^4 is far beyond 2^53
+  n <- 20000
+  dat <- data.frame(a = c(n, 1), b = c(n, 1), c = c(n, 1), d = c(n - 1, 1))
+  write.sas(dat, fl)
+  keys <- data.frame(a = seq_len(n), b = seq_len(n), c = seq_len(n), d = seq_len(n))
+
+  got <- read.sas(fl, where = keys)
+  expect_equal(got, dat[2, ], ignore_attr = TRUE)
+})
+
+test_that("dotted names are the same functions", {
+  expect_identical(read.sas, read_sas)
+  expect_identical(read.cat, read_cat)
+  expect_identical(write.sas, write_sas)
+  expect_identical(write.cat, write_cat)
 })

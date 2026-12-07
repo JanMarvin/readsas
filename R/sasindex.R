@@ -2,10 +2,10 @@
 #'
 #' @description `sas_index()` lists the indexes of a data set. `sas_index_rows()`
 #' looks up values in such an index and returns the numbers of the matching rows,
-#' to be passed to `select.rows` of [read.sas()]. The data set does not have to be
+#' to be passed to `select.rows` of [read_sas()]. The data set does not have to be
 #' read to find them. The index is taken from the file with the name of the data
 #' set and the extension `.sas7bndx`. Only indexes of 64 bit Linux or Unix
-#' files are supported, as written by SAS or [write.sas()].
+#' files are supported, as written by SAS or [write_sas()].
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
 #' neither file identifies the other. An index is only used if the data set
@@ -19,23 +19,24 @@
 #' @param keys a named list or data frame of the values to look up. The names are
 #' variables of one index. Each position or row is one combination of values.
 #' `NA` finds all kinds of missing values.
-#' @param password the password of a protected data set, see [read.sas()]
+#' @param password the password of a protected data set, see [read_sas()]
 #'
-#' @return `sas_index()`: a data frame with a row per index and its variables.
+#' @return `sas_index()`: a data frame with a row per index, the name of the index as
+#' declared (`""` for simple indexes) and its variables.
 #' `sas_index_rows()`: an integer vector of row numbers, empty if nothing matches.
 #'
 #' @examples
 #' tmp <- tempfile(fileext = ".sas7bdat")
 #' dat <- data.frame(id = c(5, 3, 8, 3), grp = c("a", "b", "a", "b"))
-#' write.sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
+#' write_sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
 #'
 #' sas_index(tmp)
 #' rows <- sas_index_rows(tmp, list(id = 3))
 #' rows
-#' read.sas(tmp, select.rows = rows)
+#' read_sas(tmp, select.rows = rows)
 #'
 #' # the same, with where
-#' read.sas(tmp, where = list(grp = "a", id = 8))
+#' read_sas(tmp, where = list(grp = "a", id = 8))
 #'
 #' @export
 sas_index <- function(file, password = NULL) {
@@ -47,11 +48,21 @@ sas_index <- function(file, password = NULL) {
   if (!file.exists(indexpath))
     stop("there is no index file ", indexpath)
 
-  variables <- names(read.sas(filepath, select.rows = 0, password = password))
+  # no rows are read, the index declarations are still returned
+  header <- read_sas(filepath, select.rows = c(0, 0), password = password)
+  variables <- names(header)
+  declared <- attr(header, "indexes")
   indexes <- readsasndx(indexpath)
+
+  index_names <- character(length(indexes))
+  for (i in seq_along(indexes)) {
+    match_declared <- which(vapply(declared, identical, NA, variables[indexes[[i]]$variables]))
+    if (length(match_declared)) index_names[i] <- names(declared)[match_declared[1]]
+  }
 
   data.frame(
     index = seq_along(indexes),
+    name = index_names,
     variables = vapply(indexes, function(x) paste(variables[x$variables], collapse = ", "), "")
   )
 }
@@ -75,7 +86,7 @@ lookup_rows <- function(filepath, keys, password, scan) {
   if (!named || length(unique(lengths(keys))) != 1)
     stop("keys must be a named list or data frame with values of equal length")
 
-  header <- read.sas(filepath, select.rows = 0, password = password)
+  header <- read_sas(filepath, select.rows = 0, password = password)
   variables <- names(header)
   encoding <- attr(header, "encoding")
 
@@ -93,10 +104,10 @@ lookup_rows <- function(filepath, keys, password, scan) {
 
     if (numeric_var[i]) {
       # SAS counts days and seconds from 1960-01-01
-      if (inherits(value, "Date")) value <- as.numeric(value) + 3653
-      if (inherits(value, "POSIXct")) value <- as.numeric(value) + 3653 * 86400
+      if (inherits(value, "Date")) value <- as_date(value)
+      if (inherits(value, "POSIXct")) value <- as_datetime(value)
       if (!is.numeric(value) && !all(is.na(value)))
-        stop(names(keys)[i], " is numeric")
+        stop(names(keys)[i], " is a numeric variable")
       value <- as.numeric(value)
       value[is.na(value)] <- NA_real_
     } else {
@@ -145,13 +156,11 @@ lookup_rows <- function(filepath, keys, password, scan) {
 
     rids <- readsasndx_rids(indexpath, index$tree, sum(index$widths), offsets, widths, types, encoded)
 
-    tempstr <- tempfile()
-    on.exit(unlink(tempstr))
     # the first value of select.rows reads no rows, only the rows of the records are located.
     # Without records a single -1 would read only up to the column descriptions, but the
     # checks below need the declaration of the index, which can be on a later page
     no_rows <- if (length(rids)) -1L else c(-1L, -1L)
-    data <- readsas(filepath, FALSE, no_rows, NULL, FALSE, tempstr, FALSE, as.numeric(rids))
+    data <- readsas(filepath, FALSE, no_rows, NULL, FALSE, FALSE, as.numeric(rids))
 
     # The data set is created before the index and stamped after it. Building the
     # index takes a while, so the data set can be much newer than the index
@@ -184,10 +193,11 @@ lookup_rows <- function(filepath, keys, password, scan) {
   if (!is.null(rows))
     return(rows)
 
-  data <- read.sas(filepath, select.cols = names(keys), convert_dates = FALSE)
+  data <- read_sas(filepath, select.cols = names(keys), convert_dates = FALSE)
 
-  # number the distinct values per variable and compare the combinations
-  of_data <- of_keys <- NULL
+  # number the distinct values per variable and combine the numbers of all
+  # variables to one code per row, missing values stay missing
+  code_data <- code_keys <- 1
   for (i in seq_along(values)) {
     column <- data[[names(keys)[i]]]
     if (numeric_var[i]) {
@@ -195,10 +205,23 @@ lookup_rows <- function(filepath, keys, password, scan) {
       column[is.na(column)] <- NA_real_
     }
     distinct <- unique(values[[i]])
-    of_data <- paste(of_data, match(column, distinct))
-    of_keys <- paste(of_keys, match(values[[i]], distinct))
+    m_data <- match(column, distinct)
+    m_keys <- match(values[[i]], distinct)
+    code_data <- (code_data - 1) * length(distinct) + m_data
+    code_keys <- (code_keys - 1) * length(distinct) + m_keys
+    # codes stay below the number of keys squared
+    combined <- unique(code_keys)
+    code_data <- match(code_data, combined)
+    code_keys <- match(code_keys, combined)
   }
-  hit <- if (length(values[[1]])) of_data %in% of_keys else logical(nrow(data))
+  hit <- if (length(values[[1]])) code_data %in% code_keys else logical(nrow(data))
 
-  as.integer(rownames(data))[hit]
+  # the row names are the numbers of the rows in the file
+  if (.row_names_info(data) < 0) {
+    row_numbers <- seq_len(nrow(data))
+  } else {
+    row_numbers <- as.integer(rownames(data))
+  }
+
+  row_numbers[hit]
 }

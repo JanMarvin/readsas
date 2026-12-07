@@ -10,11 +10,11 @@
 #' ranges.
 #'
 #' @details Only value formats are written, not picture formats and informats.
-#' A catalog returned by [read.cat()] can be written again, the other parts
+#' A catalog returned by [read_cat()] can be written again, the other parts
 #' are ignored.
 #'
 #' @param x a named list of data frames, one per format, as returned by
-#' [read.cat()]. Names of character formats start with `$`. The columns
+#' [read_cat()]. Names of character formats start with `$`. The columns
 #' `start` and `label` are required. `end` defaults to `start`. `start_excl`,
 #' `end_excl` and `other` default to `FALSE`, `missing` and `nested` to `NA`. For
 #' numeric formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA`
@@ -25,11 +25,11 @@
 #' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
 #' @param in_place by default a temporary file is written next to `filepath` and
 #' renamed once it is complete. If `TRUE` the file is written directly.
-#' @param encoding encoding of labels and character values, see [write.sas()]. It has to match the
+#' @param encoding encoding of labels and character values, see [write_sas()]. It has to match the
 #' encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
-#' name to [read.cat()].
+#' name to [read_cat()].
 #' @return Nothing, the file is written.
-#' @seealso [read.cat()], [write.sas()]
+#' @seealso [read_cat()], [write_sas()]
 #'
 #' @examples
 #' labels <- list(
@@ -47,11 +47,11 @@
 #'   )
 #' )
 #' tmp <- tempfile(fileext = ".sas7bcat")
-#' write.cat(labels, tmp)
-#' read.cat(tmp)
+#' write_cat(labels, tmp)
+#' read_cat(tmp)
 #'
 #' @export
-write.cat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
+write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
                            encoding = "UTF-8") {
 
   platform <- match.arg(platform)
@@ -206,7 +206,8 @@ write.cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
       # missing values come first
       ord <- order(!is_missing, ifelse(is_missing, lo_tag, lo))
 
-      # missing values are placed below all numbers
+      # the offset only sorts missing values before numbers; overlaps between
+      # missing values and numbers are not compared
       a <- ifelse(is_missing, lo_tag - 100, lo)[ord]
       b <- ifelse(is_missing, hi_tag - 100, hi)[ord]
       if (any(a > b)) stop(name, ": start is greater than end")
@@ -259,3 +260,10 @@ write.cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
   invisible()
 }
+
+#' @rdname write_cat
+#' @aliases write.cat
+#' @description `write.cat()` is the same function as `write_cat()`.
+#' @usage NULL
+#' @export
+write.cat <- write_cat

@@ -217,7 +217,14 @@ void writesasndx(const char *filePath, std::string header, std::string const &ro
           bits = (bits >> 63) ? ~bits : bits | (UINT64_C(1) << 63);
           store_be(keys, bits, 8);
         } else {
-          all_missing = all_missing && rows.find_first_not_of(' ', from) >= from + width;
+          if (all_missing) {
+            for (size_t b = from; b < from + width; ++b) {
+              if (rows[b] != ' ') {
+                all_missing = false;
+                break;
+              }
+            }
+          }
           keys.append(rows, from, width);
         }
       }

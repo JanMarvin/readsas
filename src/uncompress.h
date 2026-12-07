@@ -1,19 +1,15 @@
 #ifndef UNCOMPRESS_H
 #define UNCOMPRESS_H
 
-/*
- * Both functions are c++ conversions of java functions from the parso library
- * Licensed under the Apache License, Version 2.0. Copyright 2015 EPAM
- *
- */
+// Decompression of SASYZCRL (run length encoding) and SASYZCR2 (Ross data compression) rows.
 
 #include "sas.h"
 
-std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
+inline void SASYZCRL(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {
     // writing into a string of the final size is faster than appending to it.
     // total counts all bytes of the row, even those which do not fit
     size_t const size = static_cast<size_t>(reslen);
-    std::string res(size, '\0');
+    res.assign(size, '\0');
     size_t total = 0;
     auto fill = [&](size_t count, char byte) {
         if (total < size)
@@ -22,11 +18,11 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
     };
     auto copy = [&](size_t from, size_t count) {
         if (total < size)
-            std::memcpy(&res[total], &rowstr[from], std::min(count, size - total));
+            std::memcpy(&res[total], rowstr + from, std::min(count, size - total));
         total += count;
     };
 
-    const uint8_t* row = reinterpret_cast<const uint8_t*>(rowstr.data());
+    const uint8_t* row = reinterpret_cast<const uint8_t*>(rowstr);
     size_t rowoff = 0;
 
     while (rowoff < rowlen) {
@@ -59,16 +55,28 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
                 }
                 break;
             }
+            case 0x50: { // Repeat '@' (0x40)
+                if (rowoff < rowlen) {
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
+                    fill(count, '@');
+                    rowoff++;
+                }
+                break;
+            }
             case 0x60: { // Repeat Space (0x20)
-                size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
-                fill(count, ' ');
-                rowoff++;
+                if (rowoff < rowlen) {
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
+                    fill(count, ' ');
+                    rowoff++;
+                }
                 break;
             }
             case 0x70: { // Repeat Zero (0x00)
-                size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
-                fill(count, '\0');
-                rowoff++;
+                if (rowoff < rowlen) {
+                    size_t count = static_cast<size_t>((ebyte << 8) + (row[rowoff] & 0xFF) + 17);
+                    fill(count, '\0');
+                    rowoff++;
+                }
                 break;
             }
             case 0x80: case 0x90: case 0xA0: case 0xB0: { // Small Literal Copy
@@ -105,17 +113,15 @@ std::string SASYZCRL(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
     }
 
     if (total != size)
-        Rcpp::warning("SASYZCRL: string size %d != %d\n", total, reslen);
-
-    return res;
+        Rcpp::warning("SASYZCRL: string size %d != %d", total, reslen);
 }
 
-std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr) {
+inline void SASYZCR2(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {
     size_t const size = static_cast<size_t>(reslen);
-    std::string res(size, '\0');
+    res.assign(size, '\0');
     size_t total = 0;
 
-    const uint8_t* row = reinterpret_cast<const uint8_t*>(rowstr.data());
+    const uint8_t* row = reinterpret_cast<const uint8_t*>(rowstr);
     size_t rowoff = 0;
     uint32_t cbit = 0, cmsk = 0;
 
@@ -200,8 +206,6 @@ std::string SASYZCR2(uint64_t rowlen, uint64_t reslen, const std::string& rowstr
 
     if (total != size)
         Rcpp::warning("SASYZCR2 mismatch: %d != %d", total, reslen);
-
-    return res;
 }
 
 #endif

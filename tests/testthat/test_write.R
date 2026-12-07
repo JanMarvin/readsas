@@ -131,6 +131,32 @@ test_that("multiple data pages with missing datetimes read back silently", {
   }
 })
 
+test_that("special missing values are told by their tag byte", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(x = c(Inf, -Inf, NA)), fl)
+
+  # the bytes below the tag are not used by SAS
+  bytes <- readBin(fl, "raw", file.size(fl))
+  for (pos in which(bytes %in% as.raw(c(0xf1, 0xf5)))) {
+    if (identical(bytes[pos + 1:2], as.raw(c(0xff, 0xff)))) bytes[pos - 5] <- as.raw(1)
+  }
+  writeBin(bytes, fl)
+
+  expect_identical(read.sas(fl, convert = TRUE)$x, c(Inf, -Inf, NA))
+  expect_identical(read.sas(fl)$x, c(NA_real_, NA_real_, NA_real_))
+})
+
+test_that("the release is written without the os version", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(x = 1:2), fl)
+  got <- read.sas(fl)
+  expect_identical(attr(got, "osver"), "")
+  expect_identical(attr(got, "sasrel"), "9.0401M7")
+  expect_identical(attr(got, "sasserv"), "Linux")
+  expect_identical(attr(got, "osname"), "x86_64")
+  unlink(fl)
+})
+
 test_that("format decimals are written", {
   fl <- tempfile(fileext = ".sas7bdat")
   d <- data.frame(x = 1.5, t = as.POSIXct("2020-01-01", tz = "UTC"))
@@ -757,6 +783,7 @@ test_that("indexes are written and read back", {
     expect_equal(got, dat, ignore_attr = TRUE)
     expect_identical(attr(got, "indexes"), indexes)
     expect_equal(sas_index(fil)$variables, c("id", "grp", "grp, id", "one", "k"))
+    expect_identical(sas_index(fil)$name, c("", "", "gi", "", ""))
     expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n))), c(1L, 20L))
     expect_identical(sas_index_rows(fil, list(grp = "M\u00fcller")), 2L)
     expect_identical(sas_index_rows(fil, list(grp = c("a", ""), id = c(0, NA))), c(1L, 3L))
@@ -785,6 +812,113 @@ test_that("indexes are written and read back", {
 
   unlink(c(fil, ndx, copy))
 
+})
+
+test_that("index names are mapped with rownames", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  copy <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    rn = c(10L, 20L, 30L, 40L),
+    id = c(3, 1, 2, 4),
+    grp = c("a", "b", "a", "b")
+  )
+  indexes <- list("id", g = c("grp", "id"))
+  names(indexes)[1] <- ""
+
+  write.sas(dat, fil, indexes = indexes)
+  got <- read.sas(fil, rownames = TRUE)
+  expect_identical(rownames(got), c("10", "20", "30", "40"))
+  expect_identical(attr(got, "indexes"), indexes)
+
+  write.sas(got, copy)
+  expect_identical(sas_index(copy)$variables, c("id", "grp, id"))
+
+  unlink(c(fil, copy, sub(".sas7bdat", ".sas7bndx", c(fil, copy), fixed = TRUE)))
+})
+
+test_that("formats keep their case with and without a catalog", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(a = c(1, 2), s = factor(c("x", "y")))
+  write.sas(dat, fil, formats = c(a = "comma8.2"), catalog = TRUE)
+
+  # SAS accepts format names in lower case, the writer uses upper case
+  bytes <- readBin(fil, "raw", file.size(fil))
+  name <- charToRaw("COMMA")
+  for (pos in which(bytes == name[1])) {
+    if (identical(bytes[pos + 0:4], name)) bytes[pos + 0:4] <- charToRaw("comma")
+  }
+  writeBin(bytes, fil)
+
+  expect_identical(attr(read.sas(fil), "formats")[1], "comma8.2")
+  got <- read.sas(fil, catalog = TRUE)
+  expect_identical(attr(got, "formats")[1], "comma8.2")
+  expect_s3_class(got$s, "factor")
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
+})
+
+test_that("an index file of a replaced data set is removed", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  ndx <- sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)
+  dat <- data.frame(id = 1:3)
+
+  write.sas(dat, fil, indexes = "id")
+  expect_true(file.exists(ndx))
+  write.sas(dat, fil)
+  expect_false(file.exists(ndx))
+  expect_null(attr(read.sas(fil), "indexes"))
+
+  write.sas(dat, fil, indexes = "id")
+  write.sas(dat, fil, in_place = TRUE)
+  expect_false(file.exists(ndx))
+
+  unlink(fil)
+})
+
+test_that("generated format names do not end in a digit", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    a = factor(c("x", "y", "x")),
+    b = factor(c("u", "v", "v")),
+    c = factor(c("p", "q", "p"))
+  )
+  names(dat) <- c(paste0(strrep("a", 24), "1x"), "a1", "a2")
+  write.sas(dat, fil, catalog = TRUE)
+
+  got <- read.sas(fil, catalog = TRUE)
+  expect_true(all(vapply(got, is.factor, NA)))
+  expect_equal(got, dat, ignore_attr = TRUE)
+  fmt <- attr(got, "formats")
+  expect_false(any(substr(fmt, nchar(fmt) - 1, nchar(fmt) - 1) %in% 0:9))
+  expect_identical(anyDuplicated(fmt), 0L)
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
+})
+
+test_that("the extension is handled the same way for all files", {
+
+  # the directory contains the extension as well
+  dir <- tempfile(fileext = ".sas7bdat.d")
+  dir.create(dir)
+  dat <- data.frame(id = 1:3, g = factor(c("a", "b", "a")))
+
+  for (name in c("x.sas7bdat", "Y.SAS7BDAT")) {
+    fil <- file.path(dir, name)
+    write.sas(dat, fil, indexes = "id", catalog = TRUE)
+    stem <- substr(name, 1, nchar(name) - 9)
+    expect_true(all(file.exists(file.path(dir, paste0(stem, c(".sas7bndx", ".sas7bcat"))))))
+    expect_identical(sas_index(fil)$variables, "id")
+    expect_identical(sas_index_rows(fil, list(id = 2)), 2L)
+    expect_identical(attr(read.sas(fil), "dataset"), toupper(stem))
+    expect_s3_class(read.sas(fil, catalog = TRUE)$g, "factor")
+  }
+  expect_identical(length(list.files(dir)), 6L)
+
+  unlink(dir, recursive = TRUE)
 })
 
 test_that("only columns with non-ASCII strings are converted", {
@@ -853,6 +987,24 @@ test_that("index and data set have the same update cycle", {
   expect_error(sas_index_rows(fl, list(a = 5)), "update cycles")
 })
 
+test_that("index keys of dates are converted like written dates", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    d = as.Date(c("1960-01-01", "4000-03-01", "2000-03-17", "8100-01-01")),
+    t = as.POSIXct(c("1960-01-01", "4000-03-01", "2000-03-17", "8100-01-01"), tz = "UTC"),
+    n = 1:4
+  )
+  write.sas(dat, fil, indexes = list("d", "t"))
+
+  expect_identical(sas_index_rows(fil, list(d = dat$d[c(2, 4)])), c(2L, 4L))
+  expect_identical(sas_index_rows(fil, list(t = dat$t[c(2, 4)])), c(2L, 4L))
+  expect_identical(sas_index_rows(fil, list(d = dat$d[3])), 3L)
+  expect_error(sas_index_rows(fil, list(d = "a")), "is a numeric variable")
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)))
+})
+
 test_that("index lookups without matching rows", {
 
   fil <- tempfile(fileext = ".sas7bdat")
@@ -914,4 +1066,44 @@ test_that("numbers stored with less than 8 bytes are read", {
     expect_equal(got[names(df)], df, ignore_attr = TRUE)
   }
 
+})
+
+test_that("language prefixed date formats are read as dates", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(fl))
+
+  x <- data.frame(
+    d = as.Date("2000-03-17") + 0:1,
+    t = as.POSIXct("2012-11-10 03:49:19", tz = "UTC") + 0:1
+  )
+  write.sas(x, fl, formats = c(d = "deudfdd10.", t = "deudfdt20."))
+  got <- read.sas(fl)
+  expect_s3_class(got$d, "Date")
+  expect_s3_class(got$t, "POSIXct")
+  expect_equal(got$d, x$d)
+  expect_equal(as.numeric(got$t), as.numeric(x$t))
+})
+
+test_that("generated format names use up to 32 bytes", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    a = factor(c("x", "y", "x")),
+    b = factor(c("u", "v", "v")),
+    c = c("p", "q", "p"),
+    d = c("p", "q", "q")
+  )
+  names(dat) <- c(strrep("a", 32), paste0(strrep("b", 31), "1"), strrep("c", 32), paste0(strrep("c", 31), "d"))
+  for (i in 3:4) attr(dat[[i]], "labels") <- c(first = "p", second = "q")
+  write.sas(dat, fil, catalog = TRUE)
+
+  got <- read.sas(fil, catalog = TRUE)
+  fmt <- attr(got, "formats")
+  expect_identical(fmt[1], paste0(strrep("A", 32), "."))
+  expect_identical(fmt[2], paste0(strrep("B", 31), "_."))
+  expect_identical(anyDuplicated(fmt), 0L)
+  expect_true(all(nchar(fmt) <= 33))
+  expect_equal(got[1:2], dat[1:2], ignore_attr = TRUE)
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
 })
