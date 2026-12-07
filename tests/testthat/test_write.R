@@ -146,6 +146,17 @@ test_that("special missing values are told by their tag byte", {
   expect_identical(read.sas(fl)$x, c(NA_real_, NA_real_, NA_real_))
 })
 
+test_that("the release is written without the os version", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(x = 1:2), fl)
+  got <- read.sas(fl)
+  expect_identical(attr(got, "osver"), "")
+  expect_identical(attr(got, "sasrel"), "9.0401M7")
+  expect_identical(attr(got, "sasserv"), "Linux")
+  expect_identical(attr(got, "osname"), "x86_64")
+  unlink(fl)
+})
+
 test_that("format decimals are written", {
   fl <- tempfile(fileext = ".sas7bdat")
   d <- data.frame(x = 1.5, t = as.POSIXct("2020-01-01", tz = "UTC"))

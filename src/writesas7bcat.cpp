@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <cfloat>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -281,7 +282,7 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
           for (double v : {lo[k], hi[k], lo[k] - fuzz, hi[k] + fuzz}) {
             if (v == R_NegInf) v = -DBL_MAX;
             if (v == R_PosInf) v = DBL_MAX;
-            v += 0.0;
+            v += 0.0;  // -0 is written as 0
             uint64_t bits = double_bits(v);
             bits = v >= 0 ? bits | (static_cast<uint64_t>(1) << 63) : ~bits;
             for (int shift = 56; shift >= 0; shift -= 8)
@@ -621,7 +622,6 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
   // release and host
   put_bytes(header, a, u64 ? "9.0401M7Linux" : (win64 ? "9.0401M7X64_10PRO" : "9.0401M7W32_7PRO"));
   if (u64) {
-    put_bytes(header, 248, "5.6.15-arch1-1");
     put_bytes(header, 280, "x86_64");
   }
   // no password: part of the creation time and the same XORed with "LNoe"
