@@ -48,8 +48,8 @@ sas_index <- function(file, password = NULL) {
   if (!file.exists(indexpath))
     stop("there is no index file ", indexpath)
 
-  # the declared indexes are not available without reading a row
-  header <- suppressWarnings(read.sas(filepath, select.rows = 1, password = password))
+  # no rows are read, the index declarations are still returned
+  header <- read.sas(filepath, select.rows = c(0, 0), password = password)
   variables <- names(header)
   declared <- attr(header, "indexes")
   indexes <- readsasndx(indexpath)
