@@ -1,9 +1,11 @@
 #ifndef SAS_H
 #define SAS_H
 
+#include <RcppCommon.h>
+
 // check for 1.0.8.0
 #if RCPP_DEV_VERSION >= 1000800
-#include <Rcpp/Lightest>
+#include <Rcpp/Light>
 #else
 #include <Rcpp.h>
 #endif
