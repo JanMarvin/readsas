@@ -94,7 +94,8 @@ struct CatFormat {
 
 // formats are validated and sorted, ranges are in the order they are stored
 // [[Rcpp::export]]
-Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platform, const double created) {
+Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platform, const double created,
+                              bool sequential, const std::string member) {
 
   // 64 bit Linux uses 8 byte pointers, Windows 4 byte pointers
   bool const u64 = platform == "linux";
@@ -594,8 +595,67 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
   for (size_t i = 0; i < pages.size(); ++i)
     put_uint(pages[i], 0, page_mask ^ (i + 1), 4);
 
+  /* Sequential (tape) catalogs have no pages. After the header follows a stream
+   * cut into blocks of 65536 bytes: items of a length word and as many bytes, a
+   * length word never spans two blocks. The library item (XLES), then for every
+   * entry an XLEOBJS item and its records as pairs of items {length, type} and the
+   * data, -2 after each entry and -1 at the end.
+   */
+  size_t const seq_block = 65536;
+  std::string stream;
+  auto seq_word = [&](int64_t value) {
+    if (seq_block - stream.size() % seq_block < 8)
+      stream.append(seq_block - stream.size() % seq_block, '\0');
+    add_uint(stream, static_cast<uint64_t>(value), 8);
+  };
+  if (sequential) {
+    // 8 name length, 10 name (32 bytes), 42 "CATALOG ", 52 272 blanks, 328 202
+    std::string library(376, '\0');
+    put_bytes(library, 0, "XLES    ");
+    put_uint(library, 8, member.size(), 2);
+    put_bytes(library, 10, member);
+    put_bytes(library, 42, "CATALOG ");
+    put_bytes(library, 52, std::string(272, ' '));
+    put_uint(library, 328, 202, 8);
+    seq_word(static_cast<int64_t>(library.size()));
+    stream += library;
+
+    for (const CatFormat& entry : entries) {
+      // 8 type, 16 and 24 creation and modification time, 32 4096, 36 length of
+      // the header record, 44 name length, 46 name (32 bytes), 80 44 blanks, 336 flags
+      std::string object(392, '\0');
+      put_bytes(object, 0, "XLEOBJS ");
+      put_bytes(object, 8, entry.is_chr ? "FORMATC " : "FORMAT  ");
+      put_bytes(object, 16, stamp + stamp);
+      put_uint(object, 32, 4096, 4);
+      put_uint(object, 36, entry.starts.size() > 1 ? entry.starts[1] - entry.starts[0] - 6 : 0, 4);
+      put_uint(object, 44, entry.name.size(), 2);
+      put_bytes(object, 46, entry.name);
+      put_bytes(object, 80, std::string(44, ' '));
+      put_bytes(object, 336, "O0010001000040000 ");
+      seq_word(static_cast<int64_t>(object.size()));
+      stream += object;
+
+      for (size_t i = 0; i + 1 < entry.starts.size(); ++i) {
+        size_t const at = entry.starts[i];
+        uint64_t const type = static_cast<uint8_t>(entry.payload[at]) | static_cast<uint64_t>(static_cast<uint8_t>(entry.payload[at + 1])) << 8;
+        size_t const len = entry.starts[i + 1] - at - 6;
+        seq_word(16);
+        add_uint(stream, len, 8);
+        add_uint(stream, type, 8);
+        seq_word(static_cast<int64_t>(len));
+        stream += entry.payload.substr(at + 6, len);
+      }
+      seq_word(-2);
+    }
+    seq_word(-1);
+    stream.resize((stream.size() + seq_block - 1) / seq_block * seq_block, '\0');
+  }
+
   std::string header(header_size, '\0');
+  // byte 15 is 0x73 in sequential catalogs
   put_bytes(header, 12, std::string(
+    sequential ? "\xc2\xea\x81\x73\xb3\x14\x11\xcf\xbd\x92\x08\x00\x09\xc7\x31\x8c\x18\x1f\x10\x11" :
     "\xc2\xea\x81\x63\xb3\x14\x11\xcf\xbd\x92\x08\x00\x09\xc7\x31\x8c\x18\x1f\x10\x11", 20));
   // integer size, byte order and operating system
   std::string const platform_bytes(
@@ -615,8 +675,8 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
   size_t const shift = win32 ? 4 : 0;
   put_bytes(header, 168 - shift, stamp + stamp);
   put_uint(header, 200 - shift, header_size, 4);
-  put_uint(header, 204 - shift, page_size, 4);
-  put_uint(header, 208 - shift, pages.size(), ptr);
+  put_uint(header, 204 - shift, sequential ? seq_block : page_size, 4);
+  put_uint(header, 208 - shift, sequential ? stream.size() / seq_block : pages.size(), ptr);
   // and are moved by the longer page count with 8 byte pointers
   size_t const a = u64 ? 224 : 220 - shift;
   // release and host
@@ -632,6 +692,13 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
   put_bytes(header, a + 72, seed + nopass + nopass + nopass);
   put_uint(header, a + 104, page_mask, 4);
   put_bytes(header, a + 112, stamp);
+
+  if (sequential) {
+    Rcpp::RawVector seq(static_cast<R_xlen_t>(header_size + stream.size()));
+    Rcpp::RawVector::iterator it = std::copy(header.begin(), header.end(), seq.begin());
+    std::copy(stream.begin(), stream.end(), it);
+    return seq;
+  }
 
   Rcpp::RawVector out(static_cast<R_xlen_t>(header_size + pages.size() * page_size));
   Rcpp::RawVector::iterator it = std::copy(header.begin(), header.end(), out.begin());

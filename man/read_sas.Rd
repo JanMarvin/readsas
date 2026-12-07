@@ -52,7 +52,7 @@ strings are returned as \code{NA}.}
 
 \item{catalog}{a SAS format catalog: the path or URL of a sas7bcat file, the
 result of \code{\link[=read_cat]{read_cat()}} or \code{TRUE} for the file with the name of the data set
-and the extension \code{.sas7bcat}. Variables using one of its formats are returned
+and the extension \code{.sas7bcat} (\code{.sas7scat} for a \code{.sas7sdat} file). Variables using one of its formats are returned
 as factors of the labels. Values without a label are kept, missing values stay
 missing.}
 
@@ -81,7 +81,8 @@ A data frame.
 Reads a sas7bdat file into a data frame. Files written by SAS on
 Windows, Linux and Unix, with 32 or 64 bit and either byte order, are
 supported, with and without compression. \code{file} can be the path to a file or
-a URL.
+a URL. Files of the sequential (tape) engines are read as well, such as the
+members of a \code{V9TAPE} library (\code{.sas7sdat}).
 
 \code{read.sas()} is the same function as \code{read_sas()}.
 }

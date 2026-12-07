@@ -22,7 +22,8 @@ write_sas(
   password = NULL,
   catalog = FALSE,
   platform = c("linux", "windows", "windows32"),
-  indexes = NULL
+  indexes = NULL,
+  sequential = endsWith(tolower(filepath), ".sas7sdat")
 )
 }
 \arguments{
@@ -87,6 +88,13 @@ name. The indexes are written into a file next to the data set, with the extensi
 Linux files. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
 a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing index file of the data
 set is removed if the new one has no indexes.}
+
+\item{sequential}{if \code{TRUE} a sequential file is written, as SAS writes with its tape
+engine (\code{V9TAPE}). It is the default for the extension \code{.sas7sdat}. Such files are read
+from the start to the end. They are not compressed and only written for 64 bit Linux.
+Indexes are not written, only their declarations: SAS creates the indexes when it copies
+the data set to a disk library. With \code{catalog} the catalog is a sequential one as well,
+with the extension \code{.sas7scat}.}
 }
 \value{
 Nothing, the file is written.

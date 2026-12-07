@@ -65,6 +65,12 @@
 #' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
 #' a file read with [read_sas()] are written again. An existing index file of the data
 #' set is removed if the new one has no indexes.
+#' @param sequential if `TRUE` a sequential file is written, as SAS writes with its tape
+#' engine (`V9TAPE`). It is the default for the extension `.sas7sdat`. Such files are read
+#' from the start to the end. They are not compressed and only written for 64 bit Linux.
+#' Indexes are not written, only their declarations: SAS creates the indexes when it copies
+#' the data set to a disk library. With `catalog` the catalog is a sequential one as well,
+#' with the extension `.sas7scat`.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -97,15 +103,16 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
-                      indexes = NULL) {
+                      indexes = NULL, sequential = endsWith(tolower(filepath), ".sas7sdat")) {
 
   if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
 
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
-  has_ext <- endsWith(tolower(filepath), ".sas7bdat")
+  if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
+  has_ext <- endsWith(tolower(filepath), if (sequential) ".sas7sdat" else ".sas7bdat")
   stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
-  catalog_path <- paste0(stem, ".sas7bcat")
+  catalog_path <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
 
   # data read from a sas7bdat file is written as it was, arguments take precedence
   file_vars <- attr(dat, "varnames")
@@ -122,11 +129,14 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     file_types <- attr(dat, "vartyps")[file_pos]
     file_widths <- attr(dat, "colwidth")[file_pos]
 
-    if (missing(compress))
+    # sequential files are written uncompressed and for 64 bit, whatever the source was
+    if (missing(compress) && !sequential)
       compress <- match(attr(dat, "compression"), c("SASYZCRL", "SASYZCR2"), nomatch = 0)
-    if (missing(bit32)) {
+    if (missing(bit32) && !sequential) {
       bit32 <- isTRUE(attr(dat, "bit32"))
-      if (missing(size)) size <- c(attr(dat, "headersize"), attr(dat, "pagesize"))
+      # the blocks of sequential files are no pages
+      if (missing(size) && !isTRUE(attr(dat, "sequential")))
+        size <- c(attr(dat, "headersize"), attr(dat, "pagesize"))
     }
     if (missing(encoding) && !inherits(try(sas_write_encoding(attr(dat, "encoding")), silent = TRUE), "try-error"))
       encoding <- attr(dat, "encoding")
@@ -141,7 +151,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!index_wanted && from_file) {
     # indexes of the file, as far as their variables are still there
     indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
-    if (length(indexes) && (bit32 || NROW(dat) == 0 || !has_ext)) {
+    if (length(indexes) && (bit32 || (!sequential && (NROW(dat) == 0 || !has_ext)))) {
       warning("indexes are only written into 64 bit sas7bdat files with rows")
       indexes <- NULL
     }
@@ -149,8 +159,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   indexes <- as.list(indexes)
   if (length(indexes)) {
     if (bit32) stop("indexes are only supported for 64 bit files")
-    if (!has_ext) stop("indexes need a file with the extension .sas7bdat")
-    if (NROW(dat) == 0) stop("indexes need at least one row")
+    if (!sequential && !has_ext) stop("indexes need a file with the extension .sas7bdat")
+    if (!sequential && NROW(dat) == 0) stop("indexes need at least one row")
     if (!all(vapply(indexes, function(x) is.character(x) && length(x) > 0 && !anyDuplicated(x), NA)))
       stop("indexes must be a list of variable names")
     unknown <- setdiff(unlist(indexes), names(dat))
@@ -159,12 +169,15 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }
 
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
-  if (!overwrite && length(indexes) && file.exists(index_path)) stop("file already exists: ", index_path)
+  if (!overwrite && !sequential && length(indexes) && file.exists(index_path)) stop("file already exists: ", index_path)
   if (!overwrite && catalog && file.exists(catalog_path)) stop("file already exists: ", catalog_path)
   # an existing catalog might contain other formats
   if (!in_place && catalog && file.exists(catalog_path))
     stop("catalog already exists, use in_place = TRUE to replace it: ", catalog_path)
   if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
+  if (sequential && compress != 0) stop("sequential files are not compressed")
+  if (sequential && bit32) stop("sequential files are only written for 64 bit")
+  if (sequential && catalog && platform != "linux") stop("sequential catalogs are only written for linux")
 
   passwords <- c(read = "", write = "", alter = "")
   if (!is.null(password)) {
@@ -533,8 +546,9 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     on.exit(unlink(target))
   }
 
-  index_target <- index_path
-  if (!in_place && length(index_columns)) {
+  # sequential files hold the declarations of the indexes only
+  index_target <- if (sequential) "" else index_path
+  if (!sequential && !in_place && length(index_columns)) {
     index_target <- tempfile(".readsas", tmpdir = dirname(filepath))
     on.exit(unlink(index_target), add = TRUE)
   }
@@ -542,13 +556,16 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   writesas(target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
-           indexes = index_columns, indexnames = index_names, indexpath = index_target)
+           indexes = index_columns, indexnames = index_names, indexpath = index_target,
+           sequential = sequential)
 
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
-  if (index_target != index_path && !file.rename(index_target, index_path)) stop("could not write ", index_path)
-  if (overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)
-  if (catalog) write_cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
+  if (!sequential && index_target != index_path && !file.rename(index_target, index_path))
+    stop("could not write ", index_path)
+  if (!sequential && overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)
+  if (catalog)
+    write_cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to, sequential = sequential)
   invisible()
 }
 

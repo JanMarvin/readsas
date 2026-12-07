@@ -203,6 +203,17 @@ declaration</a></li>
 <li><a href="#bdat_unknown" id="toc-bdat_unknown">Unknown</a></li>
 <li><a href="#bdat_encodings" id="toc-bdat_encodings">Encodings</a></li>
 </ul></li>
+<li><a href="#sas7sdat" id="toc-sas7sdat">sas7sdat sequential files</a>
+<ul>
+<li><a href="#sdat_file" id="toc-sdat_file">File</a></li>
+<li><a href="#sdat_member" id="toc-sdat_member">Member header</a></li>
+<li><a href="#sdat_directory" id="toc-sdat_directory">Directory</a></li>
+<li><a href="#sdat_variables" id="toc-sdat_variables">Variable
+records</a></li>
+<li><a href="#sdat_index" id="toc-sdat_index">Index
+declarations</a></li>
+<li><a href="#scat_file" id="toc-scat_file">Catalogs</a></li>
+</ul></li>
 <li><a href="#sas7bcat" id="toc-sas7bcat">sas7bcat catalogs</a>
 <ul>
 <li><a href="#bcat_file" id="toc-bcat_file">File</a></li>
@@ -2135,6 +2146,546 @@ reading; the writer writes the first one.</p>
 </tr>
 </tbody>
 </table>
+<h1 id="sas7sdat">sas7sdat sequential files</h1>
+<p>SAS writes these files with its sequential (tape) engines, for
+example <code>V9TAPE</code>. On Unix a library of this engine is a
+directory, its members have the extension <code>.sas7sdat</code>.</p>
+<h2 id="sdat_file">File</h2>
+<p>The file starts with the <a href="#bdat_header">header of a data
+set</a>, with two differences: byte 15 is <code>0x70</code> instead of
+<code>0x60</code>, the data set name is blank and the page mask is 0.
+The files seen have a header and pages of 131072 bytes. Other sizes
+occur, and the page count can be 0 if the header could not be updated
+once the file was written.</p>
+<p>There are no pages. Everything after the header is a single stream,
+cut into blocks of the page size. Offsets below count from the start of
+the stream. Integers and doubles use the byte order of the header,
+integers have 8 bytes unless noted.</p>
+<p>The stream is a sequence of items. Most items are a length word
+followed by as many bytes. A length word never spans two blocks: if
+fewer than 8 bytes are left in a block, they are filler and the word
+starts at the beginning of the next block. All other bytes continue from
+one block into the next, including those of rows. After the end marker
+the rest of the last block is filler.</p>
+<table>
+<colgroup>
+<col style="width: 31%" />
+<col style="width: 68%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>member header</td>
+<td>352 bytes, no length word</td>
+</tr>
+<tr class="even">
+<td>check value</td>
+<td>8 bytes, no length word, see below</td>
+</tr>
+<tr class="odd">
+<td>directory</td>
+<td>length word 56 and 56 bytes</td>
+</tr>
+<tr class="even">
+<td>heap counts</td>
+<td>only in version 301: length word 64 and 8 counts</td>
+</tr>
+<tr class="odd">
+<td>offset tables</td>
+<td>one for each kind of strings with heaps</td>
+</tr>
+<tr class="even">
+<td>string heaps</td>
+<td>the heaps of each kind, in the order of the tables</td>
+</tr>
+<tr class="odd">
+<td>column list</td>
+<td>as in <a href="#bdat_list">data sets</a>, from offset 2
+<code>il</code> + 8 on</td>
+</tr>
+<tr class="even">
+<td>variable records</td>
+<td>one per variable, length word 160 and 160 bytes</td>
+</tr>
+<tr class="odd">
+<td>index declarations</td>
+<td>one per index, see below</td>
+</tr>
+<tr class="even">
+<td>-2</td>
+<td>start of the rows, a word</td>
+</tr>
+<tr class="odd">
+<td>rows</td>
+<td>length word with the row length, then the row</td>
+</tr>
+<tr class="even">
+<td>-1</td>
+<td>end of the rows, a word</td>
+</tr>
+</tbody>
+</table>
+<p>The number of rows is not stored; the rows are read up to the end
+marker.</p>
+<p>The writer writes a header and blocks of 131072 bytes with the page
+count, the data set name as 32 blanks followed by zeros, the columns of
+a row in their order without padding, as SAS does, and the column list
+in every file, also for a single column. It leaves the list out (length
+0) if a name cannot be hashed, see <a href="#bdat_list">Column
+list</a>.</p>
+<h2 id="sdat_member">Member header</h2>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 83%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>8</td>
+<td>352, the size of the member header</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>16</td>
+<td><code>XOEA</code> and 12 blanks</td>
+</tr>
+<tr class="odd">
+<td>40</td>
+<td>8</td>
+<td>number of variables</td>
+</tr>
+<tr class="even">
+<td>48</td>
+<td>8</td>
+<td>row length</td>
+</tr>
+<tr class="odd">
+<td>56</td>
+<td>8</td>
+<td>361, unknown</td>
+</tr>
+<tr class="even">
+<td>64</td>
+<td>8</td>
+<td>version: 301 if the heap counts follow the directory, else 201</td>
+</tr>
+<tr class="odd">
+<td>72</td>
+<td>8</td>
+<td>number of index declarations</td>
+</tr>
+<tr class="even">
+<td>80</td>
+<td>8</td>
+<td>summed length of the index declarations, without length words</td>
+</tr>
+<tr class="odd">
+<td>92</td>
+<td>2</td>
+<td>length of the data set label</td>
+</tr>
+<tr class="even">
+<td>94</td>
+<td></td>
+<td>data set label</td>
+</tr>
+</tbody>
+</table>
+<p>The other bytes are 0. The check value after the member header is the
+creation time of the header (the 8 bytes of the double) XORed with the
+43 words of 8 bytes of the member header from offset 8, in the byte
+order of the file. SAS reports an invalid header if it does not
+match.</p>
+<p>SAS writes version 301 if a format or informat name is longer than 8
+bytes; whether other properties lead to it is not known.</p>
+<h2 id="sdat_directory">Directory</h2>
+<p>The 56 bytes after the length word:</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 90%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>number of heaps of the names</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>number of heaps of the labels</td>
+</tr>
+<tr class="odd">
+<td>16</td>
+<td>number of labels</td>
+</tr>
+<tr class="even">
+<td>24</td>
+<td>length of the column list</td>
+</tr>
+<tr class="odd">
+<td>32</td>
+<td>length of the longest name</td>
+</tr>
+<tr class="even">
+<td>40</td>
+<td>length of the longest label</td>
+</tr>
+<tr class="odd">
+<td>48</td>
+<td>sum of the lengths of the names</td>
+</tr>
+</tbody>
+</table>
+<p>The heap counts of version 301 are 8 words: the number of heaps of
+the format names longer than 8 bytes, of such informat names, and 6
+words which were 0.</p>
+<p>The kinds of strings are, in this order: names, labels, long format
+names, long informat names and the 6 unknown kinds. Every kind with at
+least one heap has an offset table, all tables come before the first
+heap. An offset table is a length word and one 8 byte offset per entry.
+The tables of the names, formats and informats have an entry for every
+variable, -1 for a variable without such a string. The table of the
+labels has an entry for every label, in the order of the variables
+having one.</p>
+<p>A heap is a length word, 1024, and as many bytes:</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 83%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>8</td>
+<td>unused, any value</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>8</td>
+<td>number of strings in the heap</td>
+</tr>
+<tr class="odd">
+<td>16</td>
+<td></td>
+<td>the strings, each padded with nul bytes to a multiple of 8</td>
+</tr>
+</tbody>
+</table>
+<p>The entries of a table which are not -1 refer to the strings of the
+heaps of their kind in order: the first entries to the strings of the
+first heap, as many as it holds, the next ones to the second heap, and
+so on. An offset counts from the start of its heap after the length
+word. A string that does not fit into a heap starts the next one. The
+strings are not terminated, their lengths are in the variable
+records.</p>
+<h2 id="sdat_variables">Variable records</h2>
+<p>The 160 bytes after the length word. Unlisted bytes are 0.</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 83%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>4</td>
+<td><code>NAME</code></td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>4</td>
+<td>length of a format name longer than 8 bytes, else 0</td>
+</tr>
+<tr class="odd">
+<td>16</td>
+<td>4</td>
+<td>length of an informat name longer than 8 bytes, else 0</td>
+</tr>
+<tr class="even">
+<td>24</td>
+<td>2</td>
+<td>format width</td>
+</tr>
+<tr class="odd">
+<td>26</td>
+<td>2</td>
+<td>format decimals</td>
+</tr>
+<tr class="even">
+<td>28</td>
+<td>2</td>
+<td>informat width</td>
+</tr>
+<tr class="odd">
+<td>30</td>
+<td>2</td>
+<td>informat decimals</td>
+</tr>
+<tr class="even">
+<td>40</td>
+<td>4</td>
+<td><code>0x1c0</code> if the name has at most 8 bytes, else
+<code>0x180</code></td>
+</tr>
+<tr class="odd">
+<td>48</td>
+<td>8</td>
+<td>offset in the row</td>
+</tr>
+<tr class="even">
+<td>56</td>
+<td>4</td>
+<td>width</td>
+</tr>
+<tr class="odd">
+<td>60</td>
+<td>4</td>
+<td>width</td>
+</tr>
+<tr class="even">
+<td>64</td>
+<td>2</td>
+<td>length of the name</td>
+</tr>
+<tr class="odd">
+<td>66</td>
+<td>2</td>
+<td>length of the label</td>
+</tr>
+<tr class="even">
+<td>68</td>
+<td>8</td>
+<td>format name, padded with blanks, nul bytes for a longer name</td>
+</tr>
+<tr class="odd">
+<td>76</td>
+<td>8</td>
+<td>informat name, padded with blanks, nul bytes for a longer name</td>
+</tr>
+<tr class="even">
+<td>84</td>
+<td>1</td>
+<td>type: 1 numeric, 2 character</td>
+</tr>
+<tr class="odd">
+<td>86</td>
+<td>1</td>
+<td>1 if the variable has a simple index, else 0</td>
+</tr>
+<tr class="even">
+<td>136</td>
+<td>4</td>
+<td>number of the variable, counting from 1</td>
+</tr>
+</tbody>
+</table>
+<p>Rows are stored as in <a href="#bdat_rows">uncompressed data
+sets</a>, without deleted rows.</p>
+<h2 id="sdat_index">Index declarations</h2>
+<p>A sequential file has no index, but it keeps the declarations of the
+indexes of the data set it was copied from. SAS creates the indexes
+again when the data set is copied to a disk library. A declaration is a
+length word and as many bytes, 52 for the one simple index seen:</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 9%" />
+<col style="width: 80%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>8</td>
+<td><code>#IDX</code> and 4 blanks</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>32</td>
+<td>name of the index, nul padded</td>
+</tr>
+<tr class="odd">
+<td>40</td>
+<td>2</td>
+<td>5</td>
+</tr>
+<tr class="even">
+<td>42</td>
+<td>2</td>
+<td>3, unknown</td>
+</tr>
+<tr class="odd">
+<td>46</td>
+<td>2</td>
+<td>number of columns</td>
+</tr>
+<tr class="even">
+<td>48</td>
+<td>2 each</td>
+<td>columns, from 1, followed by 2 zeros</td>
+</tr>
+</tbody>
+</table>
+<p>The writer writes the length of the name at 42 and the flag at 86 of
+the variable records as in the <a href="#bdat_attributes">column
+attributes</a> of data sets: 1 for a simple index, 2 for a part of a
+composite one. SAS 9.4 creates simple and composite indexes from such
+declarations when it copies the data set to a disk library. The meaning
+of the value at 42 and the declaration of unique indexes are not
+confirmed.</p>
+<h2 id="scat_file">Catalogs</h2>
+<p>Sequential catalogs (<code>.sas7scat</code>) have the <a
+href="#bcat_file">header of a catalog</a> with byte 15
+<code>0x73</code>, a header of 8192 bytes and blocks of 65536 bytes. The
+stream follows the rules of <a href="#sdat_file">sequential data
+sets</a>. Checked on one catalog written by SAS 9.4 on 64 bit Linux with
+a numeric format and an informat.</p>
+<table>
+<colgroup>
+<col style="width: 29%" />
+<col style="width: 70%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>library</td>
+<td><code>XLES</code> item, once</td>
+</tr>
+<tr class="even">
+<td>entry</td>
+<td><code>XLEOBJS</code> item, then the records of the entry, then
+-2</td>
+</tr>
+<tr class="odd">
+<td>-1</td>
+<td>end of the catalog, a word</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>XLES</code> item has 376 bytes: <code>XLES</code> and 4
+blanks, at 8 the length of the member name (16 bit), at 10 the name (32
+bytes, nul padded), at 42 <code>CATALOG</code>, 272 blanks from 52 and
+202 at 328 (8 bytes, unknown).</p>
+<p>The <code>XLEOBJS</code> item has 392 bytes:</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 83%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>8</td>
+<td><code>XLEOBJS</code> and a blank</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>8</td>
+<td>entry type, e.g. <code>FORMAT</code> or <code>INFMT</code></td>
+</tr>
+<tr class="odd">
+<td>16</td>
+<td>8</td>
+<td>creation time</td>
+</tr>
+<tr class="even">
+<td>24</td>
+<td>8</td>
+<td>modification time</td>
+</tr>
+<tr class="odd">
+<td>32</td>
+<td>4</td>
+<td>4096, unknown</td>
+</tr>
+<tr class="even">
+<td>36</td>
+<td>4</td>
+<td>length of the header record</td>
+</tr>
+<tr class="odd">
+<td>44</td>
+<td>2</td>
+<td>length of the name</td>
+</tr>
+<tr class="even">
+<td>46</td>
+<td>32</td>
+<td>name, nul padded</td>
+</tr>
+<tr class="odd">
+<td>80</td>
+<td>44</td>
+<td>blanks</td>
+</tr>
+<tr class="even">
+<td>336</td>
+<td>18</td>
+<td><code>O0010001000040000</code> for the format,
+<code>O0001000100000000</code> for the informat, unknown</td>
+</tr>
+</tbody>
+</table>
+<p>The records of an entry are those of <a
+href="#bcat_records">catalogs</a>, each as two items: 16 bytes with the
+length and the type of the record (8 bytes each), then the data. The
+writer writes the format text of the <code>XLEOBJS</code> item for all
+entries.</p>
 <h1 id="sas7bcat">sas7bcat catalogs</h1>
 <h2 id="bcat_file">File</h2>
 <p>A catalog has the <a href="#bdat_header">header of a data set</a>

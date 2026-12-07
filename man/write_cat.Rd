@@ -11,7 +11,8 @@ write_cat(
   platform = c("linux", "windows", "windows32"),
   overwrite = TRUE,
   in_place = FALSE,
-  encoding = "UTF-8"
+  encoding = "UTF-8",
+  sequential = endsWith(tolower(filepath), ".sas7scat")
 )
 }
 \arguments{
@@ -35,6 +36,10 @@ renamed once it is complete. If \code{TRUE} the file is written directly.}
 \item{encoding}{encoding of labels and character values, see \code{\link[=write_sas]{write_sas()}}. It has to match the
 encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
 name to \code{\link[=read_cat]{read_cat()}}.}
+
+\item{sequential}{if \code{TRUE} a sequential catalog is written, as SAS writes with its tape
+engine (\code{V9TAPE}). It is the default for the extension \code{.sas7scat}. SAS can only use the
+formats after copying the catalog to a disk library. Only written for 64 bit Linux.}
 }
 \value{
 Nothing, the file is written.
