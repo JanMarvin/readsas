@@ -437,8 +437,8 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       label <- fmt$label[row]
       label[is.na(label)] <- as.character(values)[is.na(label)]
 
-      label <- label[match(x, values)]
-      data[[var]] <- factor(label, levels = unique(label[order(x, method = "radix")]))
+      data[[var]] <- factor(label[match(x, values)],
+                            levels = unique(label[order(values, method = "radix")]))
     }
 
   }
