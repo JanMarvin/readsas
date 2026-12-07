@@ -20,7 +20,6 @@
 #include <string>
 #include <fstream>
 #include <sstream>
-#include <bitset>
 #include <unordered_set>
 #include <algorithm>
 
@@ -746,7 +745,7 @@ Rcpp::List readsas(const char * filePath,
     }
 
     int64_t unk1 = 0, unk2 = 0;
-    int64_t PAGE_DELETED_POINTER_LENGTH = 0;
+    int64_t free_bytes = 0;
 
     /* Page header, 40 / 24 bytes
      *   0       : page mask ^ page number
@@ -764,12 +763,12 @@ Rcpp::List readsas(const char * filePath,
       unk32 = readbin(unk32, sas, swapit);
       unk1 = readbin(unk1, sas, swapit);
       unk2 = readbin(unk2, sas, swapit);
-      PAGE_DELETED_POINTER_LENGTH = readbin(PAGE_DELETED_POINTER_LENGTH, sas, swapit);
+      free_bytes = readbin(free_bytes, sas, swapit);
     } else {
       pageseqnum32 = readbin(pageseqnum32, sas, swapit);
       unk1 = readbin((int32_t)unk1, sas, swapit);
       unk2 = readbin((int32_t)unk2, sas, swapit);
-      PAGE_DELETED_POINTER_LENGTH = readbin((int32_t)PAGE_DELETED_POINTER_LENGTH, sas, swapit);
+      free_bytes = readbin((int32_t)free_bytes, sas, swapit);
     }
 
     pageseqnum[pg] = pageseqnum32;
@@ -777,7 +776,7 @@ Rcpp::List readsas(const char * filePath,
     if (debug) {
       // #nocov start
       Rcpp::Rcout << "pageseqnum: " << pageseqnum32 << std::endl;
-      Rcpp::Rcout << unk1 << " " << unk2 << " " << PAGE_DELETED_POINTER_LENGTH << std::endl;
+      Rcpp::Rcout << unk1 << " " << unk2 << " " << free_bytes << std::endl;
       // #nocov end
     }
 
@@ -2038,60 +2037,35 @@ Rcpp::List readsas(const char * filePath,
         }
       }
 
-      /*
-       * The code to detect removed rows is based on the parso library
-       * Licensed under the Apache License, Version 2.0. Copyright 2015 EPAM
-       *
-       */
-
       // check for deleted rows
       if (PAGE_TYPE == 384 || PAGE_TYPE == 640 || PAGE_TYPE == 1024) {
 
         std::streampos const start_pos = sas.tellg();
 
-        // TODO this calculation should be replaced with alignval assignment
+        // bitmap of deleted rows: after page header, subheader pointers, padding to 8 bytes, rows and free bytes
+        int64_t const header_bytes = PAGE_BIT_OFFSET + 8;
         int64_t const pointer_bytes = static_cast<int64_t>(SUBHEADER_COUNT) * SUBHEADER_POINTER_LENGTH;
-        int64_t const alignCorrection =
-          (PAGE_BIT_OFFSET + 8 + SUBHEADER_POINTERS_OFFSET + pointer_bytes) % 8;
-
-        // #nocov start
-        if (debug)
-          Rcpp::Rcout << "alignCorrection: " << alignCorrection << std::endl;
-        // #nocov end
-
-        int64_t const deletedMapOffset = (PAGE_BIT_OFFSET + 8) +
-          PAGE_DELETED_POINTER_LENGTH +
-          alignCorrection + // alignval?
-          pointer_bytes +
-          rowsperpage[pg] * static_cast<int64_t>(rowlength);
-
-        int64_t const dmo_pos = static_cast<int64_t>(pagenumx) + deletedMapOffset;
+        int64_t const padding = (header_bytes + SUBHEADER_POINTERS_OFFSET + pointer_bytes) % 8;
+        int64_t const row_bytes = rowsperpage[pg] * static_cast<int64_t>(rowlength);
+        int64_t const bitmap_at = static_cast<int64_t>(pagenumx) + header_bytes + free_bytes +
+          padding + pointer_bytes + row_bytes;
 
         if (debug) {
           // #nocov start
           Rcpp::Rcout << "SUBHEADER_COUNT " << SUBHEADER_COUNT << std::endl;
           Rcpp::Rcout << "rowlength " << rowlength << std::endl;
-          Rcpp::Rcout << "dMO " << deletedMapOffset << std::endl;
-          Rcpp::Rcout << "read from: " << dmo_pos << std::endl;
+          Rcpp::Rcout << "read from: " << bitmap_at << std::endl;
           // #nocov end
         }
 
-        sas.seekg(static_cast<std::streamoff>(dmo_pos), sas.beg);
+        sas.seekg(static_cast<std::streamoff>(bitmap_at), sas.beg);
 
-        // every byte contains information for 8 rows
-        int32_t dm_len = static_cast<int32_t>(std::ceil(static_cast<double>(rowsperpage[pg]) / 8));
-        if (debug) Rcpp::Rcout << "dm_len: " << dm_len << std::endl;
+        // one bit per row, the first row is the most significant bit of the first byte
+        std::string bitmap(static_cast<size_t>(std::max<int64_t>(0, (rowsperpage[pg] + 7) / 8)), '\0');
+        if (!sas.read(&bitmap[0], static_cast<std::streamsize>(bitmap.size())))
+          Rcpp::stop("readbin: a binary read error occurred");
 
-        std::string delmarker = "";
-        for (int32_t dm = 0; dm < dm_len; ++dm) {
-          unk8 = readbin(unk8, sas, swapit);
-          if (debug) Rprintf("unk8: %d\n", unk8);
-
-          delmarker += std::bitset<8>(static_cast<uint8_t>(unk8)).to_string(); //to binary
-          if (debug) Rcpp::Rcout << delmarker << std::endl;
-        }
-
-        pagedelmarker[pg] = delmarker;
+        pagedelmarker[pg] = bitmap;
 
         sas.seekg(start_pos);
 
@@ -2504,8 +2478,9 @@ Rcpp::List readsas(const char * filePath,
         // #nocov end
 
         // beg handle delmarker
-        std::string const& marker = pagedelmarker[page];
-        deleted[static_cast<size_t>(iii)] = ii < marker.size() && marker[static_cast<size_t>(ii)] == '1';
+        std::string const& bitmap = pagedelmarker[page];
+        deleted[static_cast<size_t>(iii)] = ii / 8 < bitmap.size() &&
+          ((static_cast<uint8_t>(bitmap[static_cast<size_t>(ii / 8)]) >> (7 - ii % 8)) & 1) == 1;
 
         valid[static_cast<size_t>(iii)] = true;
         // end handle delmarker
