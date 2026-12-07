@@ -21,7 +21,7 @@ read.cat() is the same function as read_cat()."><!-- mathjax --><script src="htt
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.11</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12</span>
       </span>
     </div>
 
@@ -48,7 +48,7 @@ read.cat() is the same function as read_cat()."><!-- mathjax --><script src="htt
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Read a SAS format catalog</h1>
-    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/0.11/R/readsas7bcat.R" class="external-link"><code>R/readsas7bcat.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/main/R/readsas7bcat.R" class="external-link"><code>R/readsas7bcat.R</code></a></small>
     <div class="hidden name"><code>read_cat.Rd</code></div>
     </div>
 
@@ -106,7 +106,8 @@ formats <code>NA</code> is.</p></li>
 contains its name, e.g. <code>"DOLLAR12.2"</code>.</p></li>
 </ul><p>Names of character formats start with <code>$</code>. Numeric formats have the attribute
 <code>fuzz</code>, the tolerance used to match values. Formats with overlapping ranges,
-where a value has several labels, have the attribute <code>multilabel</code>.</p>
+where a value has several labels, have the attribute <code>multilabel</code>, formats that keep
+their ranges in the order they were defined the attribute <code>notsorted</code>.</p>
 <p>What is not a value format is returned in attributes of the list:</p><ul><li><p><code>pictures</code>: the picture formats. <code>label</code> is the template, <code>prefix</code>,
 <code>fill</code>, <code>mult</code> (the multiplier), <code>decsep</code>, <code>dig3sep</code> (the separators of
 decimals and thousands) and <code>datatype</code> (<code>"date"</code>, <code>"time"</code> or <code>"datetime"</code>

@@ -19,7 +19,7 @@ write.sas() is the same function as write_sas()."><!-- mathjax --><script src="h
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.11</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12</span>
       </span>
     </div>
 
@@ -46,7 +46,7 @@ write.sas() is the same function as write_sas()."><!-- mathjax --><script src="h
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Write a SAS data set</h1>
-    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/0.11/R/writesas.R" class="external-link"><code>R/writesas.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/main/R/writesas.R" class="external-link"><code>R/writesas.R</code></a></small>
     <div class="hidden name"><code>write_sas.Rd</code></div>
     </div>
 
@@ -74,7 +74,8 @@ and other software. Some older SAS releases cannot read these files.</p>
 <span>  password <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  catalog <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  platform <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"linux"</span>, <span class="st">"windows"</span>, <span class="st">"windows32"</span><span class="op">)</span>,</span>
-<span>  indexes <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  indexes <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  sequential <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/startsWith.html" class="external-link">endsWith</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/chartr.html" class="external-link">tolower</a></span><span class="op">(</span><span class="va">filepath</span><span class="op">)</span>, <span class="st">".sas7sdat"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -176,6 +177,15 @@ name. The indexes are written into a file next to the data set, with the extensi
 Linux files. All are ordinary indexes, neither unique nor <code>nomiss</code>. The indexes of
 a file read with <code><a href="read_sas.html">read_sas()</a></code> are written again. An existing index file of the data
 set is removed if the new one has no indexes.</p></dd>
+
+
+<dt id="arg-sequential">sequential<a class="anchor" aria-label="anchor" href="#arg-sequential"></a></dt>
+<dd><p>if <code>TRUE</code> a sequential file is written, as SAS writes with its tape
+engine (<code>V9TAPE</code>). It is the default for the extension <code>.sas7sdat</code>. Such files are read
+from the start to the end. They are not compressed and only written for 64 bit Linux.
+Indexes are not written, only their declarations: SAS creates the indexes when it copies
+the data set to a disk library. With <code>catalog</code> the catalog is a sequential one as well,
+with the extension <code>.sas7scat</code>.</p></dd>
 
 </dl></div>
     <div id="value">
