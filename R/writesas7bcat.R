@@ -19,7 +19,8 @@
 #' `end_excl` and `other` default to `FALSE`, `missing` and `nested` to `NA`. For
 #' numeric formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA`
 #' is. The attribute `fuzz` of a numeric format defaults to `1e-12`. Overlapping
-#' ranges require the attribute `multilabel` to be `TRUE`.
+#' ranges require the attribute `multilabel` to be `TRUE`. The ranges are sorted, unless the
+#' attribute `notsorted` is `TRUE`.
 #' @param filepath path of the file to write
 #' @param platform the platform the catalog is written for
 #' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
@@ -147,6 +148,7 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
     flags <- start_excl[use] * 4L + end_excl[use] * 8L
     fuzz <- 0
     multilabel <- FALSE
+    notsorted <- isTRUE(attr(df, "notsorted"))
     lo_tag <- hi_tag <- NULL
 
     if (is_chr) {
@@ -184,6 +186,8 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
                             (b[prev] == a[prev + 1] & !end_excl[use][ord][prev] & !start_excl[use][ord][prev + 1]))
       }
 
+      # ranges of notsorted formats keep their order
+      if (notsorted) ord <- seq_len(m)
       lo <- lo[ord]
       hi <- hi[ord]
 
@@ -225,6 +229,7 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
                                (b[prev] == a[prev + 1] & !end_excl[use][ord][prev] & !start_excl[use][ord][prev + 1])))
       }
 
+      if (notsorted) ord <- seq_len(m)
       lo <- lo[ord]
       hi <- hi[ord]
       lo_tag <- lo_tag[ord]
@@ -239,7 +244,7 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
       name = name, label = text, nested = is_nested, width = width, decimals = decimals,
       index = as.integer(label_index[ord]), flags = as.integer(flags[ord]),
       lo = lo, hi = hi, lo_tag = lo_tag, hi_tag = hi_tag,
-      other = any(other), multilabel = multilabel, fuzz = as.double(fuzz)
+      other = any(other), multilabel = multilabel, notsorted = notsorted, fuzz = as.double(fuzz)
     )
   }
 

@@ -22,7 +22,8 @@ write_cat(
 \code{end_excl} and \code{other} default to \code{FALSE}, \code{missing} and \code{nested} to \code{NA}. For
 numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character formats \code{NA}
 is. The attribute \code{fuzz} of a numeric format defaults to \code{1e-12}. Overlapping
-ranges require the attribute \code{multilabel} to be \code{TRUE}.}
+ranges require the attribute \code{multilabel} to be \code{TRUE}. The ranges are sorted, unless the
+attribute \code{notsorted} is \code{TRUE}.}
 
 \item{filepath}{path of the file to write}
 

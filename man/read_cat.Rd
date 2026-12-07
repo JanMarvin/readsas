@@ -48,7 +48,8 @@ contains its name, e.g. \code{"DOLLAR12.2"}.
 }
 Names of character formats start with \code{$}. Numeric formats have the attribute
 \code{fuzz}, the tolerance used to match values. Formats with overlapping ranges,
-where a value has several labels, have the attribute \code{multilabel}.
+where a value has several labels, have the attribute \code{multilabel}, formats that keep
+their ranges in the order they were defined the attribute \code{notsorted}.
 
 What is not a value format is returned in attributes of the list:
 \itemize{

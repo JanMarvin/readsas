@@ -2580,8 +2580,8 @@ confirmed.</p>
 href="#bcat_file">header of a catalog</a> with byte 15
 <code>0x73</code>, a header of 8192 bytes and blocks of 65536 bytes. The
 stream follows the rules of <a href="#sdat_file">sequential data
-sets</a>. Checked on one catalog written by SAS 9.4 on 64 bit Linux with
-a numeric format and an informat.</p>
+sets</a>. Checked on one catalog written by SAS 9.4 on 64 bit Linux,
+with value and picture formats, informats, and their options.</p>
 <table>
 <colgroup>
 <col style="width: 29%" />
@@ -2676,16 +2676,19 @@ bytes, nul padded), at 42 <code>CATALOG</code>, 272 blanks from 52 and
 <tr class="even">
 <td>336</td>
 <td>18</td>
-<td><code>O0010001000040000</code> for the format,
-<code>O0001000100000000</code> for the informat, unknown</td>
+<td>key widths as in the <a href="#bcat_xlsr">XLSR records</a>, with a
+blank</td>
+</tr>
+<tr class="odd">
+<td>356</td>
+<td>8</td>
+<td>blanks</td>
 </tr>
 </tbody>
 </table>
 <p>The records of an entry are those of <a
 href="#bcat_records">catalogs</a>, each as two items: 16 bytes with the
-length and the type of the record (8 bytes each), then the data. The
-writer writes the format text of the <code>XLEOBJS</code> item for all
-entries.</p>
+length and the type of the record (8 bytes each), then the data.</p>
 <h1 id="sas7bcat">sas7bcat catalogs</h1>
 <h2 id="bcat_file">File</h2>
 <p>A catalog has the <a href="#bdat_header">header of a data set</a>
@@ -3209,7 +3212,7 @@ names longer than 8 bytes)</td>
 <td>2 each</td>
 </tr>
 <tr class="even">
-<td>default width, not multilabel</td>
+<td>default width; 1 if the ranges are sorted</td>
 <td>116 / 96 / 80</td>
 <td>2 each</td>
 </tr>
@@ -3219,8 +3222,9 @@ names longer than 8 bytes)</td>
 <td>1 each</td>
 </tr>
 <tr class="even">
-<td>flags, 16 multilabel, 8 nested, 4 variable length keys (not on 64
-bit Windows), 2 default width over 40, 1 round</td>
+<td>flags, 16 ranges in the order of definition (multilabel or
+<code>notsorted</code>), 8 nested, 4 variable length keys (not on 64 bit
+Windows), 2 default width over 40, 1 round</td>
 <td>128 / 104 / 88</td>
 <td>1</td>
 </tr>

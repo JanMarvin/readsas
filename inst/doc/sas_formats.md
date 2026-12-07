@@ -944,7 +944,7 @@ the value at 42 and the declaration of unique indexes are not confirmed.
 Sequential catalogs (`.sas7scat`) have the [header of a catalog](#bcat_file) with byte
 15 `0x73`, a header of 8192 bytes and blocks of 65536 bytes. The stream follows the
 rules of [sequential data sets](#sdat_file). Checked on one catalog written by SAS 9.4
-on 64 bit Linux with a numeric format and an informat.
+on 64 bit Linux, with value and picture formats, informats, and their options.
 
 | Item                     | Content                                                     |
 |--------------------------|-------------------------------------------------------------|
@@ -969,11 +969,11 @@ The `XLEOBJS` item has 392 bytes:
 | 44     | 2    | length of the name                                                    |
 | 46     | 32   | name, nul padded                                                      |
 | 80     | 44   | blanks                                                                |
-| 336    | 18   | `O0010001000040000 ` for the format, `O0001000100000000 ` for the informat, unknown |
+| 336    | 18   | key widths as in the [XLSR records](#bcat_xlsr), with a blank          |
+| 356    | 8    | blanks                                                                |
 
 The records of an entry are those of [catalogs](#bcat_records), each as two items: 16
-bytes with the length and the type of the record (8 bytes each), then the data. The
-writer writes the format text of the `XLEOBJS` item for all entries.
+bytes with the length and the type of the record (8 bytes each), then the data.
 
 
 # sas7bcat catalogs {#sas7bcat}
@@ -1169,9 +1169,9 @@ Data of the header record, with t = 16 / 16 / 12:
 | summed length of the label records, each rounded up to 8 | 80 / 68 / 60     | p    |
 | summed length of the range records, each rounded up to 8 | 88 / 72 / 64     | p    |
 | key widths of start and end                             | 112 / 92 / 76     | 2 each |
-| default width, not multilabel                           | 116 / 96 / 80     | 2 each |
+| default width; 1 if the ranges are sorted              | 116 / 96 / 80     | 2 each |
 | range kind, variable length keys                        | 121 / 101 / 85    | 1 each |
-| flags, 16 multilabel, 8 nested, 4 variable length keys (not on 64 bit Windows), 2 default width over 40, 1 round | 128 / 104 / 88 | 1 |
+| flags, 16 ranges in the order of definition (multilabel or `notsorted`), 8 nested, 4 variable length keys (not on 64 bit Windows), 2 default width over 40, 1 round | 128 / 104 / 88 | 1 |
 | multilabel                                              | 138 / 114 / 98    | 1    |
 
 The record is 152 / 120 / 100 bytes long. Names longer than 8 bytes follow in full

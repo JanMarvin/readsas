@@ -539,8 +539,10 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       uint64_t const bits = cat_uint(block, header + (u64 ? 56 : win32 ? 40 : 48), 8);
       std::memcpy(&fuzz, &bits, sizeof(double));
     }
+    // flag 16 keeps the ranges in their order, the byte at 138 marks multilabel formats
     uint64_t const options = cat_uint(block, header + (u64 ? 128 : win32 ? 88 : 104), 1);
-    bool const multilabel = (options & 16) != 0;
+    bool const multilabel = cat_uint(block, header + (u64 ? 138 : win32 ? 98 : 114), 1) != 0;
+    bool const notsorted = (options & 16) != 0 && !multilabel;
 
     Rcpp::List columns = Rcpp::List::create(
       Rcpp::Named("start") = start_col,
@@ -570,6 +572,7 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       Rcpp::Named("data") = columns,
       Rcpp::Named("fuzz") = fuzz,
       Rcpp::Named("multilabel") = multilabel,
+      Rcpp::Named("notsorted") = notsorted,
       Rcpp::Named("kind") = informat ? "informat" : picture ? "picture" : "format",
       Rcpp::Named("numeric") = !is_chr,
       Rcpp::Named("round") = picture && (options & 1) != 0

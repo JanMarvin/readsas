@@ -168,6 +168,7 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
     size_t const m = static_cast<size_t>(index.size());
     bool const other = Rcpp::as<bool>(fmt["other"]);
     bool const multilabel = Rcpp::as<bool>(fmt["multilabel"]);
+    bool const notsorted = Rcpp::as<bool>(fmt["notsorted"]);
     double const fuzz = Rcpp::as<double>(fmt["fuzz"]);
 
     std::vector<std::string> ranges(m);
@@ -323,10 +324,12 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
     put_uint(header, hd.keys, key_len[0], 2);
     put_uint(header, hd.keys + 2, key_len[1], 2);
     put_uint(header, hd.width, static_cast<uint64_t>(default_width), 2);
-    put_uint(header, hd.width + 2, !multilabel, 2);
+    // 1 if the ranges are sorted
+    put_uint(header, hd.width + 2, !multilabel && !notsorted, 2);
     put_uint(header, hd.kind, static_cast<uint64_t>(kind), 1);
     put_uint(header, hd.kind + 1, variable, 1);
-    put_uint(header, hd.flags, static_cast<uint64_t>(multilabel * 16 + has_nested * 8 + (!win64 && variable) * 4 + (default_width > 40) * 2), 1);
+    put_uint(header, hd.flags, static_cast<uint64_t>((multilabel || notsorted) * 16 + has_nested * 8 +
+                                                     (!win64 && variable) * 4 + (default_width > 40) * 2), 1);
     put_uint(header, hd.multi, multilabel, 1);
     if (long_name)
       put_bytes(header, hd.size, padded(name, 32));
@@ -622,7 +625,8 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
 
     for (const CatFormat& entry : entries) {
       // 8 type, 16 and 24 creation and modification time, 32 4096, 36 length of
-      // the header record, 44 name length, 46 name (32 bytes), 80 44 blanks, 336 flags
+      // the header record, 44 name length, 46 name (32 bytes), 80 44 blanks, 336 key
+      // widths as in the XLSR records of disk catalogs, 356 8 blanks
       std::string object(392, '\0');
       put_bytes(object, 0, "XLEOBJS ");
       put_bytes(object, 8, entry.is_chr ? "FORMATC " : "FORMAT  ");
@@ -632,7 +636,14 @@ Rcpp::RawVector writesas7bcat(const Rcpp::List formats, const std::string platfo
       put_uint(object, 44, entry.name.size(), 2);
       put_bytes(object, 46, entry.name);
       put_bytes(object, 80, std::string(44, ' '));
-      put_bytes(object, 336, "O0010001000040000 ");
+      char widths[18];
+      snprintf(widths, sizeof(widths), "O%04X%04X%04X0000",
+               static_cast<unsigned int>(entry.widths[0] & 0xffff),
+               static_cast<unsigned int>(entry.widths[1] & 0xffff),
+               static_cast<unsigned int>(entry.widths[2] & 0xffff));
+      put_bytes(object, 336, std::string(18, ' '));
+      put_bytes(object, 336, widths);
+      put_bytes(object, 356, std::string(8, ' '));
       seq_word(static_cast<int64_t>(object.size()));
       stream += object;
 
