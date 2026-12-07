@@ -13,18 +13,18 @@ badge](https://janmarvin.r-universe.dev/badges/readsas)](https://janmarvin.r-uni
 R package using Rcpp to read and write SAS files without SAS: data sets
 (`sas7bdat`), format catalogs (`sas7bcat`) and indexes (`sas7bndx`).
 
-- `read.sas()` reads data sets written by SAS on Windows, Linux and Unix
+- `read_sas()` reads data sets written by SAS on Windows, Linux and Unix
   (32 and 64 bit, both byte orders), uncompressed or compressed
   (`compress=char` and `compress=binary`). Formats, informats, variable
   labels and file information are returned as attributes. Dates,
   datetimes and times are converted. Files can be read from a URL, rows
   and columns can be selected while reading, and an index of the data
   set can be used to find rows.
-- `write.sas()` writes data frames as sas7bdat files, optionally
+- `write_sas()` writes data frames as sas7bdat files, optionally
   compressed, 32 or 64 bit, in many encodings, with passwords, SAS
   formats, labels, a format catalog and indexes. A data set read with
-  `read.sas()` is written the way it was read.
-- `read.cat()` and `write.cat()` read and write format catalogs: value
+  `read_sas()` is written the way it was read.
+- `read_cat()` and `write_cat()` read and write format catalogs: value
   formats, with ranges, multiple labels and nested formats. Picture
   formats, informats and the names of other catalog entries are returned
   for information.
@@ -56,7 +56,7 @@ install.packages('readsas')
 ``` r
 fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
 
-dd <- read.sas(fl)
+dd <- read_sas(fl)
 
 head(dd)
 #>   speed dist
@@ -83,7 +83,7 @@ attr(dd, "encoding")
 A URL can be used instead of a path:
 
 ``` r
-read.sas("https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat")
+read_sas("https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat")
 ```
 
 ## Select columns or rows
@@ -96,7 +96,7 @@ take some time to read.
 ``` r
 fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 
-dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"),
+dd <- read_sas(fl, select.cols = c("VAR1", "mpg", "hp"),
                select.rows = c(2:5), rownames = TRUE)
 
 head(dd)
@@ -112,7 +112,7 @@ head(dd)
 find them.
 
 ``` r
-read.sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
 #>     mpg cyl
 #> 1  21.0   6
 #> 2  21.0   6
@@ -129,9 +129,9 @@ read.sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
 tmp <- tempfile(fileext = ".sas7bdat")
 dat <- data.frame(id = 1:3, day = as.Date("2024-02-28") + 0:2, name = c("Anna", "Bjorn", "Chloe"))
 
-write.sas(dat, tmp, formats = c(day = "ddmmyy10."), compress = 0)
+write_sas(dat, tmp, formats = c(day = "ddmmyy10."), compress = 0)
 
-res <- read.sas(tmp)
+res <- read_sas(tmp)
 res
 #>   id        day  name
 #> 1  1 2024-02-28  Anna
@@ -144,23 +144,23 @@ attr(res, "formats")
 ## Format catalogs
 
 SAS keeps value labels in a separate format catalog.
-`write.sas(catalog = TRUE)` writes the labels of factors,
-`read.sas(catalog = TRUE)` applies them.
+`write_sas(catalog = TRUE)` writes the labels of factors,
+`read_sas(catalog = TRUE)` applies them.
 
 ``` r
 dat$group <- factor(c("a", "b", "a"), labels = c("first", "second"))
-write.sas(dat, tmp, catalog = TRUE)
+write_sas(dat, tmp, catalog = TRUE)
 
-read.sas(tmp, catalog = TRUE)$group
+read_sas(tmp, catalog = TRUE)$group
 #> [1] first  second first 
 #> Levels: first second
 ```
 
-`read.cat()` returns the catalog. Printing it gives an overview.
+`read_cat()` returns the catalog. Printing it gives an overview.
 
 ``` r
 fl <- system.file("extdata", "formats_informats.sas7bcat", package = "readsas")
-fmts <- read.cat(fl)
+fmts <- read_cat(fl)
 fmts
 #> SAS catalog with 0 value formats, 8 picture formats, 8 informats and 0 other entries
 #>  name   kind     rows labels            
@@ -190,13 +190,13 @@ attr(fmts, "informats")$NINF
 #> 4  <NA> <NA>    NA      FALSE    FALSE  TRUE    <NA>   <NA>       .
 ```
 
-`write.cat()` writes value formats, for the platform SAS runs on.
+`write_cat()` writes value formats, for the platform SAS runs on.
 
 ``` r
 labels <- list(sex = data.frame(start = c(1, 2), label = c("male", "female")))
 cat_file <- tempfile(fileext = ".sas7bcat")
-write.cat(labels, cat_file)
-read.cat(cat_file)$SEX
+write_cat(labels, cat_file)
+read_cat(cat_file)$SEX
 #>   start end  label start_excl end_excl other missing nested
 #> 1     1   1   male      FALSE    FALSE FALSE    <NA>   <NA>
 #> 2     2   2 female      FALSE    FALSE FALSE    <NA>   <NA>

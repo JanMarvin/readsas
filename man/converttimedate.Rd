@@ -26,7 +26,7 @@ package hms is loaded: if it is, an \code{hms} object is returned, otherwise tex
 \description{
 SAS stores dates as the number of days since 1960-01-01, datetimes
 as the number of seconds since 1960-01-01 00:00:00 and times as the number of
-seconds since midnight. \code{\link[=read.sas]{read.sas()}} applies these functions to variables with a
+seconds since midnight. \code{\link[=read_sas]{read_sas()}} applies these functions to variables with a
 date, datetime or time format. They are useful for variables with other formats.
 }
 \examples{

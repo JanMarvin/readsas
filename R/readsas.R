@@ -16,13 +16,13 @@
 #' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as well as
 #' information about the file, such as `dataset`, `dataset_label`, `encoding`,
 #' `compression`, `created`, `modified`, `sasrel` (the SAS release) and `osname`.
-#' [write.sas()] uses them to write a file which looks like the one that was read.
+#' [write_sas()] uses them to write a file which looks like the one that was read.
 #' The attribute `name_hash` tells whether all variable names are found in the
 #' hash table of the names stored in the file. It is `NA` if the file has no such
 #' table or a variable name contains characters it cannot be checked for.
 #'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
-#' Pass it as `catalog` to get factors, see [read.cat()].
+#' Pass it as `catalog` to get factors, see [read_cat()].
 #'
 #' @param file path to a sas7bdat file or a URL
 #' @param debug print debug information
@@ -49,7 +49,7 @@
 #' `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by `convert` are not
 #' missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
-#' result of [read.cat()] or `TRUE` for the file with the name of the data set
+#' result of [read_cat()] or `TRUE` for the file with the name of the data set
 #' and the extension `.sas7bcat`. Variables using one of its formats are returned
 #' as factors of the labels. Values without a label are kept, missing values stay
 #' missing.
@@ -62,13 +62,13 @@
 #' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
 #' read and compared. Cannot be used together with `select.rows`.
 #' @return A data frame.
-#' @seealso [write.sas()], [read.cat()], [sas_index()]
+#' @seealso [write_sas()], [read_cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
 #' @importFrom utils download.file
 #'
 #' @examples
 #' fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
-#' cars <- read.sas(fl)
+#' cars <- read_sas(fl)
 #' head(cars)
 #'
 #' # variable labels and the formats used in SAS
@@ -77,25 +77,25 @@
 #'
 #' # only some variables and rows
 #' fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
-#' read.sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+#' read_sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
 #'
 #' # rows with certain values
-#' read.sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+#' read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
 #'
 #' # value labels from a format catalog are returned as factors
 #' tmp <- tempfile(fileext = ".sas7bdat")
 #' dat <- data.frame(id = 1:3, sex = factor(c("male", "female", "male")))
-#' write.sas(dat, tmp, catalog = TRUE)
-#' read.sas(tmp, catalog = TRUE)$sex
+#' write_sas(dat, tmp, catalog = TRUE)
+#' read_sas(tmp, catalog = TRUE)$sex
 #'
 #' \donttest{
 #' # data sets can be read from the web
 #' url <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat"
-#' head(read.sas(url))
+#' head(read_sas(url))
 #' }
 #'
 #' @export
-read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
+read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
                      catalog = NULL, password = NULL, where = NULL,
@@ -385,7 +385,7 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # catalogs without an encoding use the one of the data file
     if (is.character(catalog))
-      catalog <- read.cat(catalog, encoding = if (recode) encoding)
+      catalog <- read_cat(catalog, encoding = if (recode) encoding)
 
     catalog_formats <- toupper(attr(data, "formats"))
 
@@ -454,11 +454,18 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   data
 }
 
+#' @rdname read_sas
+#' @aliases read.sas
+#' @description `read.sas()` is the same function as `read_sas()`.
+#' @usage NULL
+#' @export
+read.sas <- read_sas
+
 #' Convert SAS dates and times
 #'
 #' @description SAS stores dates as the number of days since 1960-01-01, datetimes
 #' as the number of seconds since 1960-01-01 00:00:00 and times as the number of
-#' seconds since midnight. [read.sas()] applies these functions to variables with a
+#' seconds since midnight. [read_sas()] applies these functions to variables with a
 #' date, datetime or time format. They are useful for variables with other formats.
 #'
 #' @param x a numeric vector, days for `convert_to_date()`, seconds for

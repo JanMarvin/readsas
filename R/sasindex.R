@@ -2,10 +2,10 @@
 #'
 #' @description `sas_index()` lists the indexes of a data set. `sas_index_rows()`
 #' looks up values in such an index and returns the numbers of the matching rows,
-#' to be passed to `select.rows` of [read.sas()]. The data set does not have to be
+#' to be passed to `select.rows` of [read_sas()]. The data set does not have to be
 #' read to find them. The index is taken from the file with the name of the data
 #' set and the extension `.sas7bndx`. Only indexes of 64 bit Linux or Unix
-#' files are supported, as written by SAS or [write.sas()].
+#' files are supported, as written by SAS or [write_sas()].
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
 #' neither file identifies the other. An index is only used if the data set
@@ -19,7 +19,7 @@
 #' @param keys a named list or data frame of the values to look up. The names are
 #' variables of one index. Each position or row is one combination of values.
 #' `NA` finds all kinds of missing values.
-#' @param password the password of a protected data set, see [read.sas()]
+#' @param password the password of a protected data set, see [read_sas()]
 #'
 #' @return `sas_index()`: a data frame with a row per index, the name of the index as
 #' declared (`""` for simple indexes) and its variables.
@@ -28,15 +28,15 @@
 #' @examples
 #' tmp <- tempfile(fileext = ".sas7bdat")
 #' dat <- data.frame(id = c(5, 3, 8, 3), grp = c("a", "b", "a", "b"))
-#' write.sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
+#' write_sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
 #'
 #' sas_index(tmp)
 #' rows <- sas_index_rows(tmp, list(id = 3))
 #' rows
-#' read.sas(tmp, select.rows = rows)
+#' read_sas(tmp, select.rows = rows)
 #'
 #' # the same, with where
-#' read.sas(tmp, where = list(grp = "a", id = 8))
+#' read_sas(tmp, where = list(grp = "a", id = 8))
 #'
 #' @export
 sas_index <- function(file, password = NULL) {
@@ -49,7 +49,7 @@ sas_index <- function(file, password = NULL) {
     stop("there is no index file ", indexpath)
 
   # no rows are read, the index declarations are still returned
-  header <- read.sas(filepath, select.rows = c(0, 0), password = password)
+  header <- read_sas(filepath, select.rows = c(0, 0), password = password)
   variables <- names(header)
   declared <- attr(header, "indexes")
   indexes <- readsasndx(indexpath)
@@ -86,7 +86,7 @@ lookup_rows <- function(filepath, keys, password, scan) {
   if (!named || length(unique(lengths(keys))) != 1)
     stop("keys must be a named list or data frame with values of equal length")
 
-  header <- read.sas(filepath, select.rows = 0, password = password)
+  header <- read_sas(filepath, select.rows = 0, password = password)
   variables <- names(header)
   encoding <- attr(header, "encoding")
 
@@ -193,7 +193,7 @@ lookup_rows <- function(filepath, keys, password, scan) {
   if (!is.null(rows))
     return(rows)
 
-  data <- read.sas(filepath, select.cols = names(keys), convert_dates = FALSE)
+  data <- read_sas(filepath, select.cols = names(keys), convert_dates = FALSE)
 
   # number the distinct values per variable and combine the numbers of all
   # variables to one code per row, missing values stay missing

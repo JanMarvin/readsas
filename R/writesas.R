@@ -3,11 +3,11 @@
 #' @description Writes a data frame as a sas7bdat file. The file can be read by SAS
 #' and other software. Some older SAS releases cannot read these files.
 #'
-#' @details Data read with [read.sas()] is written with the formats, informats,
+#' @details Data read with [read_sas()] is written with the formats, informats,
 #' variable labels, lengths, data set name and label, encoding, compression and page
 #' sizes of the file it was read from, so that the new file looks like the
 #' original. These are stored as attributes of the data frame. Selecting columns
-#' with `[` removes them, selecting rows keeps them. Arguments of `write.sas()` take
+#' with `[` removes them, selecting rows keeps them. Arguments of `write_sas()` take
 #' precedence over the attributes.
 #'
 #' Not carried over are sort information, constraints, passwords of the original, deleted
@@ -49,7 +49,7 @@
 #' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
 #' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
 #' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
-#' [read.sas()], can read the file without it. An existing file with a password is only replaced
+#' [read_sas()], can read the file without it. An existing file with a password is only replaced
 #' if the new passwords match its own or if the new file has none.
 #' @param catalog if `TRUE`, factors are written as their integer codes and columns with a `labels`
 #' attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
@@ -57,16 +57,16 @@
 #' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
 #' error. Columns named in `formats` are not changed. The catalog is not password protected.
 #' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
-#' @param platform the platform the catalog is written for, see [write.cat()]
+#' @param platform the platform the catalog is written for, see [write_cat()]
 #' @param indexes optional indexes of the data set, a list of variable names, e.g.
 #' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
 #' name. The indexes are written into a file next to the data set, with the extension
 #' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
 #' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
-#' a file read with [read.sas()] are written again. An existing index file of the data
+#' a file read with [read_sas()] are written again. An existing index file of the data
 #' set is removed if the new one has no indexes.
 #' @return Nothing, the file is written.
-#' @seealso [read.sas()], [write.cat()]
+#' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 #' @useDynLib readsas, .registration=TRUE
 #'
@@ -77,23 +77,23 @@
 #'   day = as.Date("2024-02-28") + 0:2,
 #'   name = c("Anna", "Bjorn", "Chloe")
 #' )
-#' write.sas(dat, tmp)
-#' read.sas(tmp)
+#' write_sas(dat, tmp)
+#' read_sas(tmp)
 #'
 #' # SAS formats and variable labels
-#' write.sas(dat, tmp, formats = c(day = "ddmmyy10."),
+#' write_sas(dat, tmp, formats = c(day = "ddmmyy10."),
 #'           varlabels = c("Id", "Day", "Name"))
-#' res <- read.sas(tmp)
+#' res <- read_sas(tmp)
 #' attr(res, "formats")
 #' attr(res, "labels")
 #'
 #' # value labels are written into a format catalog
 #' dat$group <- factor(c("a", "b", "a"), labels = c("first", "second"))
-#' write.sas(dat, tmp, catalog = TRUE)
-#' read.sas(tmp, catalog = TRUE)$group
+#' write_sas(dat, tmp, catalog = TRUE)
+#' read_sas(tmp, catalog = TRUE)$group
 #'
 #' @export
-write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
+write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
@@ -275,7 +275,7 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
     # fail before anything is written
     check <- tempfile()
-    write.cat(value_labels, check, platform, encoding = to)
+    write_cat(value_labels, check, platform, encoding = to)
     unlink(check)
   }
 
@@ -548,6 +548,13 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
   if (index_target != index_path && !file.rename(index_target, index_path)) stop("could not write ", index_path)
   if (overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)
-  if (catalog) write.cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
+  if (catalog) write_cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
   invisible()
 }
+
+#' @rdname write_sas
+#' @aliases write.sas
+#' @description `write.sas()` is the same function as `write_sas()`.
+#' @usage NULL
+#' @export
+write.sas <- write_sas

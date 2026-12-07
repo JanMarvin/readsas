@@ -504,3 +504,10 @@ test_that("where scans do not mix up neighboring combinations", {
   got <- read.sas(fl, where = keys)
   expect_equal(got, dat[2, ], ignore_attr = TRUE)
 })
+
+test_that("dotted names are the same functions", {
+  expect_identical(read.sas, read_sas)
+  expect_identical(read.cat, read_cat)
+  expect_identical(write.sas, write_sas)
+  expect_identical(write.cat, write_cat)
+})
