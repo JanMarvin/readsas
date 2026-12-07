@@ -484,22 +484,21 @@ inline bool any_keepr(const Rcpp::IntegerVector& rvec, int64_t idx) {
   return std::binary_search(rvec.begin(), rvec.end(), idx);
 }
 
-inline double check_na(double value, bool convert, bool debug) {
+inline double check_na(double value, bool convert) {
   uint64_t bits;
   std::memcpy(&bits, &value, sizeof(bits));
 
-  if (debug) Rcpp::Rcout << bits << std::endl;
-
-  if (convert) {
-    // https://documentation.sas.com/doc/en/imlug/15.2/imlug_r_sect019.htm
-    if (bits == 0xfffff50000000000) {
-      return R_PosInf; // .I
-    } else if (bits == 0xfffff10000000000) {
-      return R_NegInf; // .M
-    }
+  // https://documentation.sas.com/doc/en/imlug/15.2/imlug_r_sect019.htm
+  // a SAS missing has the sign, the exponent and the first four bits of the mantissa
+  // set, the next byte is the tag of the missing value
+  if (convert && (bits >> 48) == 0xffff) {
+    uint32_t const tag = static_cast<uint32_t>((bits >> 40) & 0xff);
+    if (tag == 0xf5) return R_PosInf; // .I
+    if (tag == 0xf1) return R_NegInf; // .M
   }
 
-  return NA_REAL; // leave unchanged
+  // all other missing values are NA
+  return NA_REAL;
 }
 
 // 0 is `.`, 1 to 26 are `.A` to `.Z` and 27 is `._`

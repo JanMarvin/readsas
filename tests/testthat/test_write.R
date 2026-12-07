@@ -131,6 +131,21 @@ test_that("multiple data pages with missing datetimes read back silently", {
   }
 })
 
+test_that("special missing values are told by their tag byte", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(x = c(Inf, -Inf, NA)), fl)
+
+  # the bytes below the tag are not used by SAS
+  bytes <- readBin(fl, "raw", file.size(fl))
+  for (pos in which(bytes %in% as.raw(c(0xf1, 0xf5)))) {
+    if (identical(bytes[pos + 1:2], as.raw(c(0xff, 0xff)))) bytes[pos - 5] <- as.raw(1)
+  }
+  writeBin(bytes, fl)
+
+  expect_identical(read.sas(fl, convert = TRUE)$x, c(Inf, -Inf, NA))
+  expect_identical(read.sas(fl)$x, c(NA_real_, NA_real_, NA_real_))
+})
+
 test_that("format decimals are written", {
   fl <- tempfile(fileext = ".sas7bdat")
   d <- data.frame(x = 1.5, t = as.POSIXct("2020-01-01", tz = "UTC"))

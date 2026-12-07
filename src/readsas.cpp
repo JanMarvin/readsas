@@ -75,7 +75,7 @@ static void parse_number(const char* row, Target const& target, R_xlen_t i,
   // #nocov end
 
   if (std::isnan(val_d)) {
-    target.numbers[i] = check_na(val_d, convert, debug);
+    target.numbers[i] = check_na(val_d, convert);
     if (target.missing != nullptr && std::isnan(target.numbers[i])) target.missing[i] = missing_type(val_d);
   } else {
     target.numbers[i] = val_d;
@@ -96,7 +96,7 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
       std::memcpy(&val_d, row, sizeof(val_d));
       R_xlen_t const k = i + static_cast<R_xlen_t>(r);
       if (std::isnan(val_d)) {
-        numbers[k] = check_na(val_d, convert, false);
+        numbers[k] = check_na(val_d, convert);
         if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d);
       } else {
         numbers[k] = val_d;
@@ -120,7 +120,7 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
       }
       double val_d = 0.0;
       std::memcpy(&val_d, bytes, sizeof(val_d));
-      numbers[i + static_cast<R_xlen_t>(r)] = std::isnan(val_d) ? check_na(val_d, convert, false) : val_d;
+      numbers[i + static_cast<R_xlen_t>(r)] = std::isnan(val_d) ? check_na(val_d, convert) : val_d;
     }
     return;
   }
