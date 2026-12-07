@@ -382,6 +382,8 @@ test_that("rows can be selected by value", {
     expect_equal(read.sas(fl, where = data.frame(grp = c("a", "b"), id = c(6, 2)))$day, x$day[c(2, 6)])
     expect_equal(read.sas(fl, where = list(day = x$day[4]))$id, 4)
     expect_equal(nrow(read.sas(fl, where = list(id = 100))), 0)
+    expect_equal(read.sas(fl, where = list(id = c(2, NA), grp = c("b", "b")))$day, x$day[2:3])
+    expect_equal(read.sas(fl, where = list(grp = c("a", "b"), id = c(NA, 2), pad = rep(strrep("x", 100), 2)))$day, x$day[2])
   }
 
   expect_error(read.sas(fl, where = list(nope = 1)), "unknown variables")

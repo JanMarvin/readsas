@@ -186,8 +186,9 @@ lookup_rows <- function(filepath, keys, password, scan) {
 
   data <- read.sas(filepath, select.cols = names(keys), convert_dates = FALSE)
 
-  # number the distinct values per variable and compare the combinations
-  of_data <- of_keys <- NULL
+  # number the distinct values per variable and combine the numbers of all
+  # variables to one code per row, missing values stay missing
+  code_data <- code_keys <- 1
   for (i in seq_along(values)) {
     column <- data[[names(keys)[i]]]
     if (numeric_var[i]) {
@@ -195,10 +196,19 @@ lookup_rows <- function(filepath, keys, password, scan) {
       column[is.na(column)] <- NA_real_
     }
     distinct <- unique(values[[i]])
-    of_data <- paste(of_data, match(column, distinct))
-    of_keys <- paste(of_keys, match(values[[i]], distinct))
+    m_data <- match(column, distinct)
+    m_keys <- match(values[[i]], distinct)
+    code_data <- (code_data - 1) * length(distinct) + m_data
+    code_keys <- (code_keys - 1) * length(distinct) + m_keys
   }
-  hit <- if (length(values[[1]])) of_data %in% of_keys else logical(nrow(data))
+  hit <- if (length(values[[1]])) code_data %in% code_keys else logical(nrow(data))
 
-  as.integer(rownames(data))[hit]
+  # the row names are the numbers of the rows in the file
+  if (.row_names_info(data) < 0) {
+    row_numbers <- seq_len(nrow(data))
+  } else {
+    row_numbers <- as.integer(rownames(data))
+  }
+
+  row_numbers[hit]
 }
