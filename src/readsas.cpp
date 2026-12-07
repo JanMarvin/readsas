@@ -2217,14 +2217,19 @@ Rcpp::List readsas(const char * filePath,
     } else {
       Rcpp::IntegerVector selectrows(selectrows_);
 
-      // all rows must be available
-      if (any_keepr(selectrows, n))
+      // all rows must be available, the selection is sorted
+      if (selectrows.size() > 0 && selectrows[selectrows.size() - 1] >= n)
         Rcpp::warning("row > %d selected. Reducing select.rows", n);
 
       if (!any_keepr(selectrows, -1)) {
         rvec = selectrows[selectrows < static_cast<int32_t>(n)];
-        nmin = min(rvec);
-        nmax = max(rvec);
+        if (rvec.size() > 0) {
+          nmin = min(rvec);
+          nmax = max(rvec);
+        } else {
+          nmin = -1;
+          nmax = -1;
+        }
       } else {
         nmin = -1;
         nmax = -1;

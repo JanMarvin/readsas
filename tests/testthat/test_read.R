@@ -364,6 +364,21 @@ test_that("selected rows of compressed files equal those of the full data", {
 
 })
 
+test_that("rows beyond the end of the file are reported", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  n <- nrow(read.sas(fl))
+
+  expect_warning(got <- read.sas(fl, select.rows = (n + 5):(n + 10)), "Reducing select.rows")
+  expect_identical(nrow(got), 0L)
+
+  expect_warning(got <- read.sas(fl, select.rows = c(1, n + 5)), "Reducing select.rows")
+  expect_identical(nrow(got), 1L)
+
+  expect_no_warning(got <- read.sas(fl, select.rows = c(1, n)))
+  expect_identical(nrow(got), 2L)
+})
+
 test_that("rows can be selected by value", {
 
   fl <- tempfile(fileext = ".sas7bdat")
