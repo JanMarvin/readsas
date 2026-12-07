@@ -5,7 +5,7 @@ fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
 ds <- read.sas(fl)
 
 test_that("read sas", {
-  expect_true(all.equal(cars, ds, check.attributes = FALSE))
+  expect_equal(cars, ds, ignore_attr = TRUE)
 })
 
 
@@ -56,7 +56,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.rows = c(2:5), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[2:5,], check.attributes = FALSE))
+  expect_equal(dd, mtcars[2:5,], ignore_attr = TRUE)
 })
 
 
@@ -66,7 +66,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[,c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[,c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -76,7 +76,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), select.rows = c(2:5), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[2:5,c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[2:5,c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -86,7 +86,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), select.rows = c(2,5), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[c(2,5), c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[c(2,5), c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
@@ -96,7 +96,7 @@ fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 dd <- read.sas(fl, select.cols = c("VAR1", "mpg", "hp"), select.rows = c(0), rownames = TRUE)
 
 test_that("select.rows", {
-  expect_true(all.equal(dd, mtcars[NULL, c("mpg", "hp")], check.attributes = FALSE))
+  expect_equal(dd, mtcars[NULL, c("mpg", "hp")], ignore_attr = TRUE)
 })
 
 
