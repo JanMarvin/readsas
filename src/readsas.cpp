@@ -20,7 +20,6 @@
 #include <string>
 #include <fstream>
 #include <sstream>
-#include <regex>
 #include <bitset>
 #include <unordered_set>
 #include <algorithm>
@@ -539,12 +538,12 @@ Rcpp::List readsas(const char * filePath,
 
   // o92 dataset name
   dataset = readstring(dataset, sas);
-  dataset = std::regex_replace(dataset, std::regex(" +$"), "$1");
+  dataset.erase(dataset.find_last_not_of(' ') + 1);
   if (debug) Rcpp::Rcout << dataset << std::endl;
 
   // o156 filetype 'DATA    '
   filetype = readstring(filetype, sas);
-  filetype = std::regex_replace(filetype, std::regex(" +$"), "$1");
+  filetype.erase(filetype.find_last_not_of(' ') + 1);
   if (debug) Rcpp::Rcout << filetype << std::endl;
 
   if (ALIGN_2_VALUE == 4) {
