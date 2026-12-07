@@ -1083,3 +1083,27 @@ test_that("language prefixed date formats are read as dates", {
   expect_equal(got$d, x$d)
   expect_equal(as.numeric(got$t), as.numeric(x$t))
 })
+
+test_that("generated format names use up to 32 bytes", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(
+    a = factor(c("x", "y", "x")),
+    b = factor(c("u", "v", "v")),
+    c = c("p", "q", "p"),
+    d = c("p", "q", "q")
+  )
+  names(dat) <- c(strrep("a", 32), paste0(strrep("b", 31), "1"), strrep("c", 32), paste0(strrep("c", 31), "d"))
+  for (i in 3:4) attr(dat[[i]], "labels") <- c(first = "p", second = "q")
+  write.sas(dat, fil, catalog = TRUE)
+
+  got <- read.sas(fil, catalog = TRUE)
+  fmt <- attr(got, "formats")
+  expect_identical(fmt[1], paste0(strrep("A", 32), "."))
+  expect_identical(fmt[2], paste0(strrep("B", 31), "_."))
+  expect_identical(anyDuplicated(fmt), 0L)
+  expect_true(all(nchar(fmt) <= 33))
+  expect_equal(got[1:2], dat[1:2], ignore_attr = TRUE)
+
+  unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
+})

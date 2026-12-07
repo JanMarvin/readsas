@@ -248,12 +248,21 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       chars <- strsplit(toupper(names(dat)[i]), "")[[1]]
       chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
       if (chars[1] %in% 0:9) chars <- c("_", chars)
-      chars <- chars[seq_len(min(length(chars), 25))]
+      # a name has 32 bytes, including the $ of character formats
+      limit <- if (is.character(x)) 31 else 32
+      chars <- chars[seq_len(min(length(chars), limit))]
       if (chars[length(chars)] %in% 0:9) {
-        if (length(chars) < 25) chars <- c(chars, "_") else chars[25] <- "_"
+        if (length(chars) < limit) chars <- c(chars, "_") else chars[limit] <- "_"
       }
+      stem_chars <- chars
       name <- paste0(if (is.character(x)) "$", paste(chars, collapse = ""))
-      while (name %in% c(names(value_labels), sas_formats)) name <- paste0(name, "_")
+      # names taken by another format get more trailing underscores
+      taken <- 0
+      while (name %in% c(names(value_labels), sas_formats)) {
+        taken <- taken + 1
+        keep <- seq_len(min(length(stem_chars), limit - taken))
+        name <- paste0(if (is.character(x)) "$", paste(c(stem_chars[keep], rep("_", taken)), collapse = ""))
+      }
 
       rows <- data.frame(start = start, label = label, stringsAsFactors = FALSE)
       if (!is.character(x)) {
