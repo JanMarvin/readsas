@@ -1066,3 +1066,19 @@ test_that("numbers stored with less than 8 bytes are read", {
   }
 
 })
+
+test_that("language prefixed date formats are read as dates", {
+  fl <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(fl))
+
+  x <- data.frame(
+    d = as.Date("2000-03-17") + 0:1,
+    t = as.POSIXct("2012-11-10 03:49:19", tz = "UTC") + 0:1
+  )
+  write.sas(x, fl, formats = c(d = "deudfdd10.", t = "deudfdt20."))
+  got <- read.sas(fl)
+  expect_s3_class(got$d, "Date")
+  expect_s3_class(got$t, "POSIXct")
+  expect_equal(got$d, x$d)
+  expect_equal(as.numeric(got$t), as.numeric(x$t))
+})

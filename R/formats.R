@@ -1,14 +1,19 @@
 # formats of dates, datetimes and times
+language_prefixes <- c(
+  "afr", "cat", "cro", "csy", "dan", "des", "deu", "eng", "esp", "eur", "fin",
+  "fra", "frs", "hun", "ita", "mac", "nld", "nor", "pol", "ptg", "rus", "slo",
+  "sve"
+)
+
 date_formats <- c(
   "b8601da", "e8601da", "date", "day", "ddmmyy", "ddmmyyb", "ddmmyyc",
-  "ddmmyyd", "ddmmyyn", "ddmmyyp", "ddmmyys", "eurdfdd", "eurdfde",
-  "eurdfdn", "eurdfdwn", "eurdfmy", "eurdfwdx", "eurdfmn", "eurdfwkx",
+  "ddmmyyd", "ddmmyyn", "ddmmyyp", "ddmmyys",
   "weekdate", "weekdatx", "weekday", "downame",
   "worddate", "worddatx", "julday", "julian", "nengo", "pdjulg", "pdjuli",
   "yymm", "yymmc", "yymmd", "yymmn", "yymmp", "yymms", "yymmdd",
   "yymmddb", "yymmddc", "yymmddd", "yymmddn", "yymmddp", "yymmdds",
   "yymon", "yyq", "yyqc", "yyqd", "yyqp", "yyqs", "yyqn", "yyqr",
-  "yyqrc", "yyqrd", "yyqrp", "yyqrs", "yyqrn", "year",
+  "yyqrc", "yyqrd", "yyqrp", "yyqrs", "yyqrn", "yyqz", "year",
   "mmddyy", "mmddyyb", "mmddyyc", "mmddyyd", "mmddyyn", "mmddyyp",
   "mmddyys", "mmyy", "mmyyc", "mmyyd", "mmyyn", "mmyyp", "mmyys",
   "monname", "month", "monyy", "qtr", "qtrr", "minguo", "is8601da",
@@ -16,19 +21,23 @@ date_formats <- c(
   "nldatemdm", "nldatemds", "nldatemn", "nldates", "nldatew", "nldatewn",
   "nldateym", "nldateyml", "nldateymm", "nldateyms", "nldateyq", "nldateyql",
   "nldateyqm", "nldateyqs", "nldateyr", "nldateyw",
-  "weeku", "weekv", "weekw", "yyweeku", "yyweekv", "yyweekw"
+  "weeku", "weekv", "weekw", "yyweeku", "yyweekv", "yyweekw",
+  paste0(rep(language_prefixes, each = 8), c(
+    "dfdd", "dfde", "dfdn", "dfdwn", "dfmn", "dfmy", "dfwdx", "dfwkx"
+  ))
 )
 
 datetime_formats <- c(
   "e8601dn", "e8601dt", "e8601dx", "e8601dz", "e8601lx", "b8601dn",
   "b8601dt", "b8601dx", "b8601dz", "b8601lx", "dateampm", "datetime",
   "dtdate", "dtmonyy", "dtwkdatx", "dtyear", "mdyampm", "is8601dn",
-  "is8601dt", "is8601dz", "eurdfdt", "dtweekv", "dtyyqc", "nldatm",
+  "is8601dt", "is8601dz", "dtweekv", "dtyyqc", "nldatm",
   "nldatmap", "nldatmcp", "nldatmdt", "nldatml", "nldatmm", "nldatmmd",
   "nldatmmdl", "nldatmmdm", "nldatmmds", "nldatmmn", "nldatms", "nldatmtm",
   "nldatmtz", "nldatmw", "nldatmwn", "nldatmwz", "nldatmym", "nldatmyml",
   "nldatmymm", "nldatmyms", "nldatmyq", "nldatmyql", "nldatmyqm",
-  "nldatmyqs", "nldatmyr", "nldatmyw", "nldatmz"
+  "nldatmyqs", "nldatmyr", "nldatmyw", "nldatmz",
+  paste0(language_prefixes, "dfdt")
 )
 
 time_formats <- c(
