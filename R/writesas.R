@@ -97,6 +97,8 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
                       indexes = NULL) {
 
+  if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
+
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
   has_ext <- endsWith(tolower(filepath), ".sas7bdat")
@@ -206,10 +208,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     size <- c(hsize, psize)
   } else if (length(size) != 2) {
     size <- c(size[1], size[1])
-  }
-
-  if (!inherits(dat, "data.frame")) {
-    dat <- as.data.frame(dat)
   }
 
   enc <- sas_write_encoding(encoding)
@@ -405,43 +403,36 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   if (any(colwidth > 32767L)) stop("character variables are limited to 32767 bytes")
 
-  labels <- "testlab"
+  is_num <- vapply(dat, is.numeric, logical(1))
 
-  vartypen <- vapply(dat, is.numeric, logical(1))
+  column_formats <- character(ncol(dat))
+  column_formats[is_num] <- "BEST"
 
-  column_formats <- NA
-  column_formats[vartypen] <- "BEST"
-  column_formats[!vartypen] <- ""
-
-  width <- 0
-  width[vartypen] <- 32 # fix for now
-  width[!vartypen] <- 0 # colwidth[!vartypen]
+  width <- numeric(ncol(dat))
+  width[is_num] <- 32
 
   decim <- integer(ncol(dat))
 
-  is.Date <- function(x) inherits(x, "Date")
-  is.POSIX <- function(x) inherits(x, "POSIXt")
+  is_date <- vapply(dat, function(x) inherits(x, "Date"), logical(1))
+  dat[is_date] <- lapply(dat[is_date], as_date)
+  column_formats[is_date] <- "DATE"
+  width[is_date] <- 9
 
-  vartypen <- vapply(dat, is.Date, logical(1))
-  dat[vartypen] <- lapply(dat[vartypen], as_date)
-  column_formats[vartypen] <- "DATE"
-  width[vartypen] <- 9
-
-  vartypen <- vapply(dat, is.POSIX, logical(1))
-  dat[vartypen] <- lapply(dat[vartypen], as_datetime)
-  column_formats[vartypen] <- "DATETIME"
-  width[vartypen] <- 22
-  decim[vartypen] <- 3
+  is_datetime <- vapply(dat, function(x) inherits(x, "POSIXt"), logical(1))
+  dat[is_datetime] <- lapply(dat[is_datetime], as_datetime)
+  column_formats[is_datetime] <- "DATETIME"
+  width[is_datetime] <- 22
+  decim[is_datetime] <- 3
 
   # durations in days or weeks stay plain numbers
-  vartypen <- vapply(dat, function(x) inherits(x, "difftime") && units(x) %in% c("secs", "mins", "hours"), logical(1))
-  dat[vartypen] <- lapply(dat[vartypen], as.numeric, units = "secs")
-  column_formats[vartypen] <- "TIME"
-  width[vartypen] <- 8
+  is_time <- vapply(dat, function(x) inherits(x, "difftime") && units(x) %in% c("secs", "mins", "hours"), logical(1))
+  dat[is_time] <- lapply(dat[is_time], as.numeric, units = "secs")
+  column_formats[is_time] <- "TIME"
+  width[is_time] <- 8
 
-  vartypen <- vapply(dat, is.raw, logical(1))
-  column_formats[vartypen] <- "HEX"
-  width[vartypen] <- 2
+  is_raw <- vapply(dat, is.raw, logical(1))
+  column_formats[is_raw] <- "HEX"
+  width[is_raw] <- 2
 
   # numbers stored with less than 8 bytes, unless this would change values
   for (i in which(vartypes == 1 & file_types %in% 1 & file_widths %in% 3:7)) {
@@ -486,8 +477,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     print(width)
     message("decim")
     print(decim)
-    message("labels")
-    print(labels)
     # nocov end
   }
 
@@ -514,7 +503,6 @@ write.sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "informats") <- to_sas_encoding(informat_name, to)
   attr(dat, "iwidth")    <- informat_width
   attr(dat, "idecim")    <- informat_decim
-  attr(dat, "labels")    <- labels
   attr(dat, "varlabels") <- varlabels
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
