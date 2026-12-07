@@ -18,7 +18,7 @@ recode_strings <- function(x, encoding, into_utf8, substitute) {
 #' @param filePath The full systempath to the sas7bdat file you want to import.
 #' @param debug print debug information
 #' @param selectrows_ integer vector of selected rows
-#' @param selectcols_ character vector of selected rows
+#' @param selectcols_ character vector of selected columns
 #' @param empty_to_na logical convert '' to NA_character_
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 #' @param rids sorted record references of an index (page * 65536 + record)
