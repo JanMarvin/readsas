@@ -1,7 +1,7 @@
 #' Write a SAS data set
 #'
 #' @description Writes a data frame as a sas7bdat file. The file can be read by SAS
-#' and other software.
+#' and other software. Some older SAS releases cannot read these files.
 #'
 #' @details Data read with [read.sas()] is written with the formats, informats,
 #' variable labels, lengths, data set name and label, encoding, compression and page
@@ -13,7 +13,8 @@
 #' Not carried over are sort information, constraints, passwords of the original, deleted
 #' rows, fractions of seconds of times and the date part of values with a `TOD` format.
 #'
-#' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format. Other
+#' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format.
+#' `POSIXct` columns are written as UTC times. Other
 #' columns use a format depending on their type. These defaults can be changed with the
 #' options `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
 #' `readsas.datetime_format`, `readsas.time_format` and `readsas.raw_format`,
@@ -27,7 +28,8 @@
 #' @param debug print debug information
 #' @param bit32 if `TRUE` a 32 bit file is written
 #' @param varlabels optional variable labels
-#' @param size optional size of header and pages in bytes
+#' @param size optional size of header and pages in bytes: one value for header and
+#' page size, or two
 #' @param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
 #' or `"Shift_JIS"` or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
 #' Encodings have to be compatible with ASCII. It is an error if strings or names cannot be

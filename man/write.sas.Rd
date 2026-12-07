@@ -39,7 +39,8 @@ Like SAS, the file is not compressed if the rows are too short to benefit from i
 
 \item{varlabels}{optional variable labels}
 
-\item{size}{optional size of header and pages in bytes}
+\item{size}{optional size of header and pages in bytes: one value for header and
+page size, or two}
 
 \item{encoding}{encoding of the strings in the file, a name such as \code{"latin1"}, \code{"windows-1250"}
 or \code{"Shift_JIS"} or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
@@ -91,7 +92,7 @@ Nothing, the file is written.
 }
 \description{
 Writes a data frame as a sas7bdat file. The file can be read by SAS
-and other software.
+and other software. Some older SAS releases cannot read these files.
 }
 \details{
 Data read with \code{\link[=read.sas]{read.sas()}} is written with the formats, informats,
@@ -104,7 +105,8 @@ precedence over the attributes.
 Not carried over are sort information, constraints, passwords of the original, deleted
 rows, fractions of seconds of times and the date part of values with a \code{TOD} format.
 
-\code{Date}, \code{POSIXct} and \code{hms} columns get a SAS date, datetime and time format. Other
+\code{Date}, \code{POSIXct} and \code{hms} columns get a SAS date, datetime and time format.
+\code{POSIXct} columns are written as UTC times. Other
 columns use a format depending on their type. These defaults can be changed with the
 options \code{readsas.numeric_format}, \code{readsas.character_format}, \code{readsas.date_format},
 \code{readsas.datetime_format}, \code{readsas.time_format} and \code{readsas.raw_format},

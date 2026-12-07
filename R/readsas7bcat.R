@@ -6,7 +6,8 @@
 #' factors. `file` can be the path to a file or a URL.
 #'
 #' @details The catalog is returned as a list with one data frame per value
-#' format. Printing it gives an overview.
+#' format. Printing it gives an overview. Catalogs written on big endian systems are
+#' not supported.
 #'
 #' Each row of a value format maps the values from `start` to `end` to `label`:
 #' \itemize{
