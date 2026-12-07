@@ -782,10 +782,11 @@ Unix a library of this engine is a directory, its members have the extension
 
 
 The file starts with the [header of a data set](#bdat_header), with two differences:
-byte 15 is `0x70` instead of `0x60`, the data set name is blank and the page mask is
-0. The files seen
-have a header and pages of 131072 bytes. Other sizes occur, and the page count can be
-0 if the header could not be updated once the file was written.
+byte 15 is `0x70` instead of `0x60` and the page mask is 0. The data set name is
+either blank or the member name. Files of SAS 9.4 have a header and pages of 131072
+bytes, files of SAS 9.3 a header of 8192 and pages of 65536 bytes. Other sizes
+occur, and the page count can be 0 if the header could not be updated once the file
+was written.
 
 There are no pages. Everything after the header is a single stream, cut into blocks
 of the page size. Offsets below count from the start of the stream. Integers and
