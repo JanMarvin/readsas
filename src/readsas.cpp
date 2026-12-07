@@ -430,7 +430,7 @@ Rcpp::List readsas(const char * filePath,
   if (debug) Rprintf("%d\n", unk8);
   unk8 = readbin(unk8, sas, swapit); // 0
   if (debug) Rprintf("%d\n", unk8);
-  unk8 = readbin(unk8, sas, swapit); // ?
+  unk8 = readbin(unk8, sas, swapit); // byte 47, not used
   if (debug) Rprintf("%d\n", unk8);
 
   if (debug) Rcpp::Rcout << " ---- block ---- " << sas.tellg()  << std::endl;
@@ -510,7 +510,7 @@ Rcpp::List readsas(const char * filePath,
   /* begin block of 4 ----------------------------------------------------- */
   unk8 = readbin(unk8, sas, swapit); // 0
   if (debug) Rprintf("%d\n", unk8);
-  unk8 = readbin(unk8, sas, swapit); // 16 | 32: PAGE_BIT_OFFSET?
+  unk8 = readbin(unk8, sas, swapit); // byte 73: 32 on Unix, 16 on Windows
   if (debug) Rprintf("%d\n", unk8);
   unk8 = readbin(unk8, sas, swapit); // 3
   if (debug) Rprintf("%d\n", unk8);
@@ -876,7 +876,7 @@ Rcpp::List readsas(const char * filePath,
 
         uint64_t pagepos = pagenumx + potabs[sc].SH_OFF;
 
-        // 2 files, where this is a problem
+        // a pointer without an offset ends the pointers of the page
         if(potabs[sc].SH_OFF == 0)
           break;
 
@@ -1749,7 +1749,7 @@ Rcpp::List readsas(const char * filePath,
             if (varname_pos.size() == 1) {
 
               std::streampos const pos_beg = sas.tellg();
-              int8_t tmp = 16; // always 16?
+              int8_t tmp = 16; // length of the blank field before the procedure name, 0 without a procedure
               if (!hasproc) tmp = 0;
 
               // #nocov start
@@ -1891,7 +1891,7 @@ Rcpp::List readsas(const char * filePath,
             lenremain = readbin(lenremain, sas, swapit);
             if (debug) Rprintf("lenremain %d \n", lenremain);
 
-            // zeros as padding?
+            // three 16 bit values, not used
             unk16 = readbin(unk16, sas, swapit); // 0
             unk16 = readbin(unk16, sas, swapit); // 0
             unk16 = readbin(unk16, sas, swapit); // 0
@@ -1920,7 +1920,7 @@ Rcpp::List readsas(const char * filePath,
               capois[i].UNK8       = readbin(capois[i].UNK8, sas, swapit);
 
               if ((capois[i].CN_TYP >= 1) && (capois[i].CN_TYP <= 2) &&
-                  (capois[i].CN_WID >= 0) && // just > ?
+                  (capois[i].CN_WID >= 0) && // widths are not negative
                   ((uint32_t)capois[i].CN_WID <= std::max(pagesize, 32767U))) {
                 // #nocov start
                 if (debug)
@@ -2411,8 +2411,8 @@ Rcpp::List readsas(const char * filePath,
   // data has to be uncompressed and consists of always single rows. un-
   // compressed data is unordered aka might have gaps. So we have to be more
   // careful and handle certain offsets.
-  // uncompressed data might contain deleted rows. most likely these are not
-  // available in compressed data. BUT THIS IS A GUESS.
+  // uncompressed data marks deleted rows in a bitmap of the page, compressed
+  // data in the compression flag of the subheader pointers.
   if (compr == 0) {
 
     // #nocov start
