@@ -2633,6 +2633,7 @@ Rcpp::List readsas(const char * filePath,
     std::string pagebuf;
     uint64_t cached = UINT64_MAX;
     std::string single;
+  std::string unc;
 
     for (size_t block_start = 0; block_start < nrows; block_start += block) {
 
@@ -2668,10 +2669,11 @@ Rcpp::List readsas(const char * filePath,
           src = single.data();
         }
 
-        std::string unc;
         if (ref.compressed) {
-          std::string const cstr(src, ref.len);
-          unc = compr == 1 ? SASYZCRL(ref.len, rowlength, cstr) : SASYZCR2(ref.len, rowlength, cstr);
+          if (compr == 1)
+            SASYZCRL(src, ref.len, rowlength, unc);
+          else
+            SASYZCR2(src, ref.len, rowlength, unc);
           src = unc.data();
         }
 
