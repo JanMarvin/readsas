@@ -22,6 +22,7 @@
 #include <sstream>
 #include <unordered_set>
 #include <algorithm>
+#include <numeric>
 
 #include "sas.h"
 #include "recode.h"
@@ -2195,7 +2196,10 @@ Rcpp::List readsas(const char * filePath,
     nmin = 0;
     nmax = n -1;
     // sequences of column and row
-    if (nmax >= nmin) rvec = Rcpp::seq(static_cast<R_xlen_t>(nmin), static_cast<R_xlen_t>(nmax));
+    if (nmax >= nmin) {
+      rvec = Rcpp::IntegerVector(static_cast<R_xlen_t>(nmax - nmin + 1));
+      std::iota(rvec.begin(), rvec.end(), static_cast<int32_t>(nmin));
+    }
   } else {
     Rcpp::IntegerVector selectrows(selectrows_);
 
@@ -2204,10 +2208,14 @@ Rcpp::List readsas(const char * filePath,
       Rcpp::warning("row > %d selected. Reducing select.rows", n);
 
     if (!any_keepr(selectrows, -1)) {
-      rvec = selectrows[selectrows < static_cast<int32_t>(n)];
+      int32_t const nrows = static_cast<int32_t>(n);
+      std::vector<int32_t> kept;
+      for (R_xlen_t si = 0; si < selectrows.size(); ++si)
+        if (selectrows[si] < nrows) kept.push_back(selectrows[si]);
+      rvec = Rcpp::IntegerVector(kept.begin(), kept.end());
       if (rvec.size() > 0) {
-        nmin = min(rvec);
-        nmax = max(rvec);
+        nmin = *std::min_element(kept.begin(), kept.end());
+        nmax = *std::max_element(kept.begin(), kept.end());
       } else {
         nmin = -1;
         nmax = -1;
