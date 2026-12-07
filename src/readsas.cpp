@@ -587,7 +587,9 @@ Rcpp::List readsas(const char * filePath,
   // #nocov end
 
   uint64_t const filesize = static_cast<uint64_t>(static_cast<std::streamoff>(sas_size));
-  if (pagecount < 0 || headersize > filesize ||
+  if (headersize > filesize)
+    Rcpp::stop("the file is incomplete, it is smaller than its header");
+  if (pagecount < 0 ||
       static_cast<uint64_t>(pagecount) > (filesize - headersize + pagesize - 1) / pagesize)
     Rcpp::stop("pagecount does not match the file size");
 

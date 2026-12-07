@@ -340,6 +340,11 @@ test_that("page counts beyond the file size are rejected", {
   writeBin(raw, tmp)
   expect_error(read.sas(tmp), "pagecount does not match the file size")
 
+  tmp <- tempfile(fileext = ".sas7sdat")
+  write.sas(mtcars, tmp)
+  writeBin(readBin(tmp, "raw", 4000), tmp)
+  expect_error(read.sas(tmp), "smaller than its header")
+
 })
 
 test_that("selected rows of compressed files equal those of the full data", {
