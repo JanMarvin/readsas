@@ -279,7 +279,7 @@ Rcpp::List readsas(const char * filePath,
   if (!sas)
     Rcpp::stop("could not open the file");
 
-  auto sas_size = sas.tellg();
+  std::streampos sas_size = sas.tellg();
 
   sas.seekg(0, std::ios_base::beg);
 
@@ -989,7 +989,7 @@ Rcpp::List readsas(const char * filePath,
           Rcpp::Rcout << "SAS Hex: " << sas_hex << std::endl;
         // #nocov end
 
-        auto sas_offset_table = 0;
+        int32_t sas_offset_table = 0;
         if (sas_hex.compare("f7f7f7f7") == 0 ||
             sas_hex.compare("fffffffff7f7f7f7") == 0 ||
             sas_hex.compare("f7f7f7f700000000") == 0 ||
@@ -1840,7 +1840,7 @@ Rcpp::List readsas(const char * filePath,
             int8_t div = 8;
             lenremain -= 8;
 
-            auto cmax = lenremain / div;
+            int32_t cmax = lenremain / div;
 
             unk16 = readbin(unk16, sas, swapit); // 0
             unk16 = readbin(unk16, sas, swapit); // 0
@@ -1849,7 +1849,7 @@ Rcpp::List readsas(const char * filePath,
             /* Column Name Pointers */
             CN_Poi cnpoi;
 
-            for (auto cn = 0; cn < cmax; ++cn) {
+            for (int32_t cn = 0; cn < cmax; ++cn) {
 
               cnpoi.CN_IDX    = readbin(cnpoi.CN_IDX, sas, swapit);
               cnpoi.CN_OFF    = readbin(cnpoi.CN_OFF, sas, swapit);
@@ -1902,7 +1902,7 @@ Rcpp::List readsas(const char * filePath,
 
             lenremain -= 8;
 
-            auto cmax = lenremain / divs;
+            int32_t cmax = lenremain / divs;
 
             /* offset in the row, width, name flag, type (1 numeric, 2 character) */
             std::vector<CN_Att> capois(static_cast<size_t>(std::max(cmax, 0)));
@@ -2083,7 +2083,7 @@ Rcpp::List readsas(const char * filePath,
         if (debug) Rcpp::Rcout << "dm_len: " << dm_len << std::endl;
 
         std::string delmarker = "";
-        for (auto dm = 0; dm < dm_len; ++dm) {
+        for (int32_t dm = 0; dm < dm_len; ++dm) {
           unk8 = readbin(unk8, sas, swapit);
           if (debug) Rprintf("unk8: %d\n", unk8);
 
@@ -2455,7 +2455,7 @@ Rcpp::List readsas(const char * filePath,
     if (npages > 0 && data_pos.at(0) > static_cast<uint64_t>(sas_size))
       Rcpp::stop("readbin: a binary read error occurred");
 
-    auto i = -1;  // counter output data frame
+    int64_t i = -1;  // counter output data frame
     uint64_t ii = 0;  // row on the selected page
     for (int64_t iii = 0; iii < n; ++iii) {
 
@@ -2562,7 +2562,7 @@ Rcpp::List readsas(const char * filePath,
     // parsed are read from their references afterwards
     int64_t parsed = 0;
 
-    auto i = -1;
+    int64_t i = -1;
     for (int64_t iii = 0; iii < n; ++iii) {
 
       /* nmin is not a c vector starting at 0. i is initialized at -1 so will
