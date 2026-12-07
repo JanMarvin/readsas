@@ -1,13 +1,13 @@
 Package: readsas
 Type: Package
-Title: Importing SAS Files
+Title: Read and Write SAS Files
 Version: 0.10
 Authors@R: c(
     person("Jan Marvin", "Garbuszus",
     email = "jan.garbuszus@ruhr-uni-bochum.de", role = c("aut", "cre"))
     )
 Maintainer: Jan Marvin Garbuszus <jan.garbuszus@ruhr-uni-bochum.de>
-Description: Package to read the SAS file format.
+Description: Reads and writes SAS data sets (sas7bdat), format catalogs (sas7bcat) and indexes (sas7bndx) without SAS.
 License: GPL (>= 2) | file LICENSE
 URL: https://github.com/JanMarvin/readsas
 BugReports: https://github.com/JanMarvin/readsas/issues
