@@ -469,14 +469,10 @@ read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 #' `"04:04:46"`.
 #'
 #' @examples
-#' # 2000-03-17
-#' convert_to_date(14686)
-#'
-#' # 2012-11-10 03:49:19
-#' convert_to_datetime(1668138559)
-#'
-#' # 4 hours, 4 minutes and 46 seconds after midnight
-#' convert_to_time(14686)
+#' convert_to_date(0)  # 1960-01-01
+#' convert_to_date(14686)  # 2000-03-17
+#' convert_to_datetime(1668138559)  # 2012-11-10 03:49:19 UTC
+#' convert_to_time(3723)  # 01:02:03
 #'
 #' @name converttimedate
 #' @export
