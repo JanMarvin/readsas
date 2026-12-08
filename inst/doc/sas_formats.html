@@ -2230,7 +2230,10 @@ index declarations | one per index, see below | | -2 | start of the
 rows, a word | | rows | length word with the row length, then the row |
 | -1 | end of the rows, a word |</p>
 <p>The number of rows is not stored; the rows are read up to the end
-marker.</p>
+marker. As all rows have the same length, their positions follow from
+the row length and the block rule, and the end marker is in the last
+block. So the number of rows can be found by reading the last block
+only.</p>
 <p>The writer writes a header and blocks of 131072 bytes with the page
 count, the data set name as 32 blanks followed by zeros, the columns of
 a row in their order without padding, as SAS does, and the column list

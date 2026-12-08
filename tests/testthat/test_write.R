@@ -1134,6 +1134,17 @@ test_that("sequential files are written", {
   expect_equal(attr(got, "dataset_label"), "rows over several blocks")
   expect_equal(attr(got, "formats"), c("", "DOLLAR8.2"))
 
+  # the end marker is not in the last block: every length word is read
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  writeBin(c(raw_file, raw(131072)), tmp)
+  expect_equal(read_sas(tmp), got)
+  expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+  # a file cut within the rows, with a page count of 0 as SAS writes it into a stream
+  cut <- raw_file[seq_len(131072 * 3 + 1000)]
+  cut[209:216] <- as.raw(0)
+  writeBin(cut, tmp)
+  expect_error(read_sas(tmp), "invalid row in the sequential file")
+
   # factors, a sequential catalog and declarations of indexes
   dat <- data.frame(id = 1:3, sex = factor(c("m", "f", "m")), s = c("a", "b", "c"))
   tmp <- file.path(dir, "fac.sas7sdat")

@@ -1074,9 +1074,61 @@ Rcpp::List readsas(const char * filePath,
       seq_indexnames.push_back(ncols == 1 ? std::string() : name);
     }
 
-    // every row is a record of the row length, the rows end with -1. Only the
-    // positions of the selected rows are kept
-    while (!header_only) {
+    /* every row is a record of the row length, the rows end with -1. The positions
+     * of the rows follow from the row length and the block rule, and the end marker
+     * is in the last block. So only the last block is read to find the number of
+     * rows. Only the positions of the selected rows are kept
+     */
+    bool counted = false;
+    if (!header_only) {
+      uint64_t const last_block = (stream_size - 1) / pagesize * pagesize;
+      uint64_t pos = at;
+      int64_t rows = 0;
+      for (;;) {
+        if (pagesize - pos % pagesize < wordsize)
+          pos += pagesize - pos % pagesize;
+        if (pos + wordsize > stream_size)
+          break;
+        if (pos >= last_block) {
+          uint64_t next = pos;
+          int64_t const len = word(next);
+          if (len == -1) {
+            counted = true;
+            break;
+          }
+          if (len != rowlen)
+            break;
+        }
+        pos += wordsize + rowlength;
+        ++rows;
+        if (rows % 1048576 == 0)
+          Rcpp::checkUserInterrupt();
+      }
+
+      if (counted) {
+        pos = at;
+        for (int64_t row = 0; row < rows; ++row) {
+          if (pagesize - pos % pagesize < wordsize)
+            pos += pagesize - pos % pagesize;
+          pos += wordsize;
+          if (!selecting || any_keepr(wanted, row)) {
+            RowRef ref;
+            ref.off = headersize + pos;
+            ref.len = static_cast<uint32_t>(rowlength);
+            rowrefs.push_back(ref);
+          }
+          pos += rowlength;
+        }
+        outrow = rows;
+      }
+      // #nocov start
+      if (debug)
+        Rcpp::Rcout << "rows counted from the last block: " << counted << " " << rows << std::endl;
+      // #nocov end
+    }
+
+    // otherwise every length word is read, this finds the place of an error
+    while (!header_only && !counted) {
       int64_t const len = word(at);
       if (len == -1) break;
       if (len != rowlen || rowlength > stream_size - at)
