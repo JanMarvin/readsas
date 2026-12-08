@@ -796,7 +796,8 @@ The stream is a sequence of items. Most items are a length word followed by as m
 bytes. A length word never spans two blocks: if fewer than 8 bytes are left in a
 block, they are filler and the word starts at the beginning of the next block. All
 other bytes continue from one block into the next, including those of rows. After
-the end marker the rest of the last block is filler.
+the end marker the rest of the last block is filler. Filler is not always zero, SAS
+can leave bytes of earlier blocks there.
 
 | Item                       | Content                                                    |
 |----------------------------|------------------------------------------------------------|
