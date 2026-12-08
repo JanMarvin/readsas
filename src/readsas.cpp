@@ -2561,7 +2561,7 @@ Rcpp::List readsas(const char * filePath,
     }
 
     uint32_t hash = 0;
-    if (name_hash_ok == 1 && !name_hash(varname, encoding == 20, hash))
+    if (name_hash_ok == 1 && !name_hash(varname, encoding == 20, ENDIANNESS == 0, hash))
       name_hash_ok = NA_LOGICAL;
 
     if (name_hash_ok == 1) {
@@ -3147,6 +3147,7 @@ Rcpp::List readsas(const char * filePath,
   df.attr("proc") = proc;
   df.attr("dataset_label") = sw;
   df.attr("bit32") = u64 != 4;
+  df.attr("endian") = ENDIANNESS == 0 ? "big" : "little";
   df.attr("name_hash") = Rcpp::LogicalVector::create(name_hash_ok);
   df.attr("sasrel") = sasrel;
   df.attr("sasserv") = sasserv;

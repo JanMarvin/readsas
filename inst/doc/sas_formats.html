@@ -248,8 +248,11 @@ not.</p>
 <h1 id="sas7bdat">sas7bdat data sets</h1>
 <h2 id="bdat_conventions">Conventions</h2>
 <p>A file is a header followed by pages of equal size. Integers and
-doubles use the byte order of the creating platform. Two properties of
-the header change the layout:</p>
+doubles use the byte order of the creating platform, given by byte 37 of
+the header, except for the passwords of the header. Hex values such as
+<code>FFFFFFFD</code> are values, byte sequences are written with
+spaces, <code>c2 ea 81 60</code>. Two properties of the header change
+the layout:</p>
 <table>
 <colgroup>
 <col style="width: 9%" />
@@ -275,6 +278,11 @@ the header change the layout:</p>
 <p>All offsets are in bytes, start at 0 and are decimal.
 <code>x | y</code> means the offset in files with <code>il</code> = 8
 and <code>il</code> = 4. Pages and positions on a page count from 1.</p>
+<p>A size of <code>il</code> means an integer of <code>il</code> bytes.
+Sizes matter in big endian files: in a little endian file a small value
+reads the same from a field of 2, 4 or 8 bytes, in a big endian file it
+sits in the last bytes of the field. Numbers shorter than 8 bytes keep
+the first bytes of the double in either byte order.</p>
 <h2 id="bdat_header">Header</h2>
 <p>Unlisted bytes are 0.</p>
 <table>
@@ -340,26 +348,36 @@ Windows, <code>'!'</code> 31 bit z/OS</td>
 <td>1 Unix and VMS, 2 z/OS, 4 Windows</td>
 </tr>
 <tr class="even">
+<td>47</td>
+<td>1</td>
+<td><code>0x14</code> if the encoding is UTF-8, else 0</td>
+</tr>
+<tr class="odd">
 <td>50</td>
 <td>1</td>
 <td>3, 2 for 32 bit x86 Linux, 0 for VAX</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>51</td>
 <td>1</td>
 <td><code>0x01</code> on all platforms, unknown</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>56</td>
 <td>20</td>
 <td>since SAS 9 a partial second copy of the platform bytes, see
 below</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>70</td>
 <td>1</td>
 <td>encoding of names and character data, see <a
 href="#bdat_encodings">Encodings</a></td>
+</tr>
+<tr class="odd">
+<td>71</td>
+<td>1</td>
+<td>byte 47</td>
 </tr>
 <tr class="even">
 <td>84</td>
@@ -379,18 +397,17 @@ href="#bdat_encodings">Encodings</a></td>
 <tr class="odd">
 <td>164 + a</td>
 <td>8</td>
-<td>creation time, double, seconds since 1960-01-01</td>
+<td>creation time, local time, double, seconds since 1960-01-01</td>
 </tr>
 <tr class="even">
 <td>172 + a</td>
 <td>8</td>
-<td>modification time</td>
+<td>modification time, local time</td>
 </tr>
 <tr class="odd">
 <td>180 + a</td>
 <td>16</td>
-<td>two doubles, subtracted from the two times above; the writer writes
-0</td>
+<td>two doubles, the offsets of the two times from UTC in seconds</td>
 </tr>
 <tr class="even">
 <td>196 + a</td>
@@ -408,44 +425,50 @@ href="#bdat_encodings">Encodings</a></td>
 <td>number of pages</td>
 </tr>
 <tr class="odd">
+<td>204 + a + il</td>
+<td>4</td>
+<td>unknown, 1 in files SAS writes with <code>OUTREP=</code>, else
+0</td>
+</tr>
+<tr class="even">
 <td>r</td>
 <td>8</td>
 <td>SAS release, e.g. <code>9.0401M7</code>. r = a + (220 | 216)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>r + 8</td>
 <td>16</td>
 <td>host</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>r + 24</td>
 <td>16</td>
 <td>operating system version</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>r + 40</td>
 <td>16</td>
 <td>operating system maker</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>r + 56</td>
 <td>16</td>
 <td>operating system name</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>r + 72</td>
 <td>16</td>
 <td>passwords, see <a href="#bdat_password">Passwords</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>r + 104</td>
 <td>4</td>
 <td>page mask, see <a href="#bdat_page">Pages</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>r + 112</td>
 <td>8</td>
-<td>third time stamp, double; the writer writes the creation time</td>
+<td>creation time, local time</td>
 </tr>
 </tbody>
 </table>
@@ -479,7 +502,7 @@ host <code>Linux</code>, an empty version and maker and the name
 </tr>
 <tr class="even">
 <td>40 - 47</td>
-<td><code>01 00 00 00 00 00 00 14</code></td>
+<td><code>01 00 00 00 00 00 00 14</code>, also for other encodings</td>
 </tr>
 <tr class="odd">
 <td>48 - 55</td>
@@ -505,6 +528,10 @@ host <code>Linux</code>, an empty version and maker and the name
 </tr>
 </tbody>
 </table>
+<p>Subtracting the offsets from the times gives UTC. Sessions in UTC
+write offsets of 0, others for example 7200 (Central European summer
+time) or -14400 (US Eastern summer time). The writer writes the times in
+UTC with offsets of 0.</p>
 <p>Data sets of 64 bit Windows have <code>il</code> = 4 but
 <code>a</code> = 4: bytes 32 - 39 are
 <code>22 22 00 33 33 01 02 32</code>, 64 - 68
@@ -512,6 +539,10 @@ host <code>Linux</code>, an empty version and maker and the name
 files. For Windows, 32 bit and 64 bit, the writer also writes 4 at bytes
 40 and 64, 16 at byte 73, <code>'2'</code> at bytes 39 and 63 and 3 at
 bytes 50 and 74, as SAS writes them with <code>OUTREP=</code>.</p>
+<p>Big endian files have 0 at bytes 37 and 61. Like SAS, the writer
+aligns the header of 32 bit big endian files to 8 bytes (<code>a</code>
+= 4): bytes 32 - 39 are <code>22 22 00 33 22 00 02 31</code>, 64 - 68
+<code>01 33 01 23 22</code>, 73 is 0.</p>
 <h3 id="bdat_platform">Second copy of the platform bytes</h3>
 <p>SAS 8 leaves these bytes 0.</p>
 <table>
@@ -568,13 +599,16 @@ bytes 50 and 74, as SAS writes them with <code>OUTREP=</code>.</p>
 <p>z/OS files store the strings of the header and the data in
 EBCDIC.</p>
 <h3 id="bdat_password">Passwords</h3>
-<p>Four 32 bit integers in the byte order of the file. The first, the
-salt, is the low half of the creation time (the first four bytes of the
-double in a little endian file). The others are the salt XORed with the
-hash of the read, write and alter password.</p>
-<p>The hash of an empty password is <code>0x656F4E4C</code> (the bytes
-<code>LNoe</code> read as a little endian integer). A password has 1 to
-8 characters of <code>A</code>-<code>Z</code>,
+<p>16 bytes: the salt, followed by the read, write and alter password, 4
+bytes each. A password is stored as the salt XORed byte by byte with its
+hash, a 32 bit integer stored little endian in every file. The salt is
+the low half of the creation time. In little endian files these are the
+first four bytes of the double. In big endian files they are the last
+four, written as they are by SAS on big endian platforms and reversed by
+SAS with <code>OUTREP=</code> and by the writer. SAS accepts both.</p>
+<p>No password has the hash <code>0x656F4E4C</code> (the bytes
+<code>4c 4e 6f 65</code>, <code>LNoe</code>). A password has 1 to 8
+characters of <code>A</code>-<code>Z</code>,
 <code>0</code>-<code>9</code> and <code>_</code>. It is converted to
 upper case EBCDIC (<code>A</code>-<code>I</code>
 <code>C1</code>-<code>C9</code>, <code>J</code>-<code>R</code>
@@ -614,7 +648,7 @@ encrypted.</p>
 </tr>
 <tr class="odd">
 <td>24 | 12</td>
-<td>4</td>
+<td>il</td>
 <td>free bytes (holds for most data pages, not for all)</td>
 </tr>
 <tr class="even">
@@ -698,9 +732,9 @@ of the page, the next one ends where it starts, and so on.</p>
 <p>Rows of an uncompressed file are stored after the pointers of a page.
 On data pages (no pointers) they start at 40 | 24. On a mix page they
 follow the pointers after a padding of n bytes, given by the row size
-subheader at L - 14 as (1 + n) 256; the writer pads to the next multiple
-of 8 of the page offset. The number of rows on a page is block count -
-number of pointers. Rows are numbered from 1 through the pages in file
+subheader at L - 13 as 1 + n; the writer pads to the next multiple of 8
+of the page offset. The number of rows on a page is block count - number
+of pointers. Rows are numbered from 1 through the pages in file
 order.</p>
 <p>A data page holds min(65535, floor(8 (page size - (40 | 24)) / (8 row
 length + 1))) rows; one bit per row is kept free for the bitmap of
@@ -873,13 +907,14 @@ Subheaders with other signatures are skipped.</p>
 </tr>
 </tbody>
 </table>
-<p>With <code>il</code> = 8 the signature is a 64 bit integer. Its low
-half is the 32 bit signature, the high half <code>FFFFFFFF</code>. Row
-size and column size also occur with the high half 0, and as
-<code>F7F7F7F7</code> / <code>F6F6F6F6</code> in the high half with
-<code>00000000</code> or <code>FFFFFBFE</code> in the low half. The
-writer writes the high half 0 for row size and column size,
-<code>FFFFFFFF</code> for the others.</p>
+<p>With <code>il</code> = 8 the signatures starting with
+<code>FFFF</code> are 64 bit integers with the high half
+<code>FFFFFFFF</code>. Row size and column size are the bytes
+<code>f7 f7 f7 f7</code> and <code>f6 f6 f6 f6</code> in either byte
+order. With <code>il</code> = 8 four bytes follow, 0 or in big endian
+files of SAS also <code>ff ff fb fe</code>; the writer writes 0. The
+reader also accepts the signature in the high half of a 64 bit integer
+whose low half is 0, <code>FFFFFFFF</code> or <code>FFFFFBFE</code>.</p>
 <p>A text reference is three 16 bit integers {text block, offset,
 length}. Blocks count from 0 in the order of the text subheaders, the
 offset is relative to byte <code>il</code> of the text subheader. A
@@ -961,7 +996,9 @@ uncompressed, 305 compressed, 410 format or informat name longer than 8
 characters, 651 extended observation counter, 685 extended attributes.
 If several apply, the highest is stored (651 and 685 both over 410; 651
 with 685 was not tested). SAS 9.4 refuses files with 0, 1 or 100. The
-writer writes 240 or 305.</p>
+writer writes 240 or 305. SAS writes 32 bit files with
+<code>OUTREP=</code> with 651 and flag bit 26, but accepts them
+without.</p>
 <table>
 <colgroup>
 <col style="width: 15%" />
@@ -1097,17 +1134,18 @@ plus one and the lengths of the metadata subheaders; at least 1.</p>
 </tr>
 <tr class="odd">
 <td>776 | 448</td>
-<td>4</td>
+<td>8</td>
 <td>number of rows, 0 before SAS 9.3</td>
 </tr>
 </tbody>
 </table>
 <p>The pairs are: second subheader, last metadata subheader, first row,
-last row, first format subheader (position + 65536 if compressed).
-Positions are pointer numbers on the page, for rows of uncompressed
-files block numbers (the rows of a page follow its pointers). In
-uncompressed files the writer writes as last row the last page and its
-block count.</p>
+last row, first format subheader. A page has <code>il</code> bytes, a
+position 16 bits, followed by a byte which is 1 for the first format
+subheader of a compressed file. Positions are pointer numbers on the
+page, for rows of uncompressed files block numbers (the rows of a page
+follow its pointers). In uncompressed files the writer writes as last
+row the last page and its block count.</p>
 <p>The text references point into the first text block (see <a
 href="#bdat_text">Column text</a>), with s = 8 if compressed, else 0:
 {0, 8, 4}, the label {0, 36 + s, length} or zeros without a label, {0,
@@ -1151,10 +1189,10 @@ L):</p>
 pages</td>
 </tr>
 <tr class="odd">
-<td>L - 14</td>
-<td>2</td>
-<td>(1 + n) * 256, n bytes of padding before the rows of the mix
-page</td>
+<td>L - 13</td>
+<td>1</td>
+<td>1 + n, n bytes of padding before the rows of the mix page (5 in a
+compressed 32 bit file of SAS)</td>
 </tr>
 </tbody>
 </table>
@@ -1162,7 +1200,8 @@ page</td>
 length + 1)). All other bytes are 0 in files of the writer.</p>
 <h2 id="bdat_colsize">Column size</h2>
 <p>3 <code>il</code> bytes: signature, number of columns, number of
-indexes.</p>
+indexes (19 in a big endian file with 3 columns and no index, unknown
+why).</p>
 <h2 id="bdat_counts">Column counts</h2>
 <p>600 | 304 bytes.</p>
 <table>
@@ -1402,7 +1441,7 @@ SAS uses it to look up variables, a wrong table hides columns.</p>
 </tr>
 <tr class="odd">
 <td>il + 8</td>
-<td>2</td>
+<td>il</td>
 <td>length - 12 - 2 il</td>
 </tr>
 <tr class="even">
@@ -1435,15 +1474,15 @@ SAS uses it to look up variables, a wrong table hides columns.</p>
 <p>The length of the subheader is 50 + 2 slots with <code>il</code> = 8
 and 38 + 2 slots, rounded up to a multiple of 4, with <code>il</code> =
 4 (columns * 13 / 10 in integer division).</p>
-<p>The hash is the XOR of the upper case name read as little endian 4
-byte words, the last one filled with zeros. Upper case means
-<code>a</code>-<code>z</code> to <code>A</code>-<code>Z</code>, and in
-UTF-8 files U+00E0 to U+00FE (except U+00F7) to U+00C0 to U+00DE and
-U+00FF to U+0178. The writer leaves the list out if a name has other non
-ASCII characters. Columns are inserted in their order. With hash h the
-search starts at h mod slots and advances by max((h / slots) mod slots,
-1) (integer division). An entry is negative if another name was passed
-on to a later slot. The free bytes are page size - page header -
+<p>The hash is the XOR of the upper case name read as 4 byte words in
+the byte order of the file, the last one filled with zeros. Upper case
+means <code>a</code>-<code>z</code> to <code>A</code>-<code>Z</code>,
+and in UTF-8 files U+00E0 to U+00FE (except U+00F7) to U+00C0 to U+00DE
+and U+00FF to U+0178. The writer leaves the list out if a name has other
+non ASCII characters. Columns are inserted in their order. With hash h
+the search starts at h mod slots and advances by max((h / slots) mod
+slots, 1) (integer division). An entry is negative if another name was
+passed on to a later slot. The free bytes are page size - page header -
 position * pointer size - length of the earlier subheaders of the
 page.</p>
 <h2 id="bdat_format">Format and label</h2>
@@ -1679,12 +1718,12 @@ page at 48 | 28, in the order of the leaves.</p>
 </tr>
 <tr class="even">
 <td>p - 2 il</td>
-<td>4</td>
+<td>il</td>
 <td>next leaf, 0 for the last one and the root</td>
 </tr>
 <tr class="odd">
 <td>p - il</td>
-<td>4</td>
+<td>il</td>
 <td>1</td>
 </tr>
 <tr class="even">

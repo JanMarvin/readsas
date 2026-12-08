@@ -301,6 +301,8 @@ test_that("big endian files with truncated numerics", {
   download.file(url, fl, quiet = TRUE, mode = "wb")
 
   exp <- read.sas(fl)
+  # the names are hashed as big endian words
+  expect_true(attr(exp, "name_hash"))
 
   # shorten the last numeric column from 8 to 5 bytes
   raw <- readBin(fl, "raw", file.size(fl))

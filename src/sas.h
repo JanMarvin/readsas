@@ -115,7 +115,7 @@ inline std::string int_to_hex (T val) {
 // column list: the upper case name in blocks of 4 bytes combined with xor. SAS
 // upper cases other letters too. This is done for ASCII and, in UTF-8, for the
 // letters U+00C0 to U+00FF. Returns false for names with any other character
-inline bool name_hash(std::string const &name, bool utf8, uint32_t &hash) {
+inline bool name_hash(std::string const &name, bool utf8, bool big_endian, uint32_t &hash) {
   std::string upper = name;
   for (size_t b = 0; b < upper.size(); ++b) {
     unsigned char const c = static_cast<unsigned char>(upper[b]);
@@ -132,9 +132,10 @@ inline bool name_hash(std::string const &name, bool utf8, uint32_t &hash) {
       }
     }
   }
+  // the name is read as 4 byte words in the byte order of the file
   hash = 0;
   for (size_t b = 0; b < upper.size(); ++b)
-    hash ^= static_cast<uint32_t>(static_cast<unsigned char>(upper[b])) << (8 * (b % 4));
+    hash ^= static_cast<uint32_t>(static_cast<unsigned char>(upper[b])) << (8 * (big_endian ? 3 - b % 4 : b % 4));
   return true;
 }
 

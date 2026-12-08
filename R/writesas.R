@@ -75,6 +75,10 @@
 #' only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
 #' when it copies the data set to a disk library. With `catalog` the catalog is a sequential one as well,
 #' with the extension `.sas7scat`.
+#' @param endian byte order of the file, `"little"` or `"big"`. Big endian files are those
+#' of big endian Unix platforms. They are written with passwords, but readsas does not
+#' write indexes or catalogs for them. Data read from a big endian file is written big
+#' endian again.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -107,12 +111,15 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       varlabels, size, encoding = 20, formats,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
-                      indexes = NULL, sequential = endsWith(tolower(filepath), ".sas7sdat")) {
+                      indexes = NULL, sequential = endsWith(tolower(filepath), ".sas7sdat"),
+                      endian = c("little", "big")) {
 
   if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
 
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
+  endian_given <- !missing(endian)
+  endian <- match.arg(endian)
   bit32_given <- !missing(bit32)
   if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
   has_ext <- endsWith(tolower(filepath), if (sequential) ".sas7sdat" else ".sas7bdat")
@@ -143,6 +150,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       if (missing(size) && !isTRUE(attr(dat, "sequential")))
         size <- c(attr(dat, "headersize"), attr(dat, "pagesize"))
     }
+    if (!endian_given && identical(attr(dat, "endian"), "big") && platform == "linux")
+      endian <- "big"
     if (missing(encoding) && !inherits(try(sas_write_encoding(attr(dat, "encoding")), silent = TRUE), "try-error"))
       encoding <- attr(dat, "encoding")
     if (missing(dataset_name) && isTRUE(nzchar(attr(dat, "dataset"))))
@@ -162,8 +171,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!index_wanted && from_file) {
     # indexes of the file, as far as their variables are still there
     indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
-    if (length(indexes) && (bit32 || windows || (!sequential && (NROW(dat) == 0 || !has_ext)))) {
-      warning("indexes are only written into sas7bdat files of 64 bit Linux with rows")
+    if (length(indexes) && (bit32 || windows || endian == "big" || (!sequential && (NROW(dat) == 0 || !has_ext)))) {
+      warning("indexes are only written into little endian sas7bdat files of 64 bit Linux with rows")
       indexes <- NULL
     }
   }
@@ -171,6 +180,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (length(indexes)) {
     if (bit32) stop("indexes are only supported for 64 bit files")
     if (windows) stop("indexes are only supported for Linux")
+    if (endian == "big") stop("indexes are only written little endian")
     if (!sequential && !has_ext) stop("indexes need a file with the extension .sas7bdat")
     if (!sequential && NROW(dat) == 0) stop("indexes need at least one row")
     if (!all(vapply(indexes, function(x) is.character(x) && length(x) > 0 && !anyDuplicated(x), NA)))
@@ -189,6 +199,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
   if (sequential && compress != 0) stop("sequential files are not compressed")
   if (sequential && catalog && platform != "linux") stop("sequential catalogs are only written for linux")
+  if (endian == "big" && windows) stop("files of Windows are little endian")
+  if (endian == "big" && catalog) stop("catalogs are only written little endian")
 
   passwords <- c(read = "", write = "", alter = "")
   if (!is.null(password)) {
@@ -568,7 +580,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
            indexes = index_columns, indexnames = index_names, indexpath = index_target,
-           sequential = sequential, windows = windows)
+           sequential = sequential, windows = windows, big_endian = endian == "big")
 
   if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
   if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)

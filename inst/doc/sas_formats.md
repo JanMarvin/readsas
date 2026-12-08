@@ -28,8 +28,9 @@ older releases do not.
 
 
 A file is a header followed by pages of equal size. Integers and doubles use the
-byte order of the creating platform. Two properties of the header change the
-layout:
+byte order of the creating platform, given by byte 37 of the header, except for the
+passwords of the header. Hex values such as `FFFFFFFD` are values, byte sequences are
+written with spaces, `c2 ea 81 60`. Two properties of the header change the layout:
 
 | Symbol | Meaning                                                                       |
 |--------|-------------------------------------------------------------------------------|
@@ -38,6 +39,11 @@ layout:
 
 All offsets are in bytes, start at 0 and are decimal. `x | y` means the offset in
 files with `il` = 8 and `il` = 4. Pages and positions on a page count from 1.
+
+A size of `il` means an integer of `il` bytes. Sizes matter in big endian files: in a
+little endian file a small value reads the same from a field of 2, 4 or 8 bytes, in a
+big endian file it sits in the last bytes of the field. Numbers shorter than 8 bytes
+keep the first bytes of the double in either byte order.
 
 
 ## Header {#bdat_header}
@@ -56,19 +62,22 @@ Unlisted bytes are 0.
 | 38            | 1    | floating point format: 2 IEEE, 1 IBM mainframe, 4 VAX                 |
 | 39            | 1    | platform, `'1'` Unix and others, `'2'` Windows, `'!'` 31 bit z/OS     |
 | 40            | 1    | 1 Unix and VMS, 2 z/OS, 4 Windows                                     |
+| 47            | 1    | `0x14` if the encoding is UTF-8, else 0                               |
 | 50            | 1    | 3, 2 for 32 bit x86 Linux, 0 for VAX                                  |
 | 51            | 1    | `0x01` on all platforms, unknown                                      |
 | 56            | 20   | since SAS 9 a partial second copy of the platform bytes, see below    |
 | 70            | 1    | encoding of names and character data, see [Encodings](#bdat_encodings) |
+| 71            | 1    | byte 47                                                               |
 | 84            | 8    | `SAS FILE`                                                            |
 | 92            | 64   | data set name, blank padded                                           |
 | 156           | 8    | `DATA` or `CATALOG`, blank padded                                     |
-| 164 + a       | 8    | creation time, double, seconds since 1960-01-01                       |
-| 172 + a       | 8    | modification time                                                     |
-| 180 + a       | 16   | two doubles, subtracted from the two times above; the writer writes 0 |
+| 164 + a       | 8    | creation time, local time, double, seconds since 1960-01-01           |
+| 172 + a       | 8    | modification time, local time                                         |
+| 180 + a       | 16   | two doubles, the offsets of the two times from UTC in seconds         |
 | 196 + a       | 4    | header size, the offset of page 1                                     |
 | 200 + a       | 4    | page size                                                             |
 | 204 + a       | il   | number of pages                                                       |
+| 204 + a + il  | 4    | unknown, 1 in files SAS writes with `OUTREP=`, else 0                 |
 | r             | 8    | SAS release, e.g. `9.0401M7`. r = a + (220 \| 216)                    |
 | r + 8         | 16   | host                                                                  |
 | r + 24        | 16   | operating system version                                              |
@@ -76,7 +85,7 @@ Unlisted bytes are 0.
 | r + 56        | 16   | operating system name                                                 |
 | r + 72        | 16   | passwords, see [Passwords](#bdat_password)                                     |
 | r + 104       | 4    | page mask, see [Pages](#bdat_page)                                    |
-| r + 112       | 8    | third time stamp, double; the writer writes the creation time         |
+| r + 112       | 8    | creation time, local time                                             |
 
 Page `p` starts at header size + (p - 1) page size. The strings of the header (release,
 host, operating system) are padded with zeros. The writer writes header size 65536 and
@@ -90,18 +99,26 @@ Bytes 32 to 83 as the writer writes them, the second value for `il` = 4:
 | Bytes   | Values                                                    |
 |---------|-----------------------------------------------------------|
 | 32 - 39 | `33 22 00 33 33 01 02 31` \| `22 22 00 32 22 01 02 31`    |
-| 40 - 47 | `01 00 00 00 00 00 00 14`                                 |
+| 40 - 47 | `01 00 00 00 00 00 00 14`, also for other encodings       |
 | 48 - 55 | `00 00 03 01 18 1f 10 11` \| `00 00 02 01 18 1f 10 11`    |
 | 56 - 63 | the values of 32 - 39                                     |
 | 64 - 71 | `01 33 01 23 33 00 e 14` \| `01 32 01 22 22 00 e 14`, e the encoding |
 | 72 - 75 | `00 20 03 01` \| `00 20 02 01`                            |
 | 76 - 83 | 0                                                         |
 
+Subtracting the offsets from the times gives UTC. Sessions in UTC write offsets of 0,
+others for example 7200 (Central European summer time) or -14400 (US Eastern summer
+time). The writer writes the times in UTC with offsets of 0.
+
 Data sets of 64 bit Windows have `il` = 4 but `a` = 4: bytes 32 - 39 are
 `22 22 00 33 33 01 02 32`, 64 - 68 `04 33 01 23 33`. Their pages are the same as those
 of 32 bit files. For Windows, 32 bit and 64 bit, the writer also writes 4 at bytes 40
 and 64, 16 at byte 73, `'2'` at bytes 39 and 63 and 3 at bytes 50 and 74, as SAS writes
 them with `OUTREP=`.
+
+Big endian files have 0 at bytes 37 and 61. Like SAS, the writer aligns the header
+of 32 bit big endian files to 8 bytes (`a` = 4): bytes 32 - 39 are
+`22 22 00 33 22 00 02 31`, 64 - 68 `01 33 01 23 22`, 73 is 0.
 
 
 ### Second copy of the platform bytes {#bdat_platform}
@@ -128,19 +145,21 @@ z/OS files store the strings of the header and the data in EBCDIC.
 ### Passwords {#bdat_password}
 
 
-Four 32 bit integers in the byte order of the file. The first, the salt, is the low
-half of the creation time (the first four bytes of the double in a little endian
-file). The others are the salt XORed with the hash of the read, write and alter
-password.
+16 bytes: the salt, followed by the read, write and alter password, 4 bytes each.
+A password is stored as the salt XORed byte by byte with its hash, a 32 bit integer
+stored little endian in every file. The salt is the low half of the creation time.
+In little endian files these are the first four bytes of the double. In big endian
+files they are the last four, written as they are by SAS on big endian platforms and
+reversed by SAS with `OUTREP=` and by the writer. SAS accepts both.
 
-The hash of an empty password is `0x656F4E4C` (the bytes `LNoe` read as a little
-endian integer). A password has 1 to 8 characters of `A`-`Z`, `0`-`9` and `_`. It is
-converted to upper case EBCDIC (`A`-`I` `C1`-`C9`, `J`-`R` `D1`-`D9`, `S`-`Z`
-`E2`-`E9`, `0`-`9` `F0`-`F9`, `_` `6D`) and padded with blanks (`40`) to 8 bytes.
-Bytes 0-3 and 4-7 are read as signed big endian 32 bit integers and multiplied, as
-64 bit integers, by 66343 and 58333. The low and the high 32 bits of both products
-are XORed into one 32 bit value, its four bytes are reversed and the result is XORed
-with `0x656F4E4C`. The data is not encrypted.
+No password has the hash `0x656F4E4C` (the bytes `4c 4e 6f 65`, `LNoe`). A password
+has 1 to 8 characters of `A`-`Z`, `0`-`9` and `_`. It is converted to upper case
+EBCDIC (`A`-`I` `C1`-`C9`, `J`-`R` `D1`-`D9`, `S`-`Z` `E2`-`E9`, `0`-`9` `F0`-`F9`,
+`_` `6D`) and padded with blanks (`40`) to 8 bytes. Bytes 0-3 and 4-7 are read as
+signed big endian 32 bit integers and multiplied, as 64 bit integers, by 66343 and
+58333. The low and the high 32 bits of both products are XORed into one 32 bit
+value, its four bytes are reversed and the result is XORed with `0x656F4E4C`. The
+data is not encrypted.
 
 
 ## Pages {#bdat_page}
@@ -150,7 +169,7 @@ with `0x656F4E4C`. The data is not encrypted.
 |--------------------|------|------------------------------------------------------------------|
 | 0                  | 4    | page mask XOR page number                                        |
 | 16 \| 8            | il   | compressed: number of the first row on the page, 0 for row 1     |
-| 24 \| 12           | 4    | free bytes (holds for most data pages, not for all)              |
+| 24 \| 12           | il   | free bytes (holds for most data pages, not for all)              |
 | 32 \| 16           | 2    | page type                                                        |
 | 34 \| 18           | 2    | block count: subheader pointers plus rows                        |
 | 36 \| 20           | 2    | number of subheader pointers                                     |
@@ -179,7 +198,7 @@ where it starts, and so on.
 
 Rows of an uncompressed file are stored after the pointers of a page. On data pages
 (no pointers) they start at 40 \| 24. On a mix page they follow the pointers after a
-padding of n bytes, given by the row size subheader at L - 14 as (1 + n) 256; the
+padding of n bytes, given by the row size subheader at L - 13 as 1 + n; the
 writer pads to the next multiple of 8 of the page offset. The number of rows on a
 page is block count - number of pointers. Rows are numbered from 1 through the pages
 in file order.
@@ -266,11 +285,12 @@ are skipped.
 | `FFFFFBFE`         | [Format and label](#bdat_format)                 |
 | `FFFFFFFA`         | [Index declaration](#bdat_indexdecl)              |
 
-With `il` = 8 the signature is a 64 bit integer. Its low half is the 32 bit
-signature, the high half `FFFFFFFF`. Row size and column size also occur with the
-high half 0, and as `F7F7F7F7` / `F6F6F6F6` in the high half with `00000000` or
-`FFFFFBFE` in the low half. The writer writes the high half 0 for row size and
-column size, `FFFFFFFF` for the others.
+With `il` = 8 the signatures starting with `FFFF` are 64 bit integers with the high
+half `FFFFFFFF`. Row size and column size are the bytes `f7 f7 f7 f7` and
+`f6 f6 f6 f6` in either byte order. With `il` = 8 four bytes follow, 0 or in big endian
+files of SAS also `ff ff fb fe`; the writer writes 0. The reader also accepts the
+signature in the high half of a 64 bit integer whose low half is 0, `FFFFFFFF` or
+`FFFFFBFE`.
 
 A text reference is three 16 bit integers {text block, offset, length}. Blocks
 count from 0 in the order of the text subheaders, the offset is relative to byte `il`
@@ -304,7 +324,8 @@ Feature level: 205 and 230 (older releases and SAS 8), 240 uncompressed, 305
 compressed, 410 format or informat name longer than 8 characters, 651 extended
 observation counter, 685 extended attributes. If several apply, the highest is
 stored (651 and 685 both over 410; 651 with 685 was not tested). SAS 9.4 refuses
-files with 0, 1 or 100. The writer writes 240 or 305.
+files with 0, 1 or 100. The writer writes 240 or 305. SAS writes 32 bit files with
+`OUTREP=` with 651 and flag bit 26, but accepts them without.
 
 | Flag bit  | Meaning                                                   |
 |-----------|-----------------------------------------------------------|
@@ -347,10 +368,11 @@ Then at fixed offsets:
 | 702 \| 374         | 6       | text reference: creating procedure                           |
 | 744 \| 416         | 2       | 4, unknown                                                   |
 | 746 \| 418         | 2       | 1, unknown. SAS 9.4 aborts on 0                              |
-| 776 \| 448         | 4       | number of rows, 0 before SAS 9.3                             |
+| 776 \| 448         | 8       | number of rows, 0 before SAS 9.3                             |
 
 The pairs are: second subheader, last metadata subheader, first row, last row,
-first format subheader (position + 65536 if compressed). Positions are pointer
+first format subheader. A page has `il` bytes, a position 16 bits, followed by a byte
+which is 1 for the first format subheader of a compressed file. Positions are pointer
 numbers on the page, for rows of uncompressed files block numbers (the rows of a
 page follow its pointers). In uncompressed files the writer writes as last row the
 last page and its block count.
@@ -368,7 +390,7 @@ The last fields are relative to the end of the subheader (length L):
 | L - 58 | 2    | longest column name in bytes                                              |
 | L - 56 | 2    | longest label in bytes                                                    |
 | L - 42 | 2    | rows per data page, 0 if compressed. Other values without data pages      |
-| L - 14 | 2    | (1 + n) * 256, n bytes of padding before the rows of the mix page         |
+| L - 13 | 1    | 1 + n, n bytes of padding before the rows of the mix page (5 in a compressed 32 bit file of SAS) |
 
 Rows per data page are min(65535, 8 (page size - (40 \| 24)) / (8 row length + 1)).
 All other bytes are 0 in files of the writer.
@@ -377,7 +399,8 @@ All other bytes are 0 in files of the writer.
 ## Column size {#bdat_colsize}
 
 
-3 `il` bytes: signature, number of columns, number of indexes.
+3 `il` bytes: signature, number of columns, number of indexes (19 in a big endian file
+with 3 columns and no index, unknown why).
 
 
 ## Column counts {#bdat_counts}
@@ -470,7 +493,7 @@ to look up variables, a wrong table hides columns.
 |-------------|---------|------------------------------------------------------------|
 | il          | 2       | length - 4 - 2 il                                          |
 | il + 2      | 2       | min(free bytes of the page before this subheader, 32764) - (52 \| 32) |
-| il + 8      | 2       | length - 12 - 2 il                                         |
+| il + 8      | il      | length - 12 - 2 il                                         |
 | 2 il + 8    | 2       | number of columns                                          |
 | 2 il + 10   | 2       | slots, the first prime >= max(columns * 13 / 10, 2)        |
 | 2 il + 12   | 2       | 1, unknown                                                 |
@@ -480,11 +503,11 @@ to look up variables, a wrong table hides columns.
 The length of the subheader is 50 + 2 slots with `il` = 8 and 38 + 2 slots, rounded
 up to a multiple of 4, with `il` = 4 (columns * 13 / 10 in integer division).
 
-The hash is the XOR of the upper case name read as little endian 4 byte words, the
-last one filled with zeros. Upper case means `a`-`z` to `A`-`Z`, and in UTF-8 files
-U+00E0 to U+00FE (except U+00F7) to U+00C0 to U+00DE and U+00FF to U+0178. The writer
-leaves the list out if a name has other non ASCII characters. Columns are inserted in
-their order. With hash h the search starts at h mod slots and advances by
+The hash is the XOR of the upper case name read as 4 byte words in the byte order of
+the file, the last one filled with zeros. Upper case means `a`-`z` to `A`-`Z`, and in
+UTF-8 files U+00E0 to U+00FE (except U+00F7) to U+00C0 to U+00DE and U+00FF to U+0178.
+The writer leaves the list out if a name has other non ASCII characters. Columns are
+inserted in their order. With hash h the search starts at h mod slots and advances by
 max((h / slots) mod slots, 1) (integer division). An entry is negative if another name
 was passed on to a later slot. The free bytes are page size - page header - position *
 pointer size - length of the earlier subheaders of the page.
@@ -621,8 +644,8 @@ Page header of index pages, with p = 32 \| 16:
 | Offset  | Size | Content                                                         |
 |---------|------|-----------------------------------------------------------------|
 | 0       | 4    | page mask XOR page number                                       |
-| p - 2 il | 4   | next leaf, 0 for the last one and the root                      |
-| p - il  | 4    | 1                                                               |
+| p - 2 il | il  | next leaf, 0 for the last one and the root                      |
+| p - il  | il   | 1                                                               |
 | p       | 2    | type, 0x9000 for the root and the last leaf, else 0x8000        |
 | p + 2   | 2    | number of pages before the further leaves, at most 65535        |
 | p + 4   | 2    | number of entries                                               |

@@ -1254,6 +1254,106 @@ test_that("data sets of Windows are written", {
   expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("i")), "Linux")
 })
 
+test_that("big endian files are written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+
+  n <- 5000
+  dat <- data.frame(c = sprintf("%020d", seq_len(n)), i = seq_len(n) + 0.5, x = c(NA, Inf, -Inf, rep(pi, n - 3)))
+  labels <- c("a string", "a number", "missing values")
+
+  for (bit32 in c(FALSE, TRUE)) {
+    # data sets, uncompressed and compressed, and sequential files
+    files <- file.path(dir, paste0("big", bit32, c("0.sas7bdat", "1.sas7bdat", "2.sas7bdat", ".sas7sdat")))
+    for (i in seq_along(files)) {
+      compress <- if (i < 4) i - 1 else 0
+      write_sas(dat, files[i], bit32 = bit32, compress = compress, endian = "big", varlabels = labels,
+                dataset_label = "big endian")
+      # byte 37 is 0 for big endian files
+      expect_equal(as.integer(readBin(files[i], "raw", 38)[38]), 0L)
+      got <- read_sas(files[i], convert = TRUE)
+      expect_equal(attr(got, "endian"), "big")
+      expect_equal(attr(got, "bit32"), bit32)
+      expect_equal(attr(got, "labels"), labels)
+      expect_equal(attr(got, "dataset_label"), "big endian")
+      expect_equal(got, dat, ignore_attr = TRUE)
+      expect_equal(read_sas(files[i], select.rows = n), dat[n, ], ignore_attr = TRUE)
+      # the number of rows in the row size subheader has 8 bytes, also in 32 bit files
+      if (i < 4) {
+        raw_file <- readBin(files[i], "raw", file.size(files[i]))
+        at <- grepRaw(as.raw(rep(0xf7, 4)), raw_file, fixed = TRUE) + if (bit32) 448 else 776
+        expect_equal(readBin(raw_file[at + 0:7], "integer", n = 2, endian = "big"), c(0L, n))
+      }
+      # the observation index: 1 as an integer of 4 or 8 bytes before the page type
+      if (compress > 0) {
+        head <- as.raw(c(rep(0, if (bit32) 3 else 7), 1, 0x90, 0))
+        expect_length(grepRaw(head, readBin(files[i], "raw", file.size(files[i])), fixed = TRUE), 1L)
+      }
+    }
+  }
+
+  # names, labels and formats on several pages
+  tmp <- file.path(dir, "wide.sas7bdat")
+  suppressWarnings(write_sas(seq_wide, tmp, endian = "big"))
+  got <- read_sas(tmp)
+  expect_equal(got, seq_wide, ignore_attr = TRUE)
+  expect_identical(attr(got, "labels"), attr(seq_wide, "labels"))
+
+  # numbers of 3 and 4 bytes keep their most significant bytes, data of a big endian
+  # file is written big endian again
+  sh <- data.frame(s3 = c(1, 2, -3, NA), s4 = c(100, 65536, -5, 0.5))
+  write_sas(sh, tmp)
+  short <- read_sas(tmp)
+  attr(short, "colwidth") <- c(3L, 4L)
+  write_sas(short, tmp, endian = "big")
+  got <- read_sas(tmp)
+  expect_equal(got, sh, ignore_attr = TRUE)
+  expect_equal(attr(got, "colwidth"), c(3L, 4L))
+  write_sas(got, tmp)
+  expect_equal(attr(read_sas(tmp), "endian"), "big")
+  write_sas(got, tmp, endian = "little")
+  expect_equal(attr(read_sas(tmp), "endian"), "little")
+
+  # the tags of missing values are those of Linux, the bytes are reversed
+  a <- readBin(as.raw(c(0, 0, 0, 0, 0, 0xfd, 0xff, 0xff)), "double", endian = "little")
+  write_sas(data.frame(x = c(NA, Inf, -Inf, a)), tmp, endian = "big")
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  for (tag in c(0xfe, 0xf5, 0xf1, 0xfd)) {
+    value <- as.raw(c(0xff, 0xff, tag, 0, 0, 0, 0, 0))
+    found <- vapply(seq_len(length(raw_file) - 7L), function(i) identical(raw_file[i:(i + 7L)], value), NA)
+    expect_true(any(found))
+  }
+  got <- read_sas(tmp, convert = TRUE, missing.type = TRUE)
+  expect_equal(got$x, c(NA, Inf, -Inf, NA))
+  expect_equal(attr(got, "missing")$x, c(0L, NA, NA, 1L))
+
+  # the column list hashes the names as words in the byte order of the file, the
+  # entries are those of a file written by SAS on a big endian platform
+  write_sas(data.frame(Name = "a", Sex = "b", Age = 1, Height = 2, Weight = 3), tmp, endian = "big")
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw(as.raw(c(rep(0xff, 7), 0xfe)), raw_file, fixed = TRUE)
+  entries <- readBin(raw_file[at + 38:51], "integer", n = 7, size = 2, endian = "big")
+  expect_equal(entries, c(3L, 5L, 0L, 0L, 1L, 4L, 2L))
+  expect_true(attr(read_sas(tmp), "name_hash"))
+
+  # the passwords are the bytes of little endian files, also in big endian ones
+  for (bit32 in c(FALSE, TRUE)) {
+    unlink(tmp)
+    write_sas(data.frame(x = 1:3), tmp, bit32 = bit32, endian = "big", password = c(read = "A", alter = "ABCDEFGH"))
+    head <- readBin(tmp, "raw", 312)
+    at <- if (bit32) 292 else 296
+    stored <- vapply(1:3, function(i) paste(xor(head[at + 4 * i + 1:4], head[at + 1:4]), collapse = ""), "")
+    expect_equal(stored, c("b20b28af", "4c4e6f65", "2335b2c3"))
+    expect_message(read_sas(tmp, password = "abd"), "wrong password")
+    expect_no_message(read_sas(tmp, password = "a"))
+    expect_error(write_sas(data.frame(x = 1:3), tmp, endian = "big", password = "b"), "another password")
+  }
+
+  expect_error(write_sas(dat, tmp, endian = "big", platform = "windows"), "little endian")
+  expect_error(write_sas(dat, tmp, endian = "big", indexes = list("i")), "little endian")
+})
+
 test_that("sequential files of 32 bit SAS and of Windows are written", {
   dir <- tempfile()
   dir.create(dir)

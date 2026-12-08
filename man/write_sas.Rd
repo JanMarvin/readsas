@@ -23,7 +23,8 @@ write_sas(
   catalog = FALSE,
   platform = c("linux", "windows", "windows32"),
   indexes = NULL,
-  sequential = endsWith(tolower(filepath), ".sas7sdat")
+  sequential = endsWith(tolower(filepath), ".sas7sdat"),
+  endian = c("little", "big")
 )
 }
 \arguments{
@@ -99,6 +100,11 @@ with \code{bit32} for 32 bit Linux, and for Windows, see \code{platform}. Indexe
 only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
 when it copies the data set to a disk library. With \code{catalog} the catalog is a sequential one as well,
 with the extension \code{.sas7scat}.}
+
+\item{endian}{byte order of the file, \code{"little"} or \code{"big"}. Big endian files are those
+of big endian Unix platforms. They are written with passwords, but readsas does not
+write indexes or catalogs for them. Data read from a big endian file is written big
+endian again.}
 }
 \value{
 Nothing, the file is written.
