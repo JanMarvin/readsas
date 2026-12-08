@@ -1181,18 +1181,23 @@ test_that("missing values keep their kind on Linux and Windows", {
   # Linux numbers the tags, Windows stores the complement of the character
   tags <- list(linux = c(0xfe, 0xf5, 0xf1, 0xfd, 0xff), windows = c(0xd1, 0xb6, 0xb2, 0xbe, 0xd2),
                windows32 = c(0xd1, 0xb6, 0xb2, 0xbe, 0xd2))
+  data_set <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(data_set), add = TRUE)
   for (platform in names(tags)) {
-    write_sas(dat, tmp, platform = platform)
-    raw_file <- readBin(tmp, "raw", file.size(tmp))
-    for (tag in tags[[platform]]) {
-      value <- as.raw(c(0, 0, 0, 0, 0, tag, 0xff, 0xff))
-      found <- vapply(seq_len(length(raw_file) - 7L), function(i) identical(raw_file[i:(i + 7L)], value), NA)
-      expect_true(any(found))
-    }
+    # sequential files and data sets
+    for (fl in c(tmp, data_set)) {
+      write_sas(dat, fl, platform = platform)
+      raw_file <- readBin(fl, "raw", file.size(fl))
+      for (tag in tags[[platform]]) {
+        value <- as.raw(c(0, 0, 0, 0, 0, tag, 0xff, 0xff))
+        found <- vapply(seq_len(length(raw_file) - 7L), function(i) identical(raw_file[i:(i + 7L)], value), NA)
+        expect_true(any(found))
+      }
 
-    got <- read_sas(tmp, convert = TRUE, missing.type = TRUE)
-    expect_equal(got$x, c(1, NA, Inf, -Inf, NA, NA))
-    expect_equal(attr(got, "missing")$x, c(NA, 0L, NA, NA, 1L, 27L))
+      got <- read_sas(fl, convert = TRUE, missing.type = TRUE)
+      expect_equal(got$x, c(1, NA, Inf, -Inf, NA, NA))
+      expect_equal(attr(got, "missing")$x, c(NA, 0L, NA, NA, 1L, 27L))
+    }
   }
 
   # numbers of 3 bytes keep the kind as well, .I and .M are 9 and 13
@@ -1204,6 +1209,39 @@ test_that("missing values keep their kind on Linux and Windows", {
   write_sas(short, fil)
   got <- read_sas(fil, missing.type = TRUE)
   expect_equal(attr(got, "missing")$x, c(NA, 0L, 9L, 13L, 1L, 27L))
+})
+
+test_that("data sets of Windows are written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+
+  n <- 5000
+  dat <- data.frame(c = sprintf("%020d", seq_len(n)), i = seq_len(n) + 0.5, x = c(NA, Inf, -Inf, rep(1, n - 3)))
+  labels <- c("a string", "a number", "missing values")
+
+  # 4 byte integers, 64 bit Windows aligns the header to 8 bytes
+  bytes <- list(windows = c(0x22, 0x33, 0x33, 0x32), windows32 = c(0x22, 0x32, 0x22, 0x32))
+  for (platform in names(bytes)) {
+    for (compress in 0:2) {
+      tmp <- file.path(dir, paste0(platform, compress, ".sas7bdat"))
+      write_sas(dat, tmp, platform = platform, compress = compress, varlabels = labels)
+      expect_equal(as.integer(readBin(tmp, "raw", 40)[c(33, 36, 37, 40)]), bytes[[platform]])
+      got <- read_sas(tmp, convert = TRUE)
+      expect_true(attr(got, "bit32"))
+      expect_equal(attr(got, "compression"), c("", "SASYZCRL", "SASYZCR2")[compress + 1])
+      expect_equal(attr(got, "labels"), labels)
+      expect_equal(got, dat, ignore_attr = TRUE)
+      expect_equal(read_sas(tmp, select.rows = n), dat[n, ], ignore_attr = TRUE)
+    }
+  }
+
+  # a 32 bit source is written for 64 bit Windows, unless bit32 is set
+  got <- read_sas(file.path(dir, "windows320.sas7bdat"))
+  write_sas(got, tmp, platform = "windows")
+  expect_equal(as.integer(readBin(tmp, "raw", 40)[c(33, 36, 37, 40)]), bytes$windows)
+  expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
+  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("i")), "Linux")
 })
 
 test_that("sequential files of 32 bit SAS and of Windows are written", {

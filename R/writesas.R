@@ -57,14 +57,15 @@
 #' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
 #' error. Columns named in `formats` are not changed. The catalog is not password protected.
 #' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
-#' @param platform the platform the catalog is written for, see [write_cat()]. For
-#' sequential files also the platform of the data set: `"windows"` writes it for 64 bit
-#' Windows, `"windows32"` for 32 bit Windows. Other files are always written for Linux.
+#' @param platform the platform the data set and the catalog are written for:
+#' `"linux"`, `"windows"` for 64 bit Windows or `"windows32"` for 32 bit Windows, see
+#' also [write_cat()]. 64 bit Windows stores the integers of data sets with 4 bytes, as
+#' 32 bit platforms do.
 #' @param indexes optional indexes of the data set, a list of variable names, e.g.
 #' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
 #' name. The indexes are written into a file next to the data set, with the extension
 #' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
-#' Linux files. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
+#' Linux files. Indexes are only written for 64 bit Linux. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
 #' a file read with [read_sas()] are written again. An existing index file of the data
 #' set is removed if the new one has no indexes.
 #' @param sequential if `TRUE` a sequential file is written, as SAS writes with its tape
@@ -112,6 +113,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
+  bit32_given <- !missing(bit32)
   if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
   has_ext <- endsWith(tolower(filepath), if (sequential) ".sas7sdat" else ".sas7bdat")
   stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
@@ -149,9 +151,11 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       dataset_label <- attr(dat, "dataset_label")
   }
 
-  if (sequential && platform == "windows" && bit32) stop("use platform = \"windows32\" for 32 bit Windows")
-  if (sequential && platform == "windows32") bit32 <- TRUE
-  windows <- sequential && platform != "linux"
+  # the 4 byte integers of 64 bit Windows are part of the platform, a 32 bit source is no reason
+  if (platform == "windows" && bit32_given && bit32) stop("use platform = \"windows32\" for 32 bit Windows")
+  if (platform == "windows") bit32 <- FALSE
+  if (platform == "windows32") bit32 <- TRUE
+  windows <- platform != "linux"
 
   index_path <- paste0(stem, ".sas7bndx")
   index_wanted <- !missing(indexes)
@@ -159,14 +163,14 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     # indexes of the file, as far as their variables are still there
     indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
     if (length(indexes) && (bit32 || windows || (!sequential && (NROW(dat) == 0 || !has_ext)))) {
-      warning("indexes are only written into 64 bit sas7bdat files with rows")
+      warning("indexes are only written into sas7bdat files of 64 bit Linux with rows")
       indexes <- NULL
     }
   }
   indexes <- as.list(indexes)
   if (length(indexes)) {
     if (bit32) stop("indexes are only supported for 64 bit files")
-    if (windows) stop("indexes of sequential files are only supported for Linux")
+    if (windows) stop("indexes are only supported for Linux")
     if (!sequential && !has_ext) stop("indexes need a file with the extension .sas7bdat")
     if (!sequential && NROW(dat) == 0) stop("indexes need at least one row")
     if (!all(vapply(indexes, function(x) is.character(x) && length(x) > 0 && !anyDuplicated(x), NA)))

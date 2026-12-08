@@ -79,15 +79,16 @@ The labels are written into a format catalog next to the data set, with the exte
 error. Columns named in \code{formats} are not changed. The catalog is not password protected.
 To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
 
-\item{platform}{the platform the catalog is written for, see \code{\link[=write_cat]{write_cat()}}. For
-sequential files also the platform of the data set: \code{"windows"} writes it for 64 bit
-Windows, \code{"windows32"} for 32 bit Windows. Other files are always written for Linux.}
+\item{platform}{the platform the data set and the catalog are written for:
+\code{"linux"}, \code{"windows"} for 64 bit Windows or \code{"windows32"} for 32 bit Windows, see
+also \code{\link[=write_cat]{write_cat()}}. 64 bit Windows stores the integers of data sets with 4 bytes, as
+32 bit platforms do.}
 
 \item{indexes}{optional indexes of the data set, a list of variable names, e.g.
 \code{list("id", gi = c("grp", "id"))}. A composite index of several variables needs a
 name. The indexes are written into a file next to the data set, with the extension
 \code{.sas7bndx}. SAS uses them on 64 bit Linux, other platforms do not use indexes of
-Linux files. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
+Linux files. Indexes are only written for 64 bit Linux. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
 a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing index file of the data
 set is removed if the new one has no indexes.}
 
