@@ -19,7 +19,7 @@ write.sas() is the same function as write_sas()."><!-- mathjax --><script src="h
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.3</span>
       </span>
     </div>
 
@@ -75,7 +75,8 @@ and other software. Some older SAS releases cannot read these files.</p>
 <span>  catalog <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  platform <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"linux"</span>, <span class="st">"windows"</span>, <span class="st">"windows32"</span><span class="op">)</span>,</span>
 <span>  indexes <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  sequential <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/startsWith.html" class="external-link">endsWith</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/chartr.html" class="external-link">tolower</a></span><span class="op">(</span><span class="va">filepath</span><span class="op">)</span>, <span class="st">".sas7sdat"</span><span class="op">)</span></span>
+<span>  sequential <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/startsWith.html" class="external-link">endsWith</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/chartr.html" class="external-link">tolower</a></span><span class="op">(</span><span class="va">filepath</span><span class="op">)</span>, <span class="st">".sas7sdat"</span><span class="op">)</span>,</span>
+<span>  endian <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"little"</span>, <span class="st">"big"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -190,6 +191,13 @@ with <code>bit32</code> for 32 bit Linux, and for Windows, see <code>platform</c
 only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
 when it copies the data set to a disk library. With <code>catalog</code> the catalog is a sequential one as well,
 with the extension <code>.sas7scat</code>.</p></dd>
+
+
+<dt id="arg-endian">endian<a class="anchor" aria-label="anchor" href="#arg-endian"></a></dt>
+<dd><p>byte order of the file, <code>"little"</code> or <code>"big"</code>. Big endian files are those
+of big endian Unix platforms. They are written with passwords, but readsas does not
+write indexes or catalogs for them. Data read from a big endian file is written big
+endian again.</p></dd>
 
 </dl></div>
     <div id="value">
