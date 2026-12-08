@@ -2160,15 +2160,19 @@ bytes. Other sizes occur, and the page count can be 0 if the header
 could not be updated once the file was written.</p>
 <p>There are no pages. Everything after the header is a single stream,
 cut into blocks of the page size. Offsets below count from the start of
-the stream. Integers and doubles use the byte order of the header,
-integers have 8 bytes unless noted.</p>
+the stream. Integers and doubles use the byte order of the header. A
+word has 8 bytes if byte 32 of the header is <code>'3'</code>, else 4;
+integers have the size of a word unless noted. Byte 36 of the header is
+<code>'3'</code> if the structures are aligned to 8 bytes, else to 4. Of
+the files seen, 64 bit Windows uses 4 byte words aligned to 8 and the 32
+bit platforms 4 byte words aligned to 4.</p>
 <p>The stream is a sequence of items. Most items are a length word
 followed by as many bytes. A length word never spans two blocks: if
-fewer than 8 bytes are left in a block, they are filler and the word
-starts at the beginning of the next block. All other bytes continue from
-one block into the next, including those of rows. After the end marker
-the rest of the last block is filler. Filler is not always zero, SAS can
-leave bytes of earlier blocks there.</p>
+fewer bytes than a word are left in a block, they are filler and the
+word starts at the beginning of the next block. All other bytes continue
+from one block into the next, including those of rows. After the end
+marker the rest of the last block is filler. Filler is not always zero,
+SAS can leave bytes of earlier blocks there.</p>
 <table>
 <colgroup>
 <col style="width: 31%" />
@@ -2183,19 +2187,19 @@ leave bytes of earlier blocks there.</p>
 <tbody>
 <tr class="odd">
 <td>member header</td>
-<td>352 bytes, no length word</td>
+<td>352 bytes, 324 with 4 byte words, no length word</td>
 </tr>
 <tr class="even">
 <td>check value</td>
-<td>8 bytes, no length word, see below</td>
+<td>a word, no length word, see below</td>
 </tr>
 <tr class="odd">
 <td>directory</td>
-<td>length word 56 and 56 bytes</td>
+<td>length word and 7 words</td>
 </tr>
 <tr class="even">
 <td>heap counts</td>
-<td>only in version 301: length word 64 and 8 counts</td>
+<td>only in version 301: length word and 8 words</td>
 </tr>
 <tr class="odd">
 <td>offset tables</td>
@@ -2212,26 +2216,14 @@ leave bytes of earlier blocks there.</p>
 </tr>
 <tr class="even">
 <td>variable records</td>
-<td>one per variable, length word 160 and 160 bytes</td>
-</tr>
-<tr class="odd">
-<td>index declarations</td>
-<td>one per index, see below</td>
-</tr>
-<tr class="even">
-<td>-2</td>
-<td>start of the rows, a word</td>
-</tr>
-<tr class="odd">
-<td>rows</td>
-<td>length word with the row length, then the row</td>
-</tr>
-<tr class="even">
-<td>-1</td>
-<td>end of the rows, a word</td>
+<td>one per variable, length word and 160 bytes, see below</td>
 </tr>
 </tbody>
 </table>
+<p>The column list is missing if its length in the directory is 0. |
+index declarations | one per index, see below | | -2 | start of the
+rows, a word | | rows | length word with the row length, then the row |
+| -1 | end of the rows, a word |</p>
 <p>The number of rows is not stored; the rows are read up to the end
 marker.</p>
 <p>The writer writes a header and blocks of 131072 bytes with the page
@@ -2241,15 +2233,17 @@ in every file, also for a single column. It leaves the list out (length
 0) if a name cannot be hashed, see <a href="#bdat_list">Column
 list</a>.</p>
 <h2 id="sdat_member">Member header</h2>
-<table>
+<table style="width:100%;">
 <colgroup>
 <col style="width: 9%" />
+<col style="width: 16%" />
 <col style="width: 7%" />
-<col style="width: 83%" />
+<col style="width: 67%" />
 </colgroup>
 <thead>
 <tr class="header">
 <th>Offset</th>
+<th>4 byte words</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
@@ -2257,51 +2251,61 @@ list</a>.</p>
 <tbody>
 <tr class="odd">
 <td>0</td>
-<td>8</td>
-<td>352, the size of the member header</td>
+<td>0</td>
+<td>word</td>
+<td>352 or 324, the size of the member header</td>
 </tr>
 <tr class="even">
 <td>8</td>
+<td>4</td>
 <td>16</td>
 <td><code>XOEA</code> and 12 blanks</td>
 </tr>
 <tr class="odd">
 <td>40</td>
-<td>8</td>
+<td>36</td>
+<td>word</td>
 <td>number of variables</td>
 </tr>
 <tr class="even">
 <td>48</td>
-<td>8</td>
+<td>40</td>
+<td>word</td>
 <td>row length</td>
 </tr>
 <tr class="odd">
 <td>56</td>
-<td>8</td>
-<td>361, unknown</td>
+<td>44</td>
+<td>word</td>
+<td>361 or 329, unknown</td>
 </tr>
 <tr class="even">
 <td>64</td>
-<td>8</td>
+<td>48</td>
+<td>word</td>
 <td>version: 301 if the heap counts follow the directory, else 201</td>
 </tr>
 <tr class="odd">
 <td>72</td>
-<td>8</td>
+<td>52</td>
+<td>word</td>
 <td>number of index declarations</td>
 </tr>
 <tr class="even">
 <td>80</td>
-<td>8</td>
+<td>56</td>
+<td>word</td>
 <td>summed length of the index declarations, without length words</td>
 </tr>
 <tr class="odd">
 <td>92</td>
+<td>64</td>
 <td>2</td>
 <td>length of the data set label</td>
 </tr>
 <tr class="even">
 <td>94</td>
+<td>66</td>
 <td></td>
 <td>data set label</td>
 </tr>
@@ -2310,20 +2314,23 @@ list</a>.</p>
 <p>The other bytes are 0. The check value after the member header is the
 creation time of the header (the 8 bytes of the double) XORed with the
 43 words of 8 bytes of the member header from offset 8, in the byte
-order of the file. SAS reports an invalid header if it does not
-match.</p>
+order of the file. With 4 byte words it is the two 4 byte halves of the
+creation time XORed with the 80 words of 4 bytes from offset 4. SAS
+reports an invalid header if it does not match. With 4 byte words, the
+offsets from 52 on follow from the layout; no such file with indexes or
+a data set label was seen.</p>
 <p>SAS writes version 301 if a format or informat name is longer than 8
 bytes; whether other properties lead to it is not known.</p>
 <h2 id="sdat_directory">Directory</h2>
-<p>The 56 bytes after the length word:</p>
+<p>The 7 words after the length word:</p>
 <table>
 <colgroup>
-<col style="width: 9%" />
-<col style="width: 90%" />
+<col style="width: 7%" />
+<col style="width: 92%" />
 </colgroup>
 <thead>
 <tr class="header">
-<th>Offset</th>
+<th>Word</th>
 <th>Content</th>
 </tr>
 </thead>
@@ -2333,27 +2340,27 @@ bytes; whether other properties lead to it is not known.</p>
 <td>number of heaps of the names</td>
 </tr>
 <tr class="even">
-<td>8</td>
+<td>1</td>
 <td>number of heaps of the labels</td>
 </tr>
 <tr class="odd">
-<td>16</td>
+<td>2</td>
 <td>number of labels</td>
 </tr>
 <tr class="even">
-<td>24</td>
-<td>length of the column list</td>
+<td>3</td>
+<td>length of the column list, 0 if there is none</td>
 </tr>
 <tr class="odd">
-<td>32</td>
+<td>4</td>
 <td>length of the longest name</td>
 </tr>
 <tr class="even">
-<td>40</td>
+<td>5</td>
 <td>length of the longest label</td>
 </tr>
 <tr class="odd">
-<td>48</td>
+<td>6</td>
 <td>sum of the lengths of the names</td>
 </tr>
 </tbody>
@@ -2364,10 +2371,10 @@ words which were 0.</p>
 <p>The kinds of strings are, in this order: names, labels, long format
 names, long informat names and the 6 unknown kinds. Every kind with at
 least one heap has an offset table, all tables come before the first
-heap. An offset table is a length word and one 8 byte offset per entry.
-The tables of the names, formats and informats have an entry for every
-variable, -1 for a variable without such a string. The table of the
-labels has an entry for every label, in the order of the variables
+heap. An offset table is a length word and one word per entry, the
+offset. The tables of the names, formats and informats have an entry for
+every variable, -1 for a variable without such a string. The table of
+the labels has an entry for every label, in the order of the variables
 having one.</p>
 <p>A heap is a length word, 1024, and as many bytes:</p>
 <table>
@@ -2391,7 +2398,7 @@ having one.</p>
 </tr>
 <tr class="even">
 <td>8</td>
-<td>8</td>
+<td>word</td>
 <td>number of strings in the heap</td>
 </tr>
 <tr class="odd">
@@ -2401,6 +2408,9 @@ having one.</p>
 </tr>
 </tbody>
 </table>
+<p>With 4 byte words, the number is at 8 if the structures are aligned
+to 8, else at 4. The strings follow it and are padded to a multiple of
+4.</p>
 <p>The entries of a table which are not -1 refer to the strings of the
 heaps of their kind in order: the first entries to the strings of the
 first heap, as many as it holds, the next ones to the second heap, and
@@ -2409,16 +2419,19 @@ word. A string that does not fit into a heap starts the next one. The
 strings are not terminated, their lengths are in the variable
 records.</p>
 <h2 id="sdat_variables">Variable records</h2>
-<p>The 160 bytes after the length word. Unlisted bytes are 0.</p>
-<table>
+<p>The 160 bytes after the length word; with 4 byte words 104 bytes, or
+120 if the structures are aligned to 8. Unlisted bytes are 0.</p>
+<table style="width:100%;">
 <colgroup>
 <col style="width: 9%" />
+<col style="width: 16%" />
 <col style="width: 7%" />
-<col style="width: 83%" />
+<col style="width: 67%" />
 </colgroup>
 <thead>
 <tr class="header">
 <th>Offset</th>
+<th>4 byte words</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
@@ -2426,97 +2439,118 @@ records.</p>
 <tbody>
 <tr class="odd">
 <td>0</td>
+<td>0</td>
 <td>4</td>
 <td><code>NAME</code></td>
 </tr>
 <tr class="even">
 <td>8</td>
 <td>4</td>
+<td>4</td>
 <td>length of a format name longer than 8 bytes, else 0</td>
 </tr>
 <tr class="odd">
 <td>16</td>
+<td>8</td>
 <td>4</td>
 <td>length of an informat name longer than 8 bytes, else 0</td>
 </tr>
 <tr class="even">
 <td>24</td>
+<td>12</td>
 <td>2</td>
 <td>format width</td>
 </tr>
 <tr class="odd">
 <td>26</td>
+<td>14</td>
 <td>2</td>
 <td>format decimals</td>
 </tr>
 <tr class="even">
 <td>28</td>
+<td>16</td>
 <td>2</td>
 <td>informat width</td>
 </tr>
 <tr class="odd">
 <td>30</td>
+<td>18</td>
 <td>2</td>
 <td>informat decimals</td>
 </tr>
 <tr class="even">
 <td>40</td>
+<td>28</td>
 <td>4</td>
 <td><code>0x1c0</code> if the name has at most 8 bytes, else
 <code>0x180</code></td>
 </tr>
 <tr class="odd">
 <td>48</td>
-<td>8</td>
+<td>32</td>
+<td>word</td>
 <td>offset in the row</td>
 </tr>
 <tr class="even">
 <td>56</td>
+<td>36</td>
 <td>4</td>
 <td>width</td>
 </tr>
 <tr class="odd">
 <td>60</td>
+<td>40</td>
 <td>4</td>
 <td>width</td>
 </tr>
 <tr class="even">
 <td>64</td>
+<td>44</td>
 <td>2</td>
 <td>length of the name</td>
 </tr>
 <tr class="odd">
 <td>66</td>
+<td>46</td>
 <td>2</td>
 <td>length of the label</td>
 </tr>
 <tr class="even">
 <td>68</td>
+<td>48</td>
 <td>8</td>
 <td>format name, padded with blanks, nul bytes for a longer name</td>
 </tr>
 <tr class="odd">
 <td>76</td>
+<td>56</td>
 <td>8</td>
 <td>informat name, padded with blanks, nul bytes for a longer name</td>
 </tr>
 <tr class="even">
 <td>84</td>
+<td>64</td>
 <td>1</td>
 <td>type: 1 numeric, 2 character</td>
 </tr>
 <tr class="odd">
 <td>86</td>
+<td></td>
 <td>1</td>
 <td>1 if the variable has a simple index, else 0</td>
 </tr>
 <tr class="even">
 <td>136</td>
+<td>92 or 104</td>
 <td>4</td>
-<td>number of the variable, counting from 1</td>
+<td>number of the variable, counting from 1; 104 if aligned to 8</td>
 </tr>
 </tbody>
 </table>
+<p>With 4 byte words, the offsets 4 and 8 follow from the layout, no
+long format or informat names were seen, and the place of the index flag
+is not known.</p>
 <p>Rows are stored as in <a href="#bdat_rows">uncompressed data
 sets</a>, without deleted rows.</p>
 <h2 id="sdat_index">Index declarations</h2>
