@@ -19,7 +19,7 @@ write.sas() is the same function as write_sas()."><!-- mathjax --><script src="h
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.1</span>
       </span>
     </div>
 
@@ -46,7 +46,7 @@ write.sas() is the same function as write_sas()."><!-- mathjax --><script src="h
   <div class="col-md-9 contents">
     <div class="page-header">
     <h1>Write a SAS data set</h1>
-    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/0.12/R/writesas.R" class="external-link"><code>R/writesas.R</code></a></small>
+    <small class="dont-index">Source: <a href="https://github.com/JanMarvin/readsas/blob/main/R/writesas.R" class="external-link"><code>R/writesas.R</code></a></small>
     <div class="hidden name"><code>write_sas.Rd</code></div>
     </div>
 
@@ -166,7 +166,9 @@ To use it, SAS needs e.g. <code>options fmtsearch=(libref.filename);</code>.</p>
 
 
 <dt id="arg-platform">platform<a class="anchor" aria-label="anchor" href="#arg-platform"></a></dt>
-<dd><p>the platform the catalog is written for, see <code><a href="write_cat.html">write_cat()</a></code></p></dd>
+<dd><p>the platform the catalog is written for, see <code><a href="write_cat.html">write_cat()</a></code>. For
+sequential files also the platform of the data set: <code>"windows"</code> writes it for 64 bit
+Windows, <code>"windows32"</code> for 32 bit Windows. Other files are always written for Linux.</p></dd>
 
 
 <dt id="arg-indexes">indexes<a class="anchor" aria-label="anchor" href="#arg-indexes"></a></dt>
@@ -182,9 +184,10 @@ set is removed if the new one has no indexes.</p></dd>
 <dt id="arg-sequential">sequential<a class="anchor" aria-label="anchor" href="#arg-sequential"></a></dt>
 <dd><p>if <code>TRUE</code> a sequential file is written, as SAS writes with its tape
 engine (<code>V9TAPE</code>). It is the default for the extension <code>.sas7sdat</code>. Such files are read
-from the start to the end. They are not compressed and only written for 64 bit Linux.
-Indexes are not written, only their declarations: SAS creates the indexes when it copies
-the data set to a disk library. With <code>catalog</code> the catalog is a sequential one as well,
+from the start to the end. They are not compressed. They are written for 64 bit Linux,
+with <code>bit32</code> for 32 bit Linux, and for Windows, see <code>platform</code>. Indexes are not written,
+only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
+when it copies the data set to a disk library. With <code>catalog</code> the catalog is a sequential one as well,
 with the extension <code>.sas7scat</code>.</p></dd>
 
 </dl></div>
