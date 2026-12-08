@@ -1108,13 +1108,23 @@ test_that("generated format names use up to 32 bytes", {
   unlink(c(fil, sub(".sas7bdat", ".sas7bcat", fil, fixed = TRUE)))
 })
 
+# names and labels in several heaps, a long format and informat name, as in a file of SAS
+seq_wide <- as.data.frame(as.list(as.numeric(1:300)), col.names = paste0("v", 1:300))
+seq_wide$x <- 0
+seq_wide$j <- 1
+seq_wide_file <- tempfile(fileext = ".sas7bdat")
+suppressWarnings(write_sas(seq_wide, seq_wide_file, formats = c(x = "LONGFORMATNAME."),
+  varlabels = c(sprintf("a fairly long label for variable number %d to fill the string heap", 1:300), "", "")))
+seq_wide <- read_sas(seq_wide_file)
+attr(seq_wide, "informats")[301] <- "LONGINFORMATNAME."
+unlink(seq_wide_file)
+
 test_that("sequential files are written", {
   dir <- tempfile()
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE))
 
-  fl <- system.file("extdata", "wide.sas7sdat", package = "readsas")
-  dat <- read_sas(fl)
+  dat <- seq_wide
   tmp <- file.path(dir, "wide.sas7sdat")
   expect_warning(write_sas(dat, tmp), "LONGFORMATNAME")
   got <- read_sas(tmp)
@@ -1249,7 +1259,7 @@ test_that("sequential files of 32 bit SAS and of Windows are written", {
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE))
 
-  wide <- read_sas(system.file("extdata", "wide.sas7sdat", package = "readsas"))
+  wide <- seq_wide
   n <- 20000
   big <- data.frame(c = sprintf("%020d", seq_len(n)), i = seq_len(n) + 0.5)
 
@@ -1283,17 +1293,26 @@ test_that("sequential files of 32 bit SAS and of Windows are written", {
 })
 
 test_that("sequential catalogs are read and written", {
-  fl <- system.file("extdata", "formats.sas7scat", package = "readsas")
-  cat <- read_cat(fl)
-  expect_equal(cat$LONGFORMATNAME$label, c("zero", "one"))
-  expect_equal(attr(cat, "informats")$LONGINFORMATNAME$start, c("a", "b"))
+  cat <- list(LONGFORMATNAME = data.frame(start = 0:1, label = c("zero", "one")),
+              "$CHR" = data.frame(start = c("a", "b"), label = c("first", "second")))
 
   tmp <- tempfile(fileext = ".sas7scat")
   on.exit(unlink(tmp))
   write_cat(cat, tmp)
   got <- read_cat(tmp)
-  expect_equal(got$LONGFORMATNAME, cat$LONGFORMATNAME)
+  expect_equal(got$LONGFORMATNAME$label, c("zero", "one"))
+  expect_equal(got[["$CHR"]]$label, c("first", "second"))
   expect_error(write_cat(cat, tmp, platform = "windows"), "only written for linux")
+
+  # a catalog of SAS, not part of the package
+  fl <- test_path("..", "fixtures", "formats.sas7scat")
+  skip_if_not(file.exists(fl), "the files written by SAS are not available")
+  cat <- read_cat(fl)
+  expect_equal(cat$LONGFORMATNAME$label, c("zero", "one"))
+  expect_equal(attr(cat, "informats")$LONGINFORMATNAME$start, c("a", "b"))
+  write_cat(cat, tmp)
+  got <- read_cat(tmp)
+  expect_equal(got$LONGFORMATNAME, cat$LONGFORMATNAME)
 })
 
 test_that("notsorted formats keep their order", {
@@ -1319,7 +1338,10 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   keep <- c("formats", "informats", "labels", "colwidth", "vartyps", "dataset_label", "encoding")
 
   # compression of the source is not carried over to a sequential file
-  dat <- read_sas(system.file("extdata", "compression_char.sas7bdat", package = "readsas"))
+  fil <- file.path(dir, "compressed.sas7bdat")
+  write_sas(data.frame(s = strrep(c("a", "b"), 50), x = 1:2), fil, compress = 1)
+  dat <- read_sas(fil)
+  expect_equal(attr(dat, "compression"), "SASYZCRL")
   tmp <- file.path(dir, "compressed.sas7sdat")
   write_sas(dat, tmp)
   got <- read_sas(tmp)
@@ -1339,8 +1361,16 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   expect_equal(got, sh, ignore_attr = TRUE)
   expect_equal(attr(got, "colwidth"), c(3L, 4L, 8L))
 
-  # the blocks of sequential files do not become pages of a data set
-  dat <- read_sas(system.file("extdata", "idx.sas7sdat", package = "readsas"))
+  # the blocks of sequential files do not become pages of a data set. A sequential file
+  # with the declaration of an index, which is written for a data set
+  car <- data.frame(name = rownames(mtcars), mtcars)
+  tmp <- file.path(dir, "idx.sas7sdat")
+  write_sas(car, tmp, indexes = list("cyl"))
+  dat <- read_sas(tmp)
+  indexes <- list("cyl")
+  names(indexes) <- ""
+  expect_identical(attr(dat, "indexes"), indexes)
+  expect_equal(read_sas(tmp, where = list(cyl = 4, am = 1))$name, car$name[car$cyl == 4 & car$am == 1])
   attr(dat, "headersize") <- 512L
   attr(dat, "pagesize") <- 512L
   tmp <- file.path(dir, "idx.sas7bdat")
