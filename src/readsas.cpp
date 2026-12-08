@@ -41,6 +41,7 @@ struct Target {
   R_xlen_t col = 0;
   double* numbers = nullptr; // numeric columns
   int* missing = nullptr;    // type of the missing values of numeric columns, if requested
+  bool windows = false;      // the missing values have the tags of Windows
   SEXP strings = R_NilValue; // character columns
 };
 
@@ -75,8 +76,9 @@ static void parse_number(const char* row, Target const& target, R_xlen_t i,
   // #nocov end
 
   if (std::isnan(val_d)) {
-    target.numbers[i] = check_na(val_d, convert);
-    if (target.missing != nullptr && std::isnan(target.numbers[i])) target.missing[i] = missing_type(val_d);
+    target.numbers[i] = check_na(val_d, convert, target.windows);
+    if (target.missing != nullptr && std::isnan(target.numbers[i]))
+      target.missing[i] = missing_type(val_d, target.windows);
   } else {
     target.numbers[i] = val_d;
   }
@@ -96,8 +98,8 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
       std::memcpy(&val_d, row, sizeof(val_d));
       R_xlen_t const k = i + static_cast<R_xlen_t>(r);
       if (std::isnan(val_d)) {
-        numbers[k] = check_na(val_d, convert);
-        if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d);
+        numbers[k] = check_na(val_d, convert, target.windows);
+        if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d, target.windows);
       } else {
         numbers[k] = val_d;
       }
@@ -120,7 +122,13 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
       }
       double val_d = 0.0;
       std::memcpy(&val_d, bytes, sizeof(val_d));
-      numbers[i + static_cast<R_xlen_t>(r)] = std::isnan(val_d) ? check_na(val_d, convert) : val_d;
+      R_xlen_t const k = i + static_cast<R_xlen_t>(r);
+      if (std::isnan(val_d)) {
+        numbers[k] = check_na(val_d, convert, target.windows);
+        if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d, target.windows);
+      } else {
+        numbers[k] = val_d;
+      }
     }
     return;
   }
@@ -2759,6 +2767,7 @@ Rcpp::List readsas(const char * filePath,
       continue;
 
     Target target;
+    target.windows = PLATFORM == 50;
     target.col = static_cast<R_xlen_t>(cvec[ord]);
     target.len = static_cast<size_t>(column_bytes(wid, typ));
     target.pos = target.len > 0 ? static_cast<size_t>(coloffset.at(ord)) : 0;

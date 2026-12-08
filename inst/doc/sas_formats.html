@@ -1502,9 +1502,14 @@ significant bytes.</li>
 its tag: <code>FF</code> is <code>._</code>, <code>FE</code> is
 <code>.</code>, <code>FD</code> to <code>E4</code> are <code>.A</code>
 to <code>.Z</code> (so <code>F5</code> is <code>.I</code> and
-<code>F1</code> is <code>.M</code>). The lower bytes are 0. The writer
-writes <code>.</code> for NaN, <code>.I</code> for +Inf and
-<code>.M</code> for -Inf.</li>
+<code>F1</code> is <code>.M</code>). The lower bytes are 0. Files of
+Windows (byte 39 of the header <code>'2'</code>) store the complement of
+the character instead: <code>D1</code> is <code>.</code>,
+<code>D2</code> is <code>._</code>, <code>BE</code> to <code>A5</code>
+are <code>.A</code> to <code>.Z</code> (<code>B6</code> is
+<code>.I</code>, <code>B2</code> is <code>.M</code>). The writer writes
+<code>.</code> for NaN, <code>.I</code> for +Inf and <code>.M</code> for
+-Inf.</li>
 <li>Character values are padded with blanks, a blank value is
 missing.</li>
 <li>Dates are days since 1960-01-01, datetimes and times seconds. Only
@@ -2229,9 +2234,12 @@ marker.</p>
 <p>The writer writes a header and blocks of 131072 bytes with the page
 count, the data set name as 32 blanks followed by zeros, the columns of
 a row in their order without padding, as SAS does, and the column list
-in every file, also for a single column. It leaves the list out (length
-0) if a name cannot be hashed, see <a href="#bdat_list">Column
-list</a>.</p>
+in every file with 8 byte words, also for a single column. It leaves the
+list out (length 0) if a name cannot be hashed, see <a
+href="#bdat_list">Column list</a>, and in files with 4 byte words, as
+SAS does when it writes them with <code>OUTREP=</code>. Files of Windows
+get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
+16 at byte 73, as SAS writes them.</p>
 <h2 id="sdat_member">Member header</h2>
 <table style="width:100%;">
 <colgroup>

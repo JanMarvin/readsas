@@ -515,7 +515,10 @@ if there is one.
 - Missing values are NaNs. A NaN whose two most significant bytes are `FFFF` is a
   SAS missing value, the third byte from the top is its tag: `FF` is `._`, `FE` is
   `.`, `FD` to `E4` are `.A` to `.Z` (so `F5` is `.I` and `F1` is `.M`). The lower
-  bytes are 0. The writer writes `.` for NaN, `.I` for +Inf and `.M` for -Inf.
+  bytes are 0. Files of Windows (byte 39 of the header `'2'`) store the complement of
+  the character instead: `D1` is `.`, `D2` is `._`, `BE` to `A5` are `.A` to `.Z`
+  (`B6` is `.I`, `B2` is `.M`). The writer writes `.` for NaN, `.I` for +Inf and `.M`
+  for -Inf.
 - Character values are padded with blanks, a blank value is missing.
 - Dates are days since 1960-01-01, datetimes and times seconds. Only the format
   of the column tells them apart from other numbers.
@@ -824,8 +827,11 @@ The number of rows is not stored; the rows are read up to the end marker.
 
 The writer writes a header and blocks of 131072 bytes with the page count, the data
 set name as 32 blanks followed by zeros, the columns of a row in their order without
-padding, as SAS does, and the column list in every file, also for a single column. It leaves the
-list out (length 0) if a name cannot be hashed, see [Column list](#bdat_list).
+padding, as SAS does, and the column list in every file with 8 byte words, also for a
+single column. It leaves the list out (length 0) if a name cannot be hashed, see
+[Column list](#bdat_list), and in files with 4 byte words, as SAS does when it writes
+them with `OUTREP=`. Files of Windows get the platform `'2'` at byte 39, 4 at
+bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 
 
 ## Member header {#sdat_member}

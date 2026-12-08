@@ -79,7 +79,9 @@ The labels are written into a format catalog next to the data set, with the exte
 error. Columns named in \code{formats} are not changed. The catalog is not password protected.
 To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
 
-\item{platform}{the platform the catalog is written for, see \code{\link[=write_cat]{write_cat()}}}
+\item{platform}{the platform the catalog is written for, see \code{\link[=write_cat]{write_cat()}}. For
+sequential files also the platform of the data set: \code{"windows"} writes it for 64 bit
+Windows, \code{"windows32"} for 32 bit Windows. Other files are always written for Linux.}
 
 \item{indexes}{optional indexes of the data set, a list of variable names, e.g.
 \code{list("id", gi = c("grp", "id"))}. A composite index of several variables needs a
@@ -91,9 +93,10 @@ set is removed if the new one has no indexes.}
 
 \item{sequential}{if \code{TRUE} a sequential file is written, as SAS writes with its tape
 engine (\code{V9TAPE}). It is the default for the extension \code{.sas7sdat}. Such files are read
-from the start to the end. They are not compressed and only written for 64 bit Linux.
-Indexes are not written, only their declarations: SAS creates the indexes when it copies
-the data set to a disk library. With \code{catalog} the catalog is a sequential one as well,
+from the start to the end. They are not compressed. They are written for 64 bit Linux,
+with \code{bit32} for 32 bit Linux, and for Windows, see \code{platform}. Indexes are not written,
+only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
+when it copies the data set to a disk library. With \code{catalog} the catalog is a sequential one as well,
 with the extension \code{.sas7scat}.}
 }
 \value{

@@ -486,28 +486,36 @@ inline bool any_keepr(const Rcpp::IntegerVector& rvec, int64_t idx) {
   return std::binary_search(rvec.begin(), rvec.end(), idx);
 }
 
-inline double check_na(double value, bool convert) {
+inline double check_na(double value, bool convert, bool windows) {
   uint64_t bits;
   std::memcpy(&bits, &value, sizeof(bits));
 
   // https://documentation.sas.com/doc/en/imlug/15.2/imlug_r_sect019.htm
   // a SAS missing has the sign, the exponent and the first four bits of the mantissa
-  // set, the next byte is the tag of the missing value
+  // set, the next byte is the tag of the missing value. Files of Windows store the
+  // complement of the character as tag
   if (convert && (bits >> 48) == 0xffff) {
     uint32_t const tag = static_cast<uint32_t>((bits >> 40) & 0xff);
-    if (tag == 0xf5) return R_PosInf; // .I
-    if (tag == 0xf1) return R_NegInf; // .M
+    if (tag == (windows ? 0xb6U : 0xf5U)) return R_PosInf; // .I
+    if (tag == (windows ? 0xb2U : 0xf1U)) return R_NegInf; // .M
   }
 
   // all other missing values are NA
   return NA_REAL;
 }
 
-// 0 is `.`, 1 to 26 are `.A` to `.Z` and 27 is `._`
-inline int missing_type(double value) {
+// 0 is `.`, 1 to 26 are `.A` to `.Z` and 27 is `._`. Linux numbers them, `.` is
+// 0xfe, `.A` to `.Z` are 0xfd to 0xe4, `._` is 0xff. Windows stores the complement
+// of the character, `.` is 0xd1, `.A` to `.Z` are 0xbe to 0xa5, `._` is 0xd2
+inline int missing_type(double value, bool windows) {
   uint64_t bits;
   std::memcpy(&bits, &value, sizeof(bits));
   uint32_t const tag = static_cast<uint32_t>((bits >> 40) & 0xff);
+  if (windows) {
+    if (tag == 0xd2) return 27;
+    if (tag <= 0xbe && tag >= 0xa5) return static_cast<int>(0xbe - tag) + 1;
+    return 0;
+  }
   if (tag == 0xff) return 27;
   if (tag <= 0xfd && tag >= 0xe4) return static_cast<int>(0xfd - tag) + 1;
   return 0;
