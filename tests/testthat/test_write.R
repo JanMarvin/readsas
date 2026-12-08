@@ -1134,6 +1134,17 @@ test_that("sequential files are written", {
   expect_equal(attr(got, "dataset_label"), "rows over several blocks")
   expect_equal(attr(got, "formats"), c("", "DOLLAR8.2"))
 
+  # the end marker is not in the last block: every length word is read
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  writeBin(c(raw_file, raw(131072)), tmp)
+  expect_equal(read_sas(tmp), got)
+  expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+  # a file cut within the rows, with a page count of 0 as SAS writes it into a stream
+  cut <- raw_file[seq_len(131072 * 3 + 1000)]
+  cut[209:216] <- as.raw(0)
+  writeBin(cut, tmp)
+  expect_error(read_sas(tmp), "invalid row in the sequential file")
+
   # factors, a sequential catalog and declarations of indexes
   dat <- data.frame(id = 1:3, sex = factor(c("m", "f", "m")), s = c("a", "b", "c"))
   tmp <- file.path(dir, "fac.sas7sdat")
@@ -1152,8 +1163,85 @@ test_that("sequential files are written", {
   expect_equal(dim(read_sas(tmp)), c(0L, 1L))
 
   expect_error(write_sas(dat, tmp, compress = 1), "not compressed")
-  expect_error(write_sas(dat, tmp, bit32 = TRUE), "64 bit")
+  expect_error(write_sas(dat, tmp, bit32 = TRUE, indexes = list("id")), "64 bit")
+  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "Linux")
+  expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
   expect_error(write_sas(dat, tmp, sequential = NA), "TRUE or FALSE")
+})
+
+test_that("missing values keep their kind on Linux and Windows", {
+  tmp <- tempfile(fileext = ".sas7sdat")
+  on.exit(unlink(tmp))
+
+  # .A and ._ with the tags of Linux
+  a <- readBin(as.raw(c(0, 0, 0, 0, 0, 0xfd, 0xff, 0xff)), "double", endian = "little")
+  u <- readBin(as.raw(c(0, 0, 0, 0, 0, 0xff, 0xff, 0xff)), "double", endian = "little")
+  dat <- data.frame(x = c(1, NA, Inf, -Inf, a, u))
+
+  # Linux numbers the tags, Windows stores the complement of the character
+  tags <- list(linux = c(0xfe, 0xf5, 0xf1, 0xfd, 0xff), windows = c(0xd1, 0xb6, 0xb2, 0xbe, 0xd2),
+               windows32 = c(0xd1, 0xb6, 0xb2, 0xbe, 0xd2))
+  for (platform in names(tags)) {
+    write_sas(dat, tmp, platform = platform)
+    raw_file <- readBin(tmp, "raw", file.size(tmp))
+    for (tag in tags[[platform]]) {
+      value <- as.raw(c(0, 0, 0, 0, 0, tag, 0xff, 0xff))
+      found <- vapply(seq_len(length(raw_file) - 7L), function(i) identical(raw_file[i:(i + 7L)], value), NA)
+      expect_true(any(found))
+    }
+
+    got <- read_sas(tmp, convert = TRUE, missing.type = TRUE)
+    expect_equal(got$x, c(1, NA, Inf, -Inf, NA, NA))
+    expect_equal(attr(got, "missing")$x, c(NA, 0L, NA, NA, 1L, 27L))
+  }
+
+  # numbers of 3 bytes keep the kind as well, .I and .M are 9 and 13
+  short <- read_sas(tmp)
+  short$x <- dat$x
+  attr(short, "colwidth") <- 3L
+  fil <- tempfile(fileext = ".sas7bdat")
+  on.exit(unlink(fil), add = TRUE)
+  write_sas(short, fil)
+  got <- read_sas(fil, missing.type = TRUE)
+  expect_equal(attr(got, "missing")$x, c(NA, 0L, 9L, 13L, 1L, 27L))
+})
+
+test_that("sequential files of 32 bit SAS and of Windows are written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+
+  wide <- read_sas(system.file("extdata", "wide.sas7sdat", package = "readsas"))
+  n <- 20000
+  big <- data.frame(c = sprintf("%020d", seq_len(n)), i = seq_len(n) + 0.5)
+
+  # 4 byte words; 64 bit Windows aligns to 8 bytes, the 32 bit platforms to 4
+  layouts <- list(
+    linux32 = list(platform = "linux", bit32 = TRUE, bytes = c(0x22, 0x32, 0x22, 0x31)),
+    windows = list(platform = "windows", bit32 = FALSE, bytes = c(0x22, 0x33, 0x33, 0x32)),
+    windows32 = list(platform = "windows32", bit32 = FALSE, bytes = c(0x22, 0x32, 0x22, 0x32))
+  )
+  for (layout in names(layouts)) {
+    x <- layouts[[layout]]
+
+    # names, labels and long format names in several heaps
+    tmp <- file.path(dir, paste0(layout, ".sas7sdat"))
+    expect_warning(write_sas(wide, tmp, platform = x$platform, bit32 = x$bit32), "LONGFORMATNAME")
+    expect_equal(as.integer(readBin(tmp, "raw", 40)[c(33, 36, 37, 40)]), x$bytes)
+    got <- read_sas(tmp)
+    expect_true(attr(got, "bit32"))
+    expect_equal(got, wide, ignore_attr = TRUE)
+    for (a in c("labels", "formats", "informats"))
+      expect_identical(attr(got, a), attr(wide, a))
+
+    # length words never span two blocks
+    tmp <- file.path(dir, paste0(layout, "_big.sas7sdat"))
+    write_sas(big, tmp, platform = x$platform, bit32 = x$bit32, dataset_label = "several blocks")
+    got <- read_sas(tmp)
+    expect_equal(got, big, ignore_attr = TRUE)
+    expect_equal(attr(got, "dataset_label"), "several blocks")
+    expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+  }
 })
 
 test_that("sequential catalogs are read and written", {

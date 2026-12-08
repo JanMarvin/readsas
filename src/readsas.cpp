@@ -41,6 +41,7 @@ struct Target {
   R_xlen_t col = 0;
   double* numbers = nullptr; // numeric columns
   int* missing = nullptr;    // type of the missing values of numeric columns, if requested
+  bool windows = false;      // the missing values have the tags of Windows
   SEXP strings = R_NilValue; // character columns
 };
 
@@ -75,8 +76,9 @@ static void parse_number(const char* row, Target const& target, R_xlen_t i,
   // #nocov end
 
   if (std::isnan(val_d)) {
-    target.numbers[i] = check_na(val_d, convert);
-    if (target.missing != nullptr && std::isnan(target.numbers[i])) target.missing[i] = missing_type(val_d);
+    target.numbers[i] = check_na(val_d, convert, target.windows);
+    if (target.missing != nullptr && std::isnan(target.numbers[i]))
+      target.missing[i] = missing_type(val_d, target.windows);
   } else {
     target.numbers[i] = val_d;
   }
@@ -96,8 +98,8 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
       std::memcpy(&val_d, row, sizeof(val_d));
       R_xlen_t const k = i + static_cast<R_xlen_t>(r);
       if (std::isnan(val_d)) {
-        numbers[k] = check_na(val_d, convert);
-        if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d);
+        numbers[k] = check_na(val_d, convert, target.windows);
+        if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d, target.windows);
       } else {
         numbers[k] = val_d;
       }
@@ -120,7 +122,13 @@ static void parse_numbers(const char* rows, size_t width, size_t count, Target c
       }
       double val_d = 0.0;
       std::memcpy(&val_d, bytes, sizeof(val_d));
-      numbers[i + static_cast<R_xlen_t>(r)] = std::isnan(val_d) ? check_na(val_d, convert) : val_d;
+      R_xlen_t const k = i + static_cast<R_xlen_t>(r);
+      if (std::isnan(val_d)) {
+        numbers[k] = check_na(val_d, convert, target.windows);
+        if (target.missing != nullptr && std::isnan(numbers[k])) target.missing[k] = missing_type(val_d, target.windows);
+      } else {
+        numbers[k] = val_d;
+      }
     }
     return;
   }
@@ -403,8 +411,10 @@ Rcpp::List readsas(const char * filePath,
 
   if (debug) Rcpp::Rcout << " ---- block ---- " << sas.tellg()  << std::endl;
   /* begin block of 4 ----------------------------------------------------- */
-  unk8 = readbin(unk8, sas, 0);
-  if (debug) Rprintf("%d\n", unk8);
+  // byte 36 is '3' if the structures of sequential files are aligned to 8 bytes
+  int8_t ALIGN_CHECKER3 = 0;
+  ALIGN_CHECKER3 = readbin(ALIGN_CHECKER3, sas, 0);
+  if (debug) Rprintf("ALIGN_CHECKER3: %d\n", ALIGN_CHECKER3);
   ENDIANNESS = readbin(ENDIANNESS, sas, 0);
   if (debug) Rprintf("ENDIANNESS: %d \n", ENDIANNESS);
   if (ENDIANNESS == 0) swapit = 1;
@@ -587,7 +597,9 @@ Rcpp::List readsas(const char * filePath,
   // #nocov end
 
   uint64_t const filesize = static_cast<uint64_t>(static_cast<std::streamoff>(sas_size));
-  if (pagecount < 0 || headersize > filesize ||
+  if (headersize > filesize)
+    Rcpp::stop("the file is incomplete, it is smaller than its header");
+  if (pagecount < 0 ||
       static_cast<uint64_t>(pagecount) > (filesize - headersize + pagesize - 1) / pagesize)
     Rcpp::stop("pagecount does not match the file size");
 
@@ -740,14 +752,15 @@ Rcpp::List readsas(const char * filePath,
 
   /* Sequential files (written by the tape engine) have no
    * pages. After the header follows a single stream, cut into blocks of the page
-   * size. A length word never spans two blocks: if fewer than 8 bytes are left in
-   * a block, the word starts in the next one. Everything else continues across
-   * the blocks. The page count can be 0.
+   * size. Words have 8 bytes in files with 8 byte integers, otherwise 4. A length
+   * word never spans two blocks: if fewer bytes are left in a block, the word
+   * starts in the next one. Everything else continues across the blocks. The page
+   * count can be 0.
    */
   if (sequential) {
 
-    if (u64 != 4)
-      Rcpp::stop("sequential files of 32 bit SAS are not supported");
+    uint64_t const wordsize = u64 == 4 ? 8 : 4;
+    uint64_t const alignment = ALIGN_CHECKER3 == 51 ? 8 : 4;
 
     uint64_t const stream_size = filesize - headersize;
     std::string block;
@@ -781,13 +794,30 @@ Rcpp::List readsas(const char * filePath,
 
     // a length word, at is moved behind it
     auto word = [&](uint64_t& at) {
-      if (pagesize - at % pagesize < 8)
+      if (pagesize - at % pagesize < wordsize)
         at += pagesize - at % pagesize;
       int64_t value = 0;
-      fetch(at, reinterpret_cast<char*>(&value), sizeof(value));
-      at += sizeof(value);
-      if (swapit) value = swap_endian(value);
+      if (wordsize == 8) {
+        fetch(at, reinterpret_cast<char*>(&value), sizeof(value));
+        if (swapit) value = swap_endian(value);
+      } else {
+        int32_t value32 = 0;
+        fetch(at, reinterpret_cast<char*>(&value32), sizeof(value32));
+        if (swapit) value32 = swap_endian(value32);
+        value = value32;
+      }
+      at += wordsize;
       return value;
+    };
+
+    // an integer of the size of a word from a structure of the stream
+    auto number = [&](std::istringstream& in) {
+      if (wordsize == 8) {
+        int64_t value = 0;
+        return readbin(value, in, swapit);
+      }
+      int32_t value = 0;
+      return static_cast<int64_t>(readbin(value, in, swapit));
     };
 
     // a length word and the bytes it counts
@@ -801,23 +831,28 @@ Rcpp::List readsas(const char * filePath,
       return bytes;
     };
 
-    /* member header, 352 bytes
-     *   40: number of variables, 48: row length, 64: 201, or 301 if the strings
-     *   table follows the directory, 92: length of the data set label, 94: label
+    /* member header, 352 bytes with 8 byte words, 324 with 4 byte words. With 8
+     * byte words: 32: number of variables, 40: row length, 56: 201, or 301 if the
+     * strings table follows the directory, 84: length of the data set label, 86:
+     * label. With 4 byte words at 32, 36, 44, 60 and 62. The last word is a check
+     * value.
      */
-    std::string member(352, '\0');
-    fetch(0, &member[0], member.size());
+    uint64_t at = 0;
+    std::string const member = item(at);
+    if (member.size() != (wordsize == 8 ? 352 : 324))
+      Rcpp::stop("invalid member header in the sequential file");
     std::istringstream mh(member);
     int64_t nvar = 0, rowlen = 0, version = 0;
-    mh.seekg(40);
-    nvar = readbin(nvar, mh, swapit);
-    rowlen = readbin(rowlen, mh, swapit);
-    mh.seekg(64);
-    version = readbin(version, mh, swapit);
-    mh.seekg(92);
+    mh.seekg(32);
+    nvar = number(mh);
+    rowlen = number(mh);
+    mh.seekg(wordsize == 8 ? 56 : 44);
+    version = number(mh);
+    size_t const dslabel = wordsize == 8 ? 86 : 62;
+    mh.seekg(static_cast<std::streamoff>(dslabel - 2));
     uint16_t dslablen = 0;
     dslablen = readbin(dslablen, mh, swapit);
-    sw = member.substr(94, std::min(static_cast<size_t>(dslablen), member.size() - 94));
+    sw = member.substr(dslabel, std::min(static_cast<size_t>(dslablen), member.size() - dslabel));
 
     // #nocov start
     if (debug)
@@ -834,27 +869,27 @@ Rcpp::List readsas(const char * filePath,
     rowlength = static_cast<uint64_t>(rowlen);
     size_t const ncol = static_cast<size_t>(nvar);
 
-    /* directory: creation time, then [56] with 0: number of name heaps, 8: number
-     * of label heaps, 16: number of labels. In version 301 follow the numbers of
-     * the heaps of 8 additional kinds of strings: long format names, long informat
-     * names and 6 unknown ones. Then one table of 8 byte offsets for each kind with
-     * heaps, in this order, and then the heaps in the same order. A heap holds at
-     * byte 8 the number of its strings. The entries of a table refer to these
-     * strings in order, the offsets count from the start of their heap.
+    /* directory: 7 words, 0: number of name heaps, 1: number of label heaps, 2:
+     * number of labels, 3: length of the column list. In version 301 follow the
+     * numbers of the heaps of 8 additional kinds of strings: long format names,
+     * long informat names and 6 unknown ones. Then one table of offsets (words) for
+     * each kind with heaps, in this order, and then the heaps in the same order. A
+     * heap holds the number of its strings after 8 bytes, or 4 if the structures
+     * are aligned to 4 bytes. The entries of a table refer to these strings in
+     * order, the offsets count from the start of their heap.
      */
-    uint64_t at = 352;
-    word(at);
     std::istringstream fixed(item(at));
     std::vector<int64_t> nheaps(10, 0);
-    int64_t nlabels = 0;
-    nheaps[0] = readbin(nheaps[0], fixed, swapit);
-    nheaps[1] = readbin(nheaps[1], fixed, swapit);
-    nlabels = readbin(nlabels, fixed, swapit);
+    int64_t nlabels = 0, collist = 0;
+    nheaps[0] = number(fixed);
+    nheaps[1] = number(fixed);
+    nlabels = number(fixed);
+    collist = number(fixed);
 
     if (version == 301) {
       std::istringstream counts(item(at));
       for (size_t kind = 2; kind < nheaps.size(); ++kind)
-        nheaps[kind] = readbin(nheaps[kind], counts, swapit);
+        nheaps[kind] = number(counts);
     }
 
     // kinds of strings: 0 names, 1 labels, 2 formats, 3 informats
@@ -866,9 +901,9 @@ Rcpp::List readsas(const char * filePath,
       if (nheaps[kind] == 0) continue;
       std::string const table = item(at);
       std::istringstream entries(table);
-      offsets[kind].resize(table.size() / 8);
+      offsets[kind].resize(table.size() / wordsize);
       for (size_t i = 0; i < offsets[kind].size(); ++i)
-        offsets[kind][i] = readbin(offsets[kind][i], entries, swapit);
+        offsets[kind][i] = number(entries);
     }
     for (size_t kind = 0; kind < nheaps.size(); ++kind) {
       for (int64_t h = 0; h < nheaps[kind]; ++h)
@@ -885,10 +920,10 @@ Rcpp::List readsas(const char * filePath,
         if (offsets[kind][i] < 0) continue;
         while (h < heaps[kind].size()) {
           int64_t count = 0;
-          if (heaps[kind][h].size() >= 16) {
+          if (heaps[kind][h].size() >= alignment + wordsize) {
             std::istringstream heap(heaps[kind][h]);
-            heap.seekg(8);
-            count = readbin(count, heap, swapit);
+            heap.seekg(static_cast<std::streamoff>(alignment));
+            count = number(heap);
           }
           if (used < count) break;
           ++h;
@@ -913,31 +948,35 @@ Rcpp::List readsas(const char * filePath,
     };
 
     // column list, the same as in data sets
-    item(at);
+    if (collist > 0)
+      item(at);
 
-    /* one record of 160 bytes per variable
+    /* one record per variable, 160 bytes with 8 byte words, 120 with 4 byte words
+     * and an alignment to 8 bytes, otherwise 104. With 8 byte words:
      *   0: "NAME", 8: length of a long format name, 16: of a long informat name,
      *   24: format width and decimals, 28: informat width and decimals (16 bit),
      *   48: offset in the row, 56: width, 64: length of the name, 66: of the label,
      *   68: format name, 76: informat name (8 bytes, blank padded), 84: type (1 byte),
      *   86: 1 if the variable has a simple index (1 byte)
+     * With 4 byte words at 4, 8, 12, 16, 32, 36, 44, 46, 48, 56, 64 and 66.
      */
+    size_t const record_size = wordsize == 8 ? 160 : (alignment == 8 ? 120 : 104);
     hasattributes = true;
     size_t label_no = 0;
     for (size_t i = 0; i < ncol; ++i) {
       std::string const record = item(at);
-      if (record.size() < 160 || record.compare(0, 4, "NAME") != 0)
+      if (record.size() < record_size || record.compare(0, 4, "NAME") != 0)
         Rcpp::stop("invalid variable record in the sequential file");
       std::istringstream rec(record);
 
       uint32_t fmtlen = 0, ifmtlen = 0;
-      rec.seekg(8);
+      rec.seekg(static_cast<std::streamoff>(wordsize));
       fmtlen = readbin(fmtlen, rec, swapit);
-      rec.seekg(16);
+      rec.seekg(static_cast<std::streamoff>(2 * wordsize));
       ifmtlen = readbin(ifmtlen, rec, swapit);
 
       int16_t fw = 0, fd = 0, ifw = 0, ifd = 0;
-      rec.seekg(24);
+      rec.seekg(static_cast<std::streamoff>(3 * wordsize));
       fw = readbin(fw, rec, swapit);
       fd = readbin(fd, rec, swapit);
       ifw = readbin(ifw, rec, swapit);
@@ -945,12 +984,12 @@ Rcpp::List readsas(const char * filePath,
 
       int64_t off = 0;
       int32_t wid = 0;
-      rec.seekg(48);
-      off = readbin(off, rec, swapit);
+      rec.seekg(wordsize == 8 ? 48 : 32);
+      off = number(rec);
       wid = readbin(wid, rec, swapit);
 
       uint16_t namelen = 0, lablen = 0;
-      rec.seekg(64);
+      rec.seekg(wordsize == 8 ? 64 : 44);
       namelen = readbin(namelen, rec, swapit);
       lablen = readbin(lablen, rec, swapit);
 
@@ -1035,9 +1074,61 @@ Rcpp::List readsas(const char * filePath,
       seq_indexnames.push_back(ncols == 1 ? std::string() : name);
     }
 
-    // every row is a record of the row length, the rows end with -1. Only the
-    // positions of the selected rows are kept
-    while (!header_only) {
+    /* every row is a record of the row length, the rows end with -1. The positions
+     * of the rows follow from the row length and the block rule, and the end marker
+     * is in the last block. So only the last block is read to find the number of
+     * rows. Only the positions of the selected rows are kept
+     */
+    bool counted = false;
+    if (!header_only) {
+      uint64_t const last_block = (stream_size - 1) / pagesize * pagesize;
+      uint64_t pos = at;
+      int64_t rows = 0;
+      for (;;) {
+        if (pagesize - pos % pagesize < wordsize)
+          pos += pagesize - pos % pagesize;
+        if (pos + wordsize > stream_size)
+          break;
+        if (pos >= last_block) {
+          uint64_t next = pos;
+          int64_t const len = word(next);
+          if (len == -1) {
+            counted = true;
+            break;
+          }
+          if (len != rowlen)
+            break;
+        }
+        pos += wordsize + rowlength;
+        ++rows;
+        if (rows % 1048576 == 0)
+          Rcpp::checkUserInterrupt();
+      }
+
+      if (counted) {
+        pos = at;
+        for (int64_t row = 0; row < rows; ++row) {
+          if (pagesize - pos % pagesize < wordsize)
+            pos += pagesize - pos % pagesize;
+          pos += wordsize;
+          if (!selecting || any_keepr(wanted, row)) {
+            RowRef ref;
+            ref.off = headersize + pos;
+            ref.len = static_cast<uint32_t>(rowlength);
+            rowrefs.push_back(ref);
+          }
+          pos += rowlength;
+        }
+        outrow = rows;
+      }
+      // #nocov start
+      if (debug)
+        Rcpp::Rcout << "rows counted from the last block: " << counted << " " << rows << std::endl;
+      // #nocov end
+    }
+
+    // otherwise every length word is read, this finds the place of an error
+    while (!header_only && !counted) {
       int64_t const len = word(at);
       if (len == -1) break;
       if (len != rowlen || rowlength > stream_size - at)
@@ -2728,6 +2819,7 @@ Rcpp::List readsas(const char * filePath,
       continue;
 
     Target target;
+    target.windows = PLATFORM == 50;
     target.col = static_cast<R_xlen_t>(cvec[ord]);
     target.len = static_cast<size_t>(column_bytes(wid, typ));
     target.pos = target.len > 0 ? static_cast<size_t>(coloffset.at(ord)) : 0;

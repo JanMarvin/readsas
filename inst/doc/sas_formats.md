@@ -515,7 +515,10 @@ if there is one.
 - Missing values are NaNs. A NaN whose two most significant bytes are `FFFF` is a
   SAS missing value, the third byte from the top is its tag: `FF` is `._`, `FE` is
   `.`, `FD` to `E4` are `.A` to `.Z` (so `F5` is `.I` and `F1` is `.M`). The lower
-  bytes are 0. The writer writes `.` for NaN, `.I` for +Inf and `.M` for -Inf.
+  bytes are 0. Files of Windows (byte 39 of the header `'2'`) store the complement of
+  the character instead: `D1` is `.`, `D2` is `._`, `BE` to `A5` are `.A` to `.Z`
+  (`B6` is `.I`, `B2` is `.M`). The writer writes `.` for NaN, `.I` for +Inf and `.M`
+  for -Inf.
 - Character values are padded with blanks, a blank value is missing.
 - Dates are days since 1960-01-01, datetimes and times seconds. Only the format
   of the column tells them apart from other numbers.
@@ -782,64 +785,80 @@ Unix a library of this engine is a directory, its members have the extension
 
 
 The file starts with the [header of a data set](#bdat_header), with two differences:
-byte 15 is `0x70` instead of `0x60`, the data set name is blank and the page mask is
-0. The files seen
-have a header and pages of 131072 bytes. Other sizes occur, and the page count can be
-0 if the header could not be updated once the file was written.
+byte 15 is `0x70` instead of `0x60` and the page mask is 0. The data set name is
+either blank or the member name. Files of SAS 9.4 have a header and pages of 131072
+bytes, files of SAS 9.3 a header of 8192 and pages of 65536 bytes. Other sizes
+occur, and the page count can be 0 if the header could not be updated once the file
+was written.
 
 There are no pages. Everything after the header is a single stream, cut into blocks
 of the page size. Offsets below count from the start of the stream. Integers and
-doubles use the byte order of the header, integers have 8 bytes unless noted.
+doubles use the byte order of the header. A word has 8 bytes if byte 32 of the
+header is `'3'`, else 4; integers have the size of a word unless noted. Byte 36 of
+the header is `'3'` if the structures are aligned to 8 bytes, else to 4. Of the files
+seen, 64 bit Windows uses 4 byte words aligned to 8 and the 32 bit platforms 4 byte
+words aligned to 4.
 
 The stream is a sequence of items. Most items are a length word followed by as many
-bytes. A length word never spans two blocks: if fewer than 8 bytes are left in a
-block, they are filler and the word starts at the beginning of the next block. All
+bytes. A length word never spans two blocks: if fewer bytes than a word are left in
+a block, they are filler and the word starts at the beginning of the next block. All
 other bytes continue from one block into the next, including those of rows. After
-the end marker the rest of the last block is filler.
+the end marker the rest of the last block is filler. Filler is not always zero, SAS
+can leave bytes of earlier blocks there.
 
 | Item                       | Content                                                    |
 |----------------------------|------------------------------------------------------------|
-| member header              | 352 bytes, no length word                                  |
-| check value                | 8 bytes, no length word, see below                         |
-| directory                  | length word 56 and 56 bytes                                |
-| heap counts                | only in version 301: length word 64 and 8 counts           |
+| member header              | 352 bytes, 324 with 4 byte words, no length word           |
+| check value                | a word, no length word, see below                          |
+| directory                  | length word and 7 words                                    |
+| heap counts                | only in version 301: length word and 8 words               |
 | offset tables              | one for each kind of strings with heaps                    |
 | string heaps               | the heaps of each kind, in the order of the tables         |
 | column list                | as in [data sets](#bdat_list), from offset 2 `il` + 8 on   |
-| variable records           | one per variable, length word 160 and 160 bytes            |
+| variable records           | one per variable, length word and 160 bytes, see below     |
+
+The column list is missing if its length in the directory is 0.
 | index declarations         | one per index, see below                                   |
 | -2                         | start of the rows, a word                                  |
 | rows                       | length word with the row length, then the row              |
 | -1                         | end of the rows, a word                                    |
 
-The number of rows is not stored; the rows are read up to the end marker.
+The number of rows is not stored; the rows are read up to the end marker. As all rows
+have the same length, their positions follow from the row length and the block rule,
+and the end marker is in the last block. So the number of rows can be found by reading
+the last block only.
 
 The writer writes a header and blocks of 131072 bytes with the page count, the data
 set name as 32 blanks followed by zeros, the columns of a row in their order without
-padding, as SAS does, and the column list in every file, also for a single column. It leaves the
-list out (length 0) if a name cannot be hashed, see [Column list](#bdat_list).
+padding, as SAS does, and the column list in every file with 8 byte words, also for a
+single column. It leaves the list out (length 0) if a name cannot be hashed, see
+[Column list](#bdat_list), and in files with 4 byte words, as SAS does when it writes
+them with `OUTREP=`. Files of Windows get the platform `'2'` at byte 39, 4 at
+bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 
 
 ## Member header {#sdat_member}
 
 
-| Offset | Size | Content                                                               |
-|--------|------|-----------------------------------------------------------------------|
-| 0      | 8    | 352, the size of the member header                                    |
-| 8      | 16   | `XOEA` and 12 blanks                                                  |
-| 40     | 8    | number of variables                                                   |
-| 48     | 8    | row length                                                            |
-| 56     | 8    | 361, unknown                                                          |
-| 64     | 8    | version: 301 if the heap counts follow the directory, else 201        |
-| 72     | 8    | number of index declarations                                          |
-| 80     | 8    | summed length of the index declarations, without length words         |
-| 92     | 2    | length of the data set label                                          |
-| 94     |      | data set label                                                        |
+| Offset | 4 byte words | Size | Content                                                 |
+|--------|--------------|------|---------------------------------------------------------|
+| 0      | 0            | word | 352 or 324, the size of the member header               |
+| 8      | 4            | 16   | `XOEA` and 12 blanks                                    |
+| 40     | 36           | word | number of variables                                     |
+| 48     | 40           | word | row length                                              |
+| 56     | 44           | word | 361 or 329, unknown                                     |
+| 64     | 48           | word | version: 301 if the heap counts follow the directory, else 201 |
+| 72     | 52           | word | number of index declarations                            |
+| 80     | 56           | word | summed length of the index declarations, without length words |
+| 92     | 64           | 2    | length of the data set label                            |
+| 94     | 66           |      | data set label                                          |
 
 The other bytes are 0. The check value after the member header is the creation time of
 the header (the 8 bytes of the double) XORed with the 43 words of 8 bytes of the member
-header from offset 8, in the byte order of the file. SAS reports an invalid header if
-it does not match.
+header from offset 8, in the byte order of the file. With 4 byte words it is the two 4
+byte halves of the creation time XORed with the 80 words of 4 bytes from offset 4. SAS
+reports an invalid header if it does not match. With 4 byte words, the offsets from 52
+on follow from the layout; no such file with indexes or a data set label was seen.
 
 SAS writes version 301 if a format or informat name is longer
 than 8 bytes; whether other properties lead to it is not known.
@@ -848,17 +867,17 @@ than 8 bytes; whether other properties lead to it is not known.
 ## Directory {#sdat_directory}
 
 
-The 56 bytes after the length word:
+The 7 words after the length word:
 
-| Offset | Content                                                                    |
-|--------|----------------------------------------------------------------------------|
-| 0      | number of heaps of the names                                               |
-| 8      | number of heaps of the labels                                              |
-| 16     | number of labels                                                           |
-| 24     | length of the column list                                                  |
-| 32     | length of the longest name                                                 |
-| 40     | length of the longest label                                                |
-| 48     | sum of the lengths of the names                                            |
+| Word | Content                                                                    |
+|------|----------------------------------------------------------------------------|
+| 0    | number of heaps of the names                                               |
+| 1    | number of heaps of the labels                                              |
+| 2    | number of labels                                                           |
+| 3    | length of the column list, 0 if there is none                              |
+| 4    | length of the longest name                                                 |
+| 5    | length of the longest label                                                |
+| 6    | sum of the lengths of the names                                            |
 
 The heap counts of version 301 are 8 words: the number of heaps of the format names
 longer than 8 bytes, of such informat names, and 6 words which were 0.
@@ -866,7 +885,7 @@ longer than 8 bytes, of such informat names, and 6 words which were 0.
 The kinds of strings are, in this order: names, labels, long format names, long
 informat names and the 6 unknown kinds. Every kind with at least one heap has an
 offset table, all tables come before the first heap. An offset table is a length word
-and one 8 byte offset per entry. The tables of the names, formats and informats have
+and one word per entry, the offset. The tables of the names, formats and informats have
 an entry for every variable, -1 for a variable without such a string. The table of
 the labels has an entry for every label, in the order of the variables having one.
 
@@ -875,8 +894,11 @@ A heap is a length word, 1024, and as many bytes:
 | Offset | Size | Content                                                               |
 |--------|------|-----------------------------------------------------------------------|
 | 0      | 8    | unused, any value                                                     |
-| 8      | 8    | number of strings in the heap                                         |
+| 8      | word | number of strings in the heap                                         |
 | 16     |      | the strings, each padded with nul bytes to a multiple of 8            |
+
+With 4 byte words, the number is at 8 if the structures are aligned to 8, else at 4.
+The strings follow it and are padded to a multiple of 4.
 
 The entries of a table which are not -1 refer to the strings of the heaps of their
 kind in order: the first entries to the strings of the first heap, as many as it
@@ -888,28 +910,32 @@ next one. The strings are not terminated, their lengths are in the variable reco
 ## Variable records {#sdat_variables}
 
 
-The 160 bytes after the length word. Unlisted bytes are 0.
+The 160 bytes after the length word; with 4 byte words 104 bytes, or 120 if the
+structures are aligned to 8. Unlisted bytes are 0.
 
-| Offset | Size | Content                                                               |
-|--------|------|-----------------------------------------------------------------------|
-| 0      | 4    | `NAME`                                                                |
-| 8      | 4    | length of a format name longer than 8 bytes, else 0                   |
-| 16     | 4    | length of an informat name longer than 8 bytes, else 0                |
-| 24     | 2    | format width                                                          |
-| 26     | 2    | format decimals                                                       |
-| 28     | 2    | informat width                                                        |
-| 30     | 2    | informat decimals                                                     |
-| 40     | 4    | `0x1c0` if the name has at most 8 bytes, else `0x180`                 |
-| 48     | 8    | offset in the row                                                     |
-| 56     | 4    | width                                                                 |
-| 60     | 4    | width                                                                 |
-| 64     | 2    | length of the name                                                    |
-| 66     | 2    | length of the label                                                   |
-| 68     | 8    | format name, padded with blanks, nul bytes for a longer name          |
-| 76     | 8    | informat name, padded with blanks, nul bytes for a longer name        |
-| 84     | 1    | type: 1 numeric, 2 character                                          |
-| 86     | 1    | 1 if the variable has a simple index, else 0                          |
-| 136    | 4    | number of the variable, counting from 1                               |
+| Offset | 4 byte words | Size | Content                                                 |
+|--------|--------------|------|---------------------------------------------------------|
+| 0      | 0            | 4    | `NAME`                                                  |
+| 8      | 4            | 4    | length of a format name longer than 8 bytes, else 0     |
+| 16     | 8            | 4    | length of an informat name longer than 8 bytes, else 0  |
+| 24     | 12           | 2    | format width                                            |
+| 26     | 14           | 2    | format decimals                                         |
+| 28     | 16           | 2    | informat width                                          |
+| 30     | 18           | 2    | informat decimals                                       |
+| 40     | 28           | 4    | `0x1c0` if the name has at most 8 bytes, else `0x180`   |
+| 48     | 32           | word | offset in the row                                       |
+| 56     | 36           | 4    | width                                                   |
+| 60     | 40           | 4    | width                                                   |
+| 64     | 44           | 2    | length of the name                                      |
+| 66     | 46           | 2    | length of the label                                     |
+| 68     | 48           | 8    | format name, padded with blanks, nul bytes for a longer name |
+| 76     | 56           | 8    | informat name, padded with blanks, nul bytes for a longer name |
+| 84     | 64           | 1    | type: 1 numeric, 2 character                            |
+| 86     |              | 1    | 1 if the variable has a simple index, else 0            |
+| 136    | 92 or 104    | 4    | number of the variable, counting from 1; 104 if aligned to 8 |
+
+With 4 byte words, the offsets 4 and 8 follow from the layout, no long format or
+informat names were seen, and the place of the index flag is not known.
 
 Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
 
