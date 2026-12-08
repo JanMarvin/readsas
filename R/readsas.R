@@ -567,10 +567,10 @@ file_passwords <- function(filepath) {
   if (length(header) < 312 || !identical(header[13:16], as.raw(c(0xc2, 0xea, 0x81, 0x60))))
     return(rep(NA_real_, 3))
 
-  # 4 bytes of salt, followed by the three passwords XORed with it, as words in
-  # the byte order of the file, byte 38 is 0 for big endian
+  # 4 bytes of salt, followed by the three passwords XORed with it, little endian
+  # words in big endian files as well
   offset <- 288 + 4 * (header[33] == charToRaw("3")) + 4 * (header[36] == charToRaw("3"))
-  place <- if (header[38] == as.raw(0)) 256^(3:0) else 256^(0:3)
+  place <- 256^(0:3)
   salt <- header[offset + 1:4]
   stored <- vapply(1:3, function(i) {
     sum(as.integer(xor(header[offset + 4 * i + 1:4], salt)) * place)

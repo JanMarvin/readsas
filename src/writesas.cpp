@@ -25,8 +25,13 @@
 
 #include "sas.h"
 
+// numbers of big endian files are swapped when they are put into a buffer, set at the
+// start of each file
+static bool put_swapped = false;
+
 template <typename T>
 static void put(std::string &buffer, size_t offset, T value) {
+  if (put_swapped) value = swap_endian(value);
   std::memcpy(&buffer[offset], &value, sizeof(T));
 }
 
@@ -65,8 +70,8 @@ static std::vector<std::string> obs_index(const std::vector<uint64_t> &last_obs,
   };
   auto put_header = [&](std::string &buf, uint32_t number, uint16_t type, size_t entries, size_t used, uint32_t next) {
     put<uint32_t>(buf, 0, page_mask ^ number);
-    put<uint32_t>(buf, po - 2 * il, next);
-    put<uint32_t>(buf, po - il, 1);
+    put_page(buf, po - 2 * il, next);
+    put_page(buf, po - il, 1);
     put<uint16_t>(buf, po, type);
     put<uint16_t>(buf, po + 2, static_cast<uint16_t>(std::min<uint32_t>(pages, 65535)));
     put<uint16_t>(buf, po + 4, static_cast<uint16_t>(entries));
@@ -293,7 +298,8 @@ uint32_t password_hash(const std::string& pw) {
 //' @param indexnames names of the indexes
 //' @param indexpath index file to write, if there are indexes
 //' @param sequential write a sequential file
-//' @param windows write a sequential file of 64 bit Windows, or of 32 bit Windows with bit32
+//' @param windows write a file of 64 bit Windows, or of 32 bit Windows with bit32
+//' @param big_endian write a big endian file
 //' @keywords internal
 //' @noRd
 // [[Rcpp::export]]
@@ -301,12 +307,14 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
               Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath,
-              bool sequential, bool windows) {
+              bool sequential, bool windows, bool big_endian) {
 
+  put_swapped = big_endian;
   uint8_t const encoding = static_cast<uint8_t>(encoding32);
-  // the header of 64 bit files is aligned to 8 bytes. Data sets of 64 bit Windows
-  // have the 4 byte integers of 32 bit files nonetheless
+  // the header of 64 bit files is aligned to 8 bytes, as is the one of 32 bit big endian
+  // files. Data sets of 64 bit Windows have the 4 byte integers of 32 bit files nonetheless
   bool const align4 = bit32;
+  bool const header_align4 = bit32 && !big_endian;
   if (windows && !sequential) bit32 = true;
   uint32_t const k = static_cast<uint32_t>(dat.size());
   uint32_t const n = static_cast<uint32_t>(dat.nrows());
@@ -329,6 +337,14 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     Rcpp::stop("pagesize must be between 1024 and 1048576");
 
   uint32_t const il = bit32 ? 4 : 8;
+  // an integer of il bytes. In little endian files a 32 bit value in its lower half
+  // is the same, not in big endian ones
+  auto put_il = [&](std::string &buf, size_t at, uint64_t value) {
+    if (il == 4)
+      put<uint32_t>(buf, at, static_cast<uint32_t>(value));
+    else
+      put<uint64_t>(buf, at, value);
+  };
   uint32_t const page_header = bit32 ? 24 : 40;
   uint32_t const pointer_size = 3 * il;
   uint32_t const trail = bit32 ? 8 : 12;
@@ -407,6 +423,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
         // shorter numbers keep the most significant bytes
         if (wid == 8)
           put<uint64_t>(buf, at, bits);
+        else if (big_endian)
+          for (size_t b = 0; b < wid; ++b)
+            buf[at + b] = static_cast<char>((bits >> (8 * (7 - b))) & 0xFF);
         else
           for (size_t b = 0; b < wid; ++b)
             buf[at + b] = static_cast<char>((bits >> (8 * (8 - wid + b))) & 0xFF);
@@ -440,6 +459,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       // rows stored as they are must not start like a metadata subheader
       uint64_t head = 0;
       std::memcpy(&head, row.data(), il);
+      if (big_endian)
+        head = il == 8 ? swap_endian(head) : swap_endian(static_cast<uint32_t>(head));
       uint32_t const low = static_cast<uint32_t>(head), high = static_cast<uint32_t>(head >> 32);
       bool const marker = low >= 0xFFFFFFFAU || low == 0xFFFFFC00U || low == 0xFFFFFBFEU ||
         low == 0xF7F7F7F7U || low == 0xF6F6F6F6U;
@@ -525,9 +546,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   // column size
   sh.emplace_back(3 * il, '\0');
   sh_type.push_back(0);
+  // the first four bytes, also in big endian files
   put<uint32_t>(sh.back(), 0, 0xF6F6F6F6U);
-  put<uint32_t>(sh.back(), il, k);
-  put<uint32_t>(sh.back(), 2 * il, static_cast<uint32_t>(index_columns.size()));
+  put_il(sh.back(), il, k);
+  put_il(sh.back(), 2 * il, index_columns.size());
 
   sh.emplace_back(counts_len, '\0');
   sh_type.push_back(0);
@@ -536,8 +558,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   uint16_t max_block = 0;
   for (size_t b = 0; b < text.size(); ++b) {
     std::string block(il + 8 + text[b].size() + trail, '\0');
-    put<uint32_t>(block, 0, 0xFFFFFFFDU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put_il(block, 0, bit32 ? 0xFFFFFFFDU : UINT64_C(0xFFFFFFFFFFFFFFFD));
     uint16_t const block_len = static_cast<uint16_t>(text[b].size() + 8);
     max_block = std::max(max_block, block_len);
     put<uint16_t>(block, il, block_len);
@@ -552,8 +573,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   for (uint32_t from = 0; from < k; from += names_per_block) {
     uint32_t const count = std::min(names_per_block, k - from);
     std::string block(il + 8 + 8 * count + trail, '\0');
-    put<uint32_t>(block, 0, 0xFFFFFFFFU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put_il(block, 0, bit32 ? 0xFFFFFFFFU : UINT64_C(0xFFFFFFFFFFFFFFFF));
     put<uint16_t>(block, il, static_cast<uint16_t>(8 * count + 8));
     for (uint32_t i = 0; i < count; ++i)
       for (uint32_t z = 0; z < 3; ++z)
@@ -569,8 +589,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   for (uint32_t from = 0; from < k; from += attrs_per_block) {
     uint32_t const count = std::min(attrs_per_block, k - from);
     std::string block(il + 8 + attr_size * count + trail, '\0');
-    put<uint32_t>(block, 0, 0xFFFFFFFCU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put_il(block, 0, bit32 ? 0xFFFFFFFCU : UINT64_C(0xFFFFFFFFFFFFFFFC));
     put<uint16_t>(block, il, static_cast<uint16_t>(attr_size * count + 8));
     for (uint32_t i = 0; i < count; ++i) {
       size_t const at = il + 8 + attr_size * i;
@@ -606,10 +625,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   if (k > 1 && list_len <= max_subheader) {
     std::string block(list_len, '\0');
     uint16_t const cols = static_cast<uint16_t>(k);
-    put<uint32_t>(block, 0, 0xFFFFFFFEU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put_il(block, 0, bit32 ? 0xFFFFFFFEU : UINT64_C(0xFFFFFFFFFFFFFFFE));
     put<uint16_t>(block, il, static_cast<uint16_t>(list_len - 4 - 2 * il));
-    put<uint16_t>(block, il + 8, static_cast<uint16_t>(list_len - 12 - 2 * il));
+    put_il(block, il + 8, list_len - 12 - 2 * il);
     size_t const head = 2 * il + 8;
     put<uint16_t>(block, head, cols);
     put<uint16_t>(block, head + 2, static_cast<uint16_t>(slots));
@@ -620,7 +638,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     for (uint16_t i = 0; i < cols && hashed; ++i) {
       std::string const name = Rcpp::as<std::string>(nvarnames[i]);
       uint32_t hash = 0;
-      hashed = name_hash(name, encoding == 20, hash);
+      hashed = name_hash(name, encoding == 20, big_endian, hash);
       uint32_t pos = hash % slots;
       uint32_t const step = std::max((hash / slots) % slots, 1U);
       while (table[pos] != 0) {
@@ -643,8 +661,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   size_t const first_format = sh.size();
   for (uint32_t i = 0; i < k; ++i) {
     std::string block(bit32 ? 52 : 64, '\0');
-    put<uint32_t>(block, 0, 0xFFFFFBFEU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put_il(block, 0, bit32 ? 0xFFFFFBFEU : UINT64_C(0xFFFFFFFFFFFFFBFE));
     put<uint16_t>(block, 3 * il, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
     put<uint16_t>(block, 3 * il + 2, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
     put<uint16_t>(block, 3 * il + 4, static_cast<uint16_t>(iwidth[static_cast<R_xlen_t>(i)]));
@@ -761,8 +778,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     put<uint16_t>(index_text, used_text, 1);
     put<uint16_t>(index_text, used_text + 4, static_cast<uint16_t>(length - used_text));
     std::string block(il + length + trail, '\0');
-    put<uint32_t>(block, 0, 0xFFFFFFFDU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
+    put_il(block, 0, bit32 ? 0xFFFFFFFDU : UINT64_C(0xFFFFFFFFFFFFFFFD));
     block.replace(il, length, index_text);
     max_block = std::max(max_block, static_cast<uint16_t>(length));
     amd.push_back(block);
@@ -772,9 +788,8 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   for (size_t i = index_columns.size(); i > 0; --i) {
     std::vector<uint32_t> const &cols = index_columns[i - 1];
     std::string block(3 * il + 18 + 2 * cols.size(), '\0');
-    put<uint32_t>(block, 0, 0xFFFFFFFAU);
-    if (!bit32) put<uint32_t>(block, 4, 0xFFFFFFFFU);
-    put<uint32_t>(block, il, static_cast<uint32_t>(i));
+    put_il(block, 0, bit32 ? 0xFFFFFFFAU : UINT64_C(0xFFFFFFFFFFFFFFFA));
+    put_il(block, il, i);
     for (uint32_t z = 0; z < 3; ++z)
       put<uint16_t>(block, 2 * il + 2 * z, index_ref[3 * (i - 1) + z]);
     put<uint16_t>(block, 2 * il + 6, 16);
@@ -829,21 +844,21 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
 
   // column counts: first and last position of the variable length subheaders
   std::string &counts = sh[2];
-  put<uint32_t>(counts, 0, 0xFFFFFC00U);
-  if (!bit32) put<uint32_t>(counts, 4, 0xFFFFFFFFU);
-  put<uint32_t>(counts, il, max_block);
+  put_il(counts, 0, bit32 ? 0xFFFFFC00U : UINT64_C(0xFFFFFFFFFFFFFC00));
+  put_il(counts, il, max_block);
   // number of text, name, attribute and list subheaders
-  put<uint32_t>(counts, 2 * il, static_cast<uint32_t>(first_format - first_text));
+  put_il(counts, 2 * il, first_format - first_text);
   put<uint16_t>(counts, 3 * il, 7);
   if (!amd.empty()) {
     // appended pages: their number, the last one and its free bytes
-    put<uint32_t>(counts, 2 * il, static_cast<uint32_t>(first_format - first_text + amd.size()));
+    put_il(counts, 2 * il, first_format - first_text + amd.size());
     put<uint16_t>(counts, 3 * il + 2, 1);
-    put<uint32_t>(counts, 6 * il, static_cast<uint32_t>(amd_page));
-    put<uint32_t>(counts, 10 * il, static_cast<uint32_t>(page_size - amd_used));
+    put_il(counts, 6 * il, amd_page);
+    put_il(counts, 10 * il, page_size - amd_used);
   }
   // bytes: slots of the directory below and the number of slots in use
-  put<uint32_t>(counts, bit32 ? 56 : 112, 1804);
+  counts[bit32 ? 56 : 112] = 12;
+  counts[bit32 ? 57 : 113] = 7;
 
   int32_t const signatures[7] = {-4, -3, -1, -2, -5, -6, -7};
   size_t const begin[4] = {first_attr, first_text, first_name, first_list};
@@ -860,9 +875,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     if (e >= 4 || begin[e] == end[e])
       continue;
 
-    put<uint32_t>(counts, at + il, sh_page[begin[e]]);
+    put_il(counts, at + il, sh_page[begin[e]]);
     put<uint16_t>(counts, at + 2 * il, static_cast<uint16_t>(sh_pos[begin[e]]));
-    put<uint32_t>(counts, at + 3 * il, sh_page[end[e] - 1]);
+    put_il(counts, at + 3 * il, sh_page[end[e] - 1]);
     put<uint16_t>(counts, at + 4 * il, static_cast<uint16_t>(sh_pos[end[e] - 1]));
   }
 
@@ -870,13 +885,13 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
     size_t const directory = counts_len - 12 * entry_size;
     // the text blocks end there
     if (amd_texts > 0) {
-      put<uint32_t>(counts, directory + entry_size + 3 * il, static_cast<uint32_t>(amd_page));
+      put_il(counts, directory + entry_size + 3 * il, amd_page);
       put<uint16_t>(counts, directory + entry_size + 4 * il, 1);
     }
     size_t const at = directory + 5 * entry_size;
-    put<uint32_t>(counts, at + il, static_cast<uint32_t>(amd_page));
+    put_il(counts, at + il, amd_page);
     put<uint16_t>(counts, at + 2 * il, static_cast<uint16_t>(amd_texts + 1));
-    put<uint32_t>(counts, at + 3 * il, static_cast<uint32_t>(amd_page));
+    put_il(counts, at + 3 * il, amd_page);
     put<uint16_t>(counts, at + 4 * il, static_cast<uint16_t>(amd.size()));
   }
 
@@ -964,24 +979,29 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       put<uint64_t>(rowsize, static_cast<size_t>(fields[f][0]) * il, fields[f][1]);
   }
   // positions: page and position on the page of the second subheader, the last
-  // metadata subheader, the first row, the last row and the first format
+  // metadata subheader, the first row, the last row and the first format. A position
+  // is 16 bits, followed by a byte which is 1 for the format of a compressed file
   for (uint32_t z = 0; z < 10; ++z) {
-    if (bit32)
-      put<uint32_t>(rowsize, 264 + 4 * z, static_cast<uint32_t>(positions[z]));
-    else
-      put<uint64_t>(rowsize, 512 + 8 * z, positions[z]);
+    size_t const at = bit32 ? 264 + 4 * z : 512 + 8 * z;
+    if (z % 2 == 0) {
+      put_il(rowsize, at, positions[z]);
+    } else {
+      put<uint16_t>(rowsize, at, static_cast<uint16_t>(positions[z]));
+      rowsize[at + 2] = static_cast<char>(positions[z] >> 16);
+    }
   }
-  put<uint32_t>(rowsize, bit32 ? 448 : 776, static_cast<uint32_t>(n));
+  // number of rows, 8 bytes with 4 byte integers as well
+  put<uint64_t>(rowsize, bit32 ? 448 : 776, n);
 
   // number of text blocks, longest name and label, rows per data page,
-  // signature of the first page and (1 + padding of the mix page) * 256
+  // signature of the first page and a byte with 1 + padding of the mix page
   put<uint16_t>(rowsize, rowsize_len - 60, static_cast<uint16_t>(text.size() + amd_texts));
   put<uint16_t>(rowsize, rowsize_len - 58, max_name_len);
   put<uint16_t>(rowsize, rowsize_len - 56, max_label_len);
   if (!compress)
     put<uint16_t>(rowsize, rowsize_len - 42, static_cast<uint16_t>(rows_per_page));
   put<uint32_t>(rowsize, bit32 ? 220 : 440, page_mask ^ 1U);
-  put<uint16_t>(rowsize, rowsize_len - 14, static_cast<uint16_t>((1 + mix_pad) * 256));
+  rowsize[rowsize_len - 13] = static_cast<char>(1 + mix_pad);
 
   if (debug) {
     // #nocov start
@@ -1088,7 +1108,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       for (size_t at = ws; at < member.size(); at += ws) {
         uint64_t word = 0;
         std::memcpy(&word, member.data() + at, sizeof(word));
-        check ^= word;
+        check ^= big_endian ? swap_endian(word) : word;
       }
       put<uint64_t>(check_bytes, 0, check);
     } else {
@@ -1096,7 +1116,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       for (size_t at = ws; at < member.size(); at += ws) {
         uint32_t word = 0;
         std::memcpy(&word, member.data() + at, sizeof(word));
-        check ^= word;
+        check ^= big_endian ? swap_endian(word) : word;
       }
       put<uint32_t>(check_bytes, 0, check);
     }
@@ -1158,7 +1178,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       bool hashed = true;
       for (uint32_t i = 0; i < k && hashed; ++i) {
         uint32_t hash = 0;
-        hashed = name_hash(names[i], encoding == 20, hash);
+        hashed = name_hash(names[i], encoding == 20, big_endian, hash);
         uint32_t pos = hash % list_slots;
         uint32_t const step = std::max((hash / list_slots) % list_slots, 1U);
         while (table[pos] != 0) {
@@ -1266,7 +1286,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   if (!sas.is_open())
     Rcpp::stop("could not open file for writing");
 
-  bool const swapit = 0;
+  bool const swapit = big_endian;
   int8_t ALIGN_2_VALUE = 0;
   int8_t pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 0;
   int8_t unk8 = 0;
@@ -1298,7 +1318,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   int8_t U64_CHECKER = 51;
   if (bit32 == 1 || windows) U64_CHECKER = 34;
   int8_t ALIGN_CHECKER = 51;
-  if (align4) ALIGN_CHECKER = 50;
+  if (header_align4) ALIGN_CHECKER = 50;
   if (ALIGN_CHECKER == 51) ALIGN_2_VALUE = 4;
 
   pkt2 = 34, pkt3 = 0;
@@ -1310,7 +1330,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(ALIGN_CHECKER, sas, swapit);
 
   // byte 37 endianness (1 little), byte 39 platform ('1' unix, '2' windows)
-  int8_t ENDIANNESS = 1;
+  int8_t ENDIANNESS = big_endian ? 0 : 1;
   uint8_t PLATFORM = windows ? 50 : 49;
 
   pkt1 = 51, pkt3 = 2;
@@ -1334,7 +1354,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(pkt4, sas, swapit);
 
   // byte 50 and its copy at 74: 2 in files of 32 bit Linux
-  pkt1 = 0, pkt2 = 0, pkt3 = bit32 && !windows ? 2 : 3, pkt4 = 1;
+  pkt1 = 0, pkt2 = 0, pkt3 = bit32 && !windows && !big_endian ? 2 : 3, pkt4 = 1;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
@@ -1347,7 +1367,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(pkt4, sas, swapit);
 
   int8_t ALIGN_CHECKER2 = 51;
-  if (align4) ALIGN_CHECKER2 = 50;
+  if (header_align4) ALIGN_CHECKER2 = 50;
 
   pkt1 = 0, pkt2 = 34, pkt3 = 0, pkt4 = 0;
 
@@ -1364,7 +1384,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(PLATFORM, sas, swapit);
 
   pkt1 = windows ? 4 : 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
-  if (align4) pkt2 = 50, pkt4 = 34;
+  if (header_align4) pkt2 = 50, pkt4 = 34;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
@@ -1378,8 +1398,9 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(encoding, sas, swapit);
   writebin(pkt4, sas, swapit);
 
-  // byte 73: 16 on Windows
-  pkt1 = 0, pkt2 = windows ? 16 : 32, pkt3 = bit32 && !windows ? 2 : 3, pkt4 = 1;
+  // byte 73: 16 on Windows, 0 in 32 bit big endian files
+  pkt1 = 0, pkt2 = windows ? 16 : (big_endian && bit32 ? 0 : 32);
+  pkt3 = bit32 && !windows && !big_endian ? 2 : 3, pkt4 = 1;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
@@ -1452,14 +1473,15 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writestr(osname, 16, sas);
 
   // passwords: low 32 bits of the creation time, followed by the same value XORed
-  // with the hash of the read, write and alter password ("LNoe" if there is none)
+  // with the hash of the read, write and alter password ("LNoe" if there is none).
+  // They are little endian in big endian files as well
   uint64_t created_bits = 0;
   std::memcpy(&created_bits, &created, sizeof(created_bits));
   uint32_t salt = static_cast<uint32_t>(created_bits);
-  writebin(salt, sas, swapit);
+  writebin(salt, sas, false);
   for (R_xlen_t i = 0; i < 3; ++i) {
     uint32_t const stored = salt ^ password_hash(Rcpp::as<std::string>(passwords[i]));
-    writebin(stored, sas, swapit);
+    writebin(stored, sas, false);
   }
 
   writebin(unkdub, sas, swapit);
@@ -1528,7 +1550,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       // page header: mask ^ page, at 2 * il the observation number of the first
       // row (zero if it is the first one), at 3 * il the free bytes
       if (from > meta_end)
-        put<uint32_t>(page, 2 * il, static_cast<uint32_t>(from - meta_end + 1));
+        put_il(page, 2 * il, from - meta_end + 1);
       pointers = static_cast<uint16_t>(to - from + 1);
 
       uint64_t at = page_size;
@@ -1568,7 +1590,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
       for (size_t i = page_first[static_cast<size_t>(pg)]; i < to; ++i)
         used_bytes += sh[i].size();
     }
-    put<uint32_t>(page, bit32 ? 12 : 24, static_cast<uint32_t>(page_size > used_bytes ? page_size - used_bytes : 0));
+    put_il(page, 3 * il, page_size > used_bytes ? page_size - used_bytes : 0);
     put<uint16_t>(page, page_header - 8, page_type);
     put<uint16_t>(page, page_header - 6, blocks);
     put<uint16_t>(page, page_header - 4, pointers);
