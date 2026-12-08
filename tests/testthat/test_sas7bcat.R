@@ -94,7 +94,8 @@ test_that("other files are rejected", {
 
 test_that("ranges and fuzz match SAS", {
 
-  fmt <- system.file("extdata", "formats_ranges.sas7bcat", package = "readsas")
+  fmt <- test_path("..", "fixtures", "formats_ranges.sas7bcat")
+  skip_if_not(file.exists(fmt), "the files written by SAS are not available")
   res <- read.cat(fmt)
 
   long <- res[["$LONG"]]
@@ -134,8 +135,11 @@ test_that("written catalogs are read back", {
 
   for (platform in c("linux", "windows")) {
 
-    for (fl in c("formats.sas7bcat", "formats_ranges.sas7bcat")) {
-      res <- read.cat(system.file("extdata", fl, package = "readsas"))
+    # the catalog with ranges is not part of the package
+    fls <- c(system.file("extdata", "formats.sas7bcat", package = "readsas"),
+             test_path("..", "fixtures", "formats_ranges.sas7bcat"))
+    for (fl in fls[file.exists(fls)]) {
+      res <- read.cat(fl)
       write.cat(res, tmp, platform = platform)
       # only value formats are written
       attributes(res) <- attributes(res)["names"]

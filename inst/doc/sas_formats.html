@@ -456,7 +456,8 @@ zeros. The writer writes header size 65536 and page size 65536 for
 from 1024 to 1048576 bytes are accepted; a page has to hold at least one
 row and two pointers. The writer writes release <code>9.0401M7</code>,
 host <code>Linux</code>, an empty version and maker and the name
-<code>x86_64</code>.</p>
+<code>x86_64</code>; for Windows the host <code>X64_10PRO</code> or
+<code>W32_7PRO</code> and an empty name.</p>
 <p>Bytes 32 to 83 as the writer writes them, the second value for
 <code>il</code> = 4:</p>
 <table>
@@ -504,6 +505,13 @@ host <code>Linux</code>, an empty version and maker and the name
 </tr>
 </tbody>
 </table>
+<p>Data sets of 64 bit Windows have <code>il</code> = 4 but
+<code>a</code> = 4: bytes 32 - 39 are
+<code>22 22 00 33 33 01 02 32</code>, 64 - 68
+<code>04 33 01 23 33</code>. Their pages are the same as those of 32 bit
+files. For Windows, 32 bit and 64 bit, the writer also writes 4 at bytes
+40 and 64, 16 at byte 73, <code>'2'</code> at bytes 39 and 63 and 3 at
+bytes 50 and 74, as SAS writes them with <code>OUTREP=</code>.</p>
 <h3 id="bdat_platform">Second copy of the platform bytes</h3>
 <p>SAS 8 leaves these bytes 0.</p>
 <table>

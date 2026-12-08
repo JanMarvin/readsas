@@ -1,4 +1,8 @@
 
+# files written by SAS that are not part of the package, the tests using them are skipped
+# if they are missing
+fixtures <- test_path("..", "fixtures")
+
 ### basic read
 fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
 
@@ -10,39 +14,40 @@ test_that("read sas", {
 
 
 test_that("read file with deleted rows", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
 
   # read full file
-  fl <- system.file("extdata", "test.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "test.sas7bdat")
   exp <- data.frame(x = 1:3)
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
   # read file with deleted: delete x = 2
-  fl <- system.file("extdata", "test2.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "test2.sas7bdat")
   exp <- data.frame(x = 1:3)[c(1, 3), , drop = FALSE]
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
   # read file with deleted: delete x > 1
-  fl <- system.file("extdata", "test3.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "test3.sas7bdat")
   exp <- data.frame(x = 1:3)[c(1), , drop = FALSE]
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
   # read file with deleted: delete x = 1
-  fl <- system.file("extdata", "test4.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "test4.sas7bdat")
   exp <- data.frame(x = 1:3)[-c(1), , drop = FALSE]
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
   # read file with deleted: delete x < 3
-  fl <- system.file("extdata", "test5.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "test5.sas7bdat")
   exp <- data.frame(x = 1:3)[-c(1, 2), , drop = FALSE]
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
   # skip row
-  fl <- system.file("extdata", "test2.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "test2.sas7bdat")
   exp <- data.frame(x = 1:3)[c(1), , drop = FALSE]
   got <- read.sas(fl, select.rows = c(1, 2))
   expect_equal(exp, got, ignore_attr = TRUE)
@@ -129,21 +134,23 @@ test_that("convert time and date", {
 })
 
 test_that("compression works", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
 
-  fl <- system.file("extdata", "mtcars_char.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "mtcars_char.sas7bdat")
   exp <- mtcars
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
-  fl <- system.file("extdata", "mtcars_bin.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "mtcars_bin.sas7bdat")
   got <- read.sas(fl)
   expect_equal(exp, got, ignore_attr = TRUE)
 
 })
 
 test_that("missing values", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
 
-  fl <- system.file("extdata", "missing_values.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "missing_values.sas7bdat")
   exp <- c(Inf, -Inf)
   got <- read.sas(fl, convert = TRUE)[c(10, 14), 1]
   expect_equal(exp, got)
@@ -157,8 +164,9 @@ test_that("missing values", {
 })
 
 test_that("compression works", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
   # char
-  fl <- system.file("extdata", "compression_char.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "compression_char.sas7bdat")
   got <- read.sas(fl)
 
   expect_equal(attr(got, "compression"), "SASYZCRL")
@@ -167,14 +175,14 @@ test_that("compression works", {
   expect_true(all(got$rle_chars == "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCCC"))
 
   # binary
-  fl <- system.file("extdata", "compression_short.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "compression_short.sas7bdat")
   got <- read.sas(fl)
 
   expect_equal(attr(got, "compression"), "SASYZCR2")
   expect_true(all(got$short_rle == "ZZZZZZZZZZ"))
   expect_true(all(got$short_lz77 == "1234567812345678"))
 
-  fl <- system.file("extdata", "compression_test.sas7bdat", package = "readsas")
+  fl <- file.path(fixtures, "compression_test.sas7bdat")
   got <- read.sas(fl)
 
   expect_equal(attr(got, "compression"), "SASYZCR2")
@@ -188,6 +196,7 @@ test_that("several missing dates can be converted", {
 })
 
 test_that("files written by SAS are read", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
   num <- c(1, 2, 3, 4, 5, 6)
   num[3] <- NA
 
@@ -203,7 +212,7 @@ test_that("files written by SAS are read", {
 
   files <- c(sas_types = "", sas_types_char = "SASYZCRL", sas_types_binary = "SASYZCR2")
   for (name in names(files)) {
-    fl <- system.file("extdata", paste0(name, ".sas7bdat"), package = "readsas")
+    fl <- file.path(fixtures, paste0(name, ".sas7bdat"))
     got <- read.sas(fl, convert = TRUE)
 
     expect_equal(attr(got, "compression"), files[[name]])
@@ -518,8 +527,9 @@ test_that("dotted names are the same functions", {
 })
 
 test_that("sequential files are read", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
   # rows of numbers and strings of any length, the declaration of a simple index on Age
-  fl <- system.file("extdata", "idx.sas7sdat", package = "readsas")
+  fl <- file.path(fixtures, "idx.sas7sdat")
   dat <- read_sas(fl)
   expect_equal(dim(dat), c(19L, 5L))
   expect_equal(names(dat), c("Name", "Sex", "Age", "Height", "Weight"))
@@ -537,7 +547,7 @@ test_that("sequential files are read", {
   expect_equal(got$Name, c("James", "John", "Robert"))
 
   # names and labels in several heaps, long format and informat names
-  fl <- system.file("extdata", "wide.sas7sdat", package = "readsas")
+  fl <- file.path(fixtures, "wide.sas7sdat")
   dat <- read_sas(fl)
   expect_equal(dim(dat), c(1L, 302L))
   expect_equal(names(dat)[c(1, 127, 300:302)], c("v1", "v127", "v300", "x", "j"))

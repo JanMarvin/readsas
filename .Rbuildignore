@@ -5,3 +5,4 @@
 ^\.lintr$
 ^codecov\.yml$
 ^tools$
+^tests/fixtures$

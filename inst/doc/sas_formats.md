@@ -83,7 +83,7 @@ host, operating system) are padded with zeros. The writer writes header size 655
 page size 65536 for `il` = 8, 1024 and 8192 for `il` = 4. Page sizes from 1024 to
 1048576 bytes are accepted; a page has to hold at least one row and two pointers. The
 writer writes release `9.0401M7`, host `Linux`, an empty version and maker and the
-name `x86_64`.
+name `x86_64`; for Windows the host `X64_10PRO` or `W32_7PRO` and an empty name.
 
 Bytes 32 to 83 as the writer writes them, the second value for `il` = 4:
 
@@ -96,6 +96,12 @@ Bytes 32 to 83 as the writer writes them, the second value for `il` = 4:
 | 64 - 71 | `01 33 01 23 33 00 e 14` \| `01 32 01 22 22 00 e 14`, e the encoding |
 | 72 - 75 | `00 20 03 01` \| `00 20 02 01`                            |
 | 76 - 83 | 0                                                         |
+
+Data sets of 64 bit Windows have `il` = 4 but `a` = 4: bytes 32 - 39 are
+`22 22 00 33 33 01 02 32`, 64 - 68 `04 33 01 23 33`. Their pages are the same as those
+of 32 bit files. For Windows, 32 bit and 64 bit, the writer also writes 4 at bytes 40
+and 64, 16 at byte 73, `'2'` at bytes 39 and 63 and 3 at bytes 50 and 74, as SAS writes
+them with `OUTREP=`.
 
 
 ### Second copy of the platform bytes {#bdat_platform}

@@ -304,6 +304,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
               bool sequential, bool windows) {
 
   uint8_t const encoding = static_cast<uint8_t>(encoding32);
+  // the header of 64 bit files is aligned to 8 bytes. Data sets of 64 bit Windows
+  // have the 4 byte integers of 32 bit files nonetheless
+  bool const align4 = bit32;
+  if (windows && !sequential) bit32 = true;
   uint32_t const k = static_cast<uint32_t>(dat.size());
   uint32_t const n = static_cast<uint32_t>(dat.nrows());
   Rcpp::CharacterVector nvarnames = Rcpp::as<Rcpp::CharacterVector>(dat.attr("names"));
@@ -1294,7 +1298,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   int8_t U64_CHECKER = 51;
   if (bit32 == 1 || windows) U64_CHECKER = 34;
   int8_t ALIGN_CHECKER = 51;
-  if (bit32 == 1) ALIGN_CHECKER = 50;
+  if (align4) ALIGN_CHECKER = 50;
   if (ALIGN_CHECKER == 51) ALIGN_2_VALUE = 4;
 
   pkt2 = 34, pkt3 = 0;
@@ -1310,7 +1314,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   uint8_t PLATFORM = windows ? 50 : 49;
 
   pkt1 = 51, pkt3 = 2;
-  if (bit32 == 1) pkt1 = 34;
+  if (align4) pkt1 = 34;
   writebin(pkt1, sas, swapit);
   writebin(ENDIANNESS, sas, swapit);
   writebin(pkt3, sas, swapit);
@@ -1343,7 +1347,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(pkt4, sas, swapit);
 
   int8_t ALIGN_CHECKER2 = 51;
-  if (bit32 == 1) ALIGN_CHECKER2 = 50;
+  if (align4) ALIGN_CHECKER2 = 50;
 
   pkt1 = 0, pkt2 = 34, pkt3 = 0, pkt4 = 0;
 
@@ -1353,21 +1357,21 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   writebin(ALIGN_CHECKER2, sas, swapit);
 
   pkt1 = 51, pkt2 = 0, pkt3 = 2, pkt4 = 0;
-  if (bit32 == 1) pkt1 = 34;
+  if (align4) pkt1 = 34;
   writebin(pkt1, sas, swapit);
   writebin(ENDIANNESS, sas, swapit);
   writebin(pkt3, sas, swapit);
   writebin(PLATFORM, sas, swapit);
 
   pkt1 = windows ? 4 : 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
-  if (bit32 == 1) pkt2 = 50, pkt4 = 34;
+  if (align4) pkt2 = 50, pkt4 = 34;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
   writebin(pkt4, sas, swapit);
 
   pkt1 = 51, pkt2 = 0, pkt3 = 0, pkt4 = 20;
-  if (bit32 == 1) pkt1 = 34;
+  if (align4) pkt1 = 34;
   // byte 70: file encoding
   writebin(pkt1, sas, swapit);
   writebin(unk8, sas, swapit);
@@ -1429,7 +1433,7 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   std::string sasrel = "9.0401M7";
   sasrel.resize(8);
 
-  std::string sasserv = windows ? (bit32 ? "W32_7PRO" : "X64_10PRO") : "Linux";
+  std::string sasserv = windows ? (align4 ? "W32_7PRO" : "X64_10PRO") : "Linux";
   sasserv.resize(16);
 
   std::string osver = "";
