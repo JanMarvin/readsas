@@ -19,7 +19,7 @@ write.sas() is the same function as write_sas()."><!-- mathjax --><script src="h
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.2</span>
       </span>
     </div>
 
@@ -166,9 +166,10 @@ To use it, SAS needs e.g. <code>options fmtsearch=(libref.filename);</code>.</p>
 
 
 <dt id="arg-platform">platform<a class="anchor" aria-label="anchor" href="#arg-platform"></a></dt>
-<dd><p>the platform the catalog is written for, see <code><a href="write_cat.html">write_cat()</a></code>. For
-sequential files also the platform of the data set: <code>"windows"</code> writes it for 64 bit
-Windows, <code>"windows32"</code> for 32 bit Windows. Other files are always written for Linux.</p></dd>
+<dd><p>the platform the data set and the catalog are written for:
+<code>"linux"</code>, <code>"windows"</code> for 64 bit Windows or <code>"windows32"</code> for 32 bit Windows, see
+also <code><a href="write_cat.html">write_cat()</a></code>. 64 bit Windows stores the integers of data sets with 4 bytes, as
+32 bit platforms do.</p></dd>
 
 
 <dt id="arg-indexes">indexes<a class="anchor" aria-label="anchor" href="#arg-indexes"></a></dt>
@@ -176,7 +177,7 @@ Windows, <code>"windows32"</code> for 32 bit Windows. Other files are always wri
 <code>list("id", gi = c("grp", "id"))</code>. A composite index of several variables needs a
 name. The indexes are written into a file next to the data set, with the extension
 <code>.sas7bndx</code>. SAS uses them on 64 bit Linux, other platforms do not use indexes of
-Linux files. All are ordinary indexes, neither unique nor <code>nomiss</code>. The indexes of
+Linux files. Indexes are only written for 64 bit Linux. All are ordinary indexes, neither unique nor <code>nomiss</code>. The indexes of
 a file read with <code><a href="read_sas.html">read_sas()</a></code> are written again. An existing index file of the data
 set is removed if the new one has no indexes.</p></dd>
 
