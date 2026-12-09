@@ -298,7 +298,8 @@ uint32_t password_hash(const std::string& pw) {
 //' @param indexnames names of the indexes
 //' @param indexpath index file to write, if there are indexes
 //' @param sequential write a sequential file
-//' @param windows write a file of 64 bit Windows, or of 32 bit Windows with bit32
+//' @param windows write a file of 64 bit Windows, or of 32 bit Windows with
+//' bit32
 //' @param big_endian write a big endian file
 //' @keywords internal
 //' @noRd

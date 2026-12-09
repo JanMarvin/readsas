@@ -267,7 +267,8 @@ Rcpp::CharacterVector recode_strings(Rcpp::CharacterVector x, std::string encodi
 //' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 //' @param rids sorted record references of an index (page * 65536 + record)
 //' @param recode convert strings to UTF-8, if the encoding is known here
-//' @param keep_missing keep the type of the missing values in the attribute mtype
+//' @param keep_missing keep the type of the missing values in the attribute
+//' mtype
 //' @import Rcpp
 //' @keywords internal
 //' @noRd

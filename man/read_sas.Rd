@@ -30,49 +30,53 @@ read_sas(
 \item{convert_dates}{if \code{TRUE} variables with a date, datetime or time format
 are converted, see details}
 
-\item{recode}{if \code{TRUE} strings are converted to UTF-8, using the encoding stored in the file}
+\item{recode}{if \code{TRUE} strings are converted to UTF-8, using the encoding
+stored in the file}
 
 \item{select.rows}{integer vector of the rows to read. The rows are returned
-sorted. If \code{0} is included, no rows are returned (only the structure of the data set).
-Rows are counted as stored in the file. In uncompressed files this includes rows marked
-as deleted, in compressed files it does not.}
+sorted. If \code{0} is included, no rows are returned (only the structure of the
+data set). Rows are counted as stored in the file. In uncompressed files this
+includes rows marked as deleted, in compressed files it does not.}
 
-\item{select.cols}{character vector of names or integer vector of positions of the
-variables to read. They are returned in the order of the file.}
+\item{select.cols}{character vector of names or integer vector of positions
+of the variables to read. They are returned in the order of the file.}
 
-\item{remove_deleted}{if \code{TRUE} rows marked as deleted in the file are removed}
+\item{remove_deleted}{if \code{TRUE} rows marked as deleted in the file are
+removed}
 
 \item{rownames}{if \code{TRUE} the first column is used as row names and removed}
 
 \item{empty_to_na}{in SAS an empty string is a missing value. If \code{TRUE} empty
 strings are returned as \code{NA}.}
 
-\item{convert}{if \code{TRUE} the special missing values \code{.I} and \code{.M} are returned as
-\code{Inf} and \code{-Inf}. All other missing values are \code{NA}.}
+\item{convert}{if \code{TRUE} the special missing values \code{.I} and \code{.M} are
+returned as \code{Inf} and \code{-Inf}. All other missing values are \code{NA}.}
 
 \item{catalog}{a SAS format catalog: the path or URL of a sas7bcat file, the
 result of \code{\link[=read_cat]{read_cat()}} or \code{TRUE} for the file with the name of the data set
-and the extension \code{.sas7bcat} (\code{.sas7scat} for a \code{.sas7sdat} file). Variables using one of its formats are returned
-as factors of the labels. Values without a label are kept, missing values stay
-missing.}
+and the extension \code{.sas7bcat} (\code{.sas7scat} for a \code{.sas7sdat} file). Variables
+using one of its formats are returned as factors of the labels. Values
+without a label are kept, missing values stay missing.}
 
-\item{password}{the password of a protected data set. A message is printed if it matches neither
-the read, write nor alter password. The data is read either way, as it is not encrypted.}
+\item{password}{the password of a protected data set. A message is printed if
+it matches neither the read, write nor alter password. The data is read
+either way, as it is not encrypted.}
 
-\item{where}{a named list or data frame of values. Only rows with these values
-are read. The names are variables, each position or row is one combination of
-values, \code{NA} finds all kinds of missing values. If the data set has an index
-(a sas7bndx file next to it) containing these variables, the index is used
-to find the rows, see \code{\link[=sas_index_rows]{sas_index_rows()}} for the checks which are made. Otherwise the variables are
-read and compared. Cannot be used together with \code{select.rows}.}
+\item{where}{a named list or data frame of values. Only rows with these
+values are read. The names are variables, each position or row is one
+combination of values, \code{NA} finds all kinds of missing values. If the data
+set has an index (a sas7bndx file next to it) containing these variables, the
+index is used to find the rows, see \code{\link[=sas_index_rows]{sas_index_rows()}} for the checks which
+are made. Otherwise the variables are read and compared. Cannot be used
+together with \code{select.rows}.}
 
 \item{missing.type}{if \code{TRUE} the attribute \code{missing} is added. SAS knows 28
-kinds of missing values: \code{.}, \code{.A} to \code{.Z} and \code{._}. In R all of them are \code{NA}.
-The attribute is a list with a vector for each numeric variable (\code{NULL} for
-strings). The vectors are \code{NA} for values which are not missing and otherwise
-contain the kind of the missing value: \code{0} for \code{.}, \code{1} to \code{26} for \code{.A} to
-\code{.Z} and \code{27} for \code{._}. Values returned as \code{Inf} or \code{-Inf} by \code{convert} are not
-missing.}
+kinds of missing values: \code{.}, \code{.A} to \code{.Z} and \code{._}. In R all of them are
+\code{NA}. The attribute is a list with a vector for each numeric variable (\code{NULL}
+for strings). The vectors are \code{NA} for values which are not missing and
+otherwise contain the kind of the missing value: \code{0} for \code{.}, \code{1} to \code{26} for
+\code{.A} to \code{.Z} and \code{27} for \code{._}. Values returned as \code{Inf} or \code{-Inf} by
+\code{convert} are not missing.}
 }
 \value{
 A data frame.
@@ -87,21 +91,22 @@ members of a \code{V9TAPE} library (\code{.sas7sdat}).
 \code{read.sas()} is the same function as \code{read_sas()}.
 }
 \details{
-Variables with a date, datetime or time format are converted to \code{Date},
-\code{POSIXct} and times (text like \code{"02:14:13"}, or an \code{hms} object if the package
-hms is loaded), see \code{\link[=convert_to_date]{convert_to_date()}}. This can be switched off with \code{convert_dates}. All other
-variables keep their SAS values.
+Variables with a date, datetime or time format are converted to
+\code{Date}, \code{POSIXct} and times (text like \code{"02:14:13"}, or an \code{hms} object if
+the package hms is loaded), see \code{\link[=convert_to_date]{convert_to_date()}}. This can be switched off
+with \code{convert_dates}. All other variables keep their SAS values.
 
 Rows which were deleted in SAS but are still stored in the file are removed.
 
 The data frame has the attributes \code{labels} (variable labels), \code{formats} and
-\code{informats} (as written in SAS, e.g. \code{"DATETIME22.3"}) and \code{varnames}, as well as
-information about the file, such as \code{dataset}, \code{dataset_label}, \code{encoding},
-\code{compression}, \code{created}, \code{modified}, \code{sasrel} (the SAS release) and \code{osname}.
-\code{\link[=write_sas]{write_sas()}} uses them to write a file which looks like the one that was read.
-The attribute \code{name_hash} tells whether all variable names are found in the
-hash table of the names stored in the file. It is \code{NA} if the file has no such
-table or a variable name contains characters it cannot be checked for.
+\code{informats} (as written in SAS, e.g. \code{"DATETIME22.3"}) and \code{varnames}, as
+well as information about the file, such as \code{dataset}, \code{dataset_label},
+\code{encoding}, \code{compression}, \code{created}, \code{modified}, \code{sasrel} (the SAS release)
+and \code{osname}. \code{\link[=write_sas]{write_sas()}} uses them to write a file which looks like the
+one that was read. The attribute \code{name_hash} tells whether all variable names
+are found in the hash table of the names stored in the file. It is \code{NA} if
+the file has no such table or a variable name contains characters it cannot
+be checked for.
 
 Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as \code{catalog} to get factors, see \code{\link[=read_cat]{read_cat()}}.

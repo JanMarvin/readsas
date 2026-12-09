@@ -32,9 +32,10 @@ write_sas(
 
 \item{filepath}{path of the file to write}
 
-\item{compress}{\code{0} writes an uncompressed file, \code{1} uses run length encoding (SAS
-\code{compress=char}), \code{2} uses Ross data compression (SAS \code{compress=binary}).
-Like SAS, the file is not compressed if the rows are too short to benefit from it.}
+\item{compress}{\code{0} writes an uncompressed file, \code{1} uses run length encoding
+(SAS \code{compress=char}), \code{2} uses Ross data compression (SAS
+\code{compress=binary}). Like SAS, the file is not compressed if the rows are too
+short to benefit from it.}
 
 \item{debug}{print debug information}
 
@@ -42,94 +43,103 @@ Like SAS, the file is not compressed if the rows are too short to benefit from i
 
 \item{varlabels}{optional variable labels}
 
-\item{size}{optional size of header and pages in bytes: one value for header and
-page size, or two}
+\item{size}{optional size of header and pages in bytes: one value for header
+and page size, or two}
 
-\item{encoding}{encoding of the strings in the file, a name such as \code{"latin1"}, \code{"windows-1250"}
-or \code{"Shift_JIS"} or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
-Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
-represented.}
+\item{encoding}{encoding of the strings in the file, a name such as
+\code{"latin1"}, \code{"windows-1250"} or \code{"Shift_JIS"} or the code SAS uses for it.
+The default 20 is UTF-8, 62 is windows-1252. Encodings have to be compatible
+with ASCII. It is an error if strings or names cannot be represented.}
 
 \item{formats}{optional named character vector of SAS formats, e.g.
 \code{c(d = "date9.", x = "8.2")}. Only the columns to change have to be named.
-Formats which SAS does not know are written with a warning, SAS needs a format
-catalog to read such a file.}
+Formats which SAS does not know are written with a warning, SAS needs a
+format catalog to read such a file.}
 
 \item{dataset_name}{name stored in the file, defaults to the file name}
 
 \item{dataset_label}{optional label of the data set}
 
-\item{overwrite}{if \code{TRUE} an existing file is replaced, otherwise it is an error}
+\item{overwrite}{if \code{TRUE} an existing file is replaced, otherwise it is an
+error}
 
-\item{in_place}{by default a temporary file is written next to \code{filepath} and renamed once it
-is complete, a failed or interrupted write leaves an existing file as it was. If \code{TRUE} the
-file is written directly, which needs less disk space and keeps its owner and permissions.
-It is also required to replace an existing format catalog, see \code{catalog}.}
+\item{in_place}{by default a temporary file is written next to \code{filepath} and
+renamed once it is complete, a failed or interrupted write leaves an existing
+file as it was. If \code{TRUE} the file is written directly, which needs less disk
+space and keeps its owner and permissions. It is also required to replace an
+existing format catalog, see \code{catalog}.}
 
-\item{password}{optional passwords of the data set. A single unnamed value is used to read,
-write and alter it (like SAS \verb{pw=}), otherwise name them, e.g. \code{c(read = "abc", write = "def")}.
-A password has up to 8 letters, digits or underscores, does not start with a digit and is not
-case sensitive. The data is not encrypted: SAS asks for the password, other software, including
-\code{\link[=read_sas]{read_sas()}}, can read the file without it. An existing file with a password is only replaced
-if the new passwords match its own or if the new file has none.}
+\item{password}{optional passwords of the data set. A single unnamed value is
+used to read, write and alter it (like SAS \verb{pw=}), otherwise name them, e.g.
+\code{c(read = "abc", write = "def")}. A password has up to 8 letters, digits or
+underscores, does not start with a digit and is not case sensitive. The data
+is not encrypted: SAS asks for the password, other software, including
+\code{\link[=read_sas]{read_sas()}}, can read the file without it. An existing file with a password
+is only replaced if the new passwords match its own or if the new file has
+none.}
 
-\item{catalog}{if \code{TRUE}, factors are written as their integer codes and columns with a \code{labels}
-attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
-The labels are written into a format catalog next to the data set, with the extension
-\code{.sas7bcat}. An existing catalog is only replaced with \code{in_place = TRUE}, otherwise it is an
-error. Columns named in \code{formats} are not changed. The catalog is not password protected.
-To use it, SAS needs e.g. \verb{options fmtsearch=(libref.filename);}.}
+\item{catalog}{if \code{TRUE}, factors are written as their integer codes and
+columns with a \code{labels} attribute (a named vector of values, e.g. labelled
+vectors of other packages) as their values. The labels are written into a
+format catalog next to the data set, with the extension \code{.sas7bcat}. An
+existing catalog is only replaced with \code{in_place = TRUE}, otherwise it is an
+error. Columns named in \code{formats} are not changed. The catalog is not
+password protected. To use it, SAS needs e.g.
+\verb{options fmtsearch=(libref.filename);}.}
 
 \item{platform}{the platform the data set and the catalog are written for:
-\code{"linux"}, \code{"windows"} for 64 bit Windows or \code{"windows32"} for 32 bit Windows, see
-also \code{\link[=write_cat]{write_cat()}}. 64 bit Windows stores the integers of data sets with 4 bytes, as
-32 bit platforms do.}
+\code{"linux"}, \code{"windows"} for 64 bit Windows or \code{"windows32"} for 32 bit
+Windows, see also \code{\link[=write_cat]{write_cat()}}. 64 bit Windows stores the integers of data
+sets with 4 bytes, as 32 bit platforms do.}
 
-\item{indexes}{optional indexes of the data set, a list of variable names, e.g.
-\code{list("id", gi = c("grp", "id"))}. A composite index of several variables needs a
-name. The indexes are written into a file next to the data set, with the extension
-\code{.sas7bndx}. SAS uses them on 64 bit Linux, other platforms do not use indexes of
-Linux files. Indexes are only written for 64 bit Linux. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes of
-a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing index file of the data
-set is removed if the new one has no indexes.}
+\item{indexes}{optional indexes of the data set, a list of variable names,
+e.g. \code{list("id", gi = c("grp", "id"))}. A composite index of several
+variables needs a name. The indexes are written into a file next to the data
+set, with the extension \code{.sas7bndx}. SAS uses them on 64 bit Linux, other
+platforms do not use indexes of Linux files. Indexes are only written for 64
+bit Linux. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes
+of a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing index file of
+the data set is removed if the new one has no indexes.}
 
-\item{sequential}{if \code{TRUE} a sequential file is written, as SAS writes with its tape
-engine (\code{V9TAPE}). It is the default for the extension \code{.sas7sdat}. Such files are read
-from the start to the end. They are not compressed. They are written for 64 bit Linux,
-with \code{bit32} for 32 bit Linux, and for Windows, see \code{platform}. Indexes are not written,
-only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
-when it copies the data set to a disk library. With \code{catalog} the catalog is a sequential one as well,
-with the extension \code{.sas7scat}.}
+\item{sequential}{if \code{TRUE} a sequential file is written, as SAS writes with
+its tape engine (\code{V9TAPE}). It is the default for the extension \code{.sas7sdat}.
+Such files are read from the start to the end. They are not compressed. They
+are written for 64 bit Linux, with \code{bit32} for 32 bit Linux, and for Windows,
+see \code{platform}. Indexes are not written, only their declarations, and only
+into files of 64 bit Linux: SAS creates the indexes when it copies the data
+set to a disk library. With \code{catalog} the catalog is a sequential one as
+well, with the extension \code{.sas7scat}.}
 
-\item{endian}{byte order of the file, \code{"little"} or \code{"big"}. Big endian files are those
-of big endian Unix platforms. They are written with passwords, but readsas does not
-write indexes or catalogs for them. Data read from a big endian file is written big
-endian again.}
+\item{endian}{byte order of the file, \code{"little"} or \code{"big"}. Big endian files
+are those of big endian Unix platforms. They are written with passwords, but
+readsas does not write indexes or catalogs for them. Data read from a big
+endian file is written big endian again.}
 }
 \value{
 Nothing, the file is written.
 }
 \description{
-Writes a data frame as a sas7bdat file. The file can be read by SAS
-and other software. Some older SAS releases cannot read these files.
+Writes a data frame as a sas7bdat file. The file can be read by
+SAS and other software. Some older SAS releases cannot read these files.
 
 \code{write.sas()} is the same function as \code{write_sas()}.
 }
 \details{
 Data read with \code{\link[=read_sas]{read_sas()}} is written with the formats, informats,
-variable labels, lengths, data set name and label, encoding, compression and page
-sizes of the file it was read from, so that the new file looks like the
+variable labels, lengths, data set name and label, encoding, compression and
+page sizes of the file it was read from, so that the new file looks like the
 original. These are stored as attributes of the data frame. Selecting columns
-with \code{[} removes them, selecting rows keeps them. Arguments of \code{write_sas()} take
-precedence over the attributes.
+with \code{[} removes them, selecting rows keeps them. Arguments of \code{write_sas()}
+take precedence over the attributes.
 
-Not carried over are sort information, constraints, passwords of the original, deleted
-rows, fractions of seconds of times and the date part of values with a \code{TOD} format.
+Not carried over are sort information, constraints, passwords of the
+original, deleted rows, fractions of seconds of times and the date part of
+values with a \code{TOD} format.
 
 \code{Date}, \code{POSIXct} and \code{hms} columns get a SAS date, datetime and time format.
-\code{POSIXct} columns are written as UTC times. Other
-columns use a format depending on their type. These defaults can be changed with the
-options \code{readsas.numeric_format}, \code{readsas.character_format}, \code{readsas.date_format},
+\code{POSIXct} columns are written as UTC times. Other columns use a format
+depending on their type. These defaults can be changed with the options
+\code{readsas.numeric_format}, \code{readsas.character_format}, \code{readsas.date_format},
 \code{readsas.datetime_format}, \code{readsas.time_format} and \code{readsas.raw_format},
 e.g. \code{options(readsas.date_format = "yymmddn8.")}.
 }

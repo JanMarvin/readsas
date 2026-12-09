@@ -1,84 +1,94 @@
 #' Write a SAS data set
 #'
-#' @description Writes a data frame as a sas7bdat file. The file can be read by SAS
-#' and other software. Some older SAS releases cannot read these files.
+#' @description Writes a data frame as a sas7bdat file. The file can be read by
+#' SAS and other software. Some older SAS releases cannot read these files.
 #'
 #' @details Data read with [read_sas()] is written with the formats, informats,
-#' variable labels, lengths, data set name and label, encoding, compression and page
-#' sizes of the file it was read from, so that the new file looks like the
+#' variable labels, lengths, data set name and label, encoding, compression and
+#' page sizes of the file it was read from, so that the new file looks like the
 #' original. These are stored as attributes of the data frame. Selecting columns
-#' with `[` removes them, selecting rows keeps them. Arguments of `write_sas()` take
-#' precedence over the attributes.
+#' with `[` removes them, selecting rows keeps them. Arguments of `write_sas()`
+#' take precedence over the attributes.
 #'
-#' Not carried over are sort information, constraints, passwords of the original, deleted
-#' rows, fractions of seconds of times and the date part of values with a `TOD` format.
+#' Not carried over are sort information, constraints, passwords of the
+#' original, deleted rows, fractions of seconds of times and the date part of
+#' values with a `TOD` format.
 #'
 #' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format.
-#' `POSIXct` columns are written as UTC times. Other
-#' columns use a format depending on their type. These defaults can be changed with the
-#' options `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
+#' `POSIXct` columns are written as UTC times. Other columns use a format
+#' depending on their type. These defaults can be changed with the options
+#' `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
 #' `readsas.datetime_format`, `readsas.time_format` and `readsas.raw_format`,
 #' e.g. `options(readsas.date_format = "yymmddn8.")`.
 #'
 #' @param dat data frame to save
 #' @param filepath path of the file to write
-#' @param compress `0` writes an uncompressed file, `1` uses run length encoding (SAS
-#' `compress=char`), `2` uses Ross data compression (SAS `compress=binary`).
-#' Like SAS, the file is not compressed if the rows are too short to benefit from it.
+#' @param compress `0` writes an uncompressed file, `1` uses run length encoding
+#' (SAS `compress=char`), `2` uses Ross data compression (SAS
+#' `compress=binary`). Like SAS, the file is not compressed if the rows are too
+#' short to benefit from it.
 #' @param debug print debug information
 #' @param bit32 if `TRUE` a 32 bit file is written
 #' @param varlabels optional variable labels
-#' @param size optional size of header and pages in bytes: one value for header and
-#' page size, or two
-#' @param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
-#' or `"Shift_JIS"` or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
-#' Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
-#' represented.
+#' @param size optional size of header and pages in bytes: one value for header
+#' and page size, or two
+#' @param encoding encoding of the strings in the file, a name such as
+#' `"latin1"`, `"windows-1250"` or `"Shift_JIS"` or the code SAS uses for it.
+#' The default 20 is UTF-8, 62 is windows-1252. Encodings have to be compatible
+#' with ASCII. It is an error if strings or names cannot be represented.
 #' @param formats optional named character vector of SAS formats, e.g.
 #' `c(d = "date9.", x = "8.2")`. Only the columns to change have to be named.
-#' Formats which SAS does not know are written with a warning, SAS needs a format
-#' catalog to read such a file.
+#' Formats which SAS does not know are written with a warning, SAS needs a
+#' format catalog to read such a file.
 #' @param dataset_name name stored in the file, defaults to the file name
 #' @param dataset_label optional label of the data set
-#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
-#' @param in_place by default a temporary file is written next to `filepath` and renamed once it
-#' is complete, a failed or interrupted write leaves an existing file as it was. If `TRUE` the
-#' file is written directly, which needs less disk space and keeps its owner and permissions.
-#' It is also required to replace an existing format catalog, see `catalog`.
-#' @param password optional passwords of the data set. A single unnamed value is used to read,
-#' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
-#' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
-#' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
-#' [read_sas()], can read the file without it. An existing file with a password is only replaced
-#' if the new passwords match its own or if the new file has none.
-#' @param catalog if `TRUE`, factors are written as their integer codes and columns with a `labels`
-#' attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
-#' The labels are written into a format catalog next to the data set, with the extension
-#' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
-#' error. Columns named in `formats` are not changed. The catalog is not password protected.
-#' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
+#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an
+#' error
+#' @param in_place by default a temporary file is written next to `filepath` and
+#' renamed once it is complete, a failed or interrupted write leaves an existing
+#' file as it was. If `TRUE` the file is written directly, which needs less disk
+#' space and keeps its owner and permissions. It is also required to replace an
+#' existing format catalog, see `catalog`.
+#' @param password optional passwords of the data set. A single unnamed value is
+#' used to read, write and alter it (like SAS `pw=`), otherwise name them, e.g.
+#' `c(read = "abc", write = "def")`. A password has up to 8 letters, digits or
+#' underscores, does not start with a digit and is not case sensitive. The data
+#' is not encrypted: SAS asks for the password, other software, including
+#' [read_sas()], can read the file without it. An existing file with a password
+#' is only replaced if the new passwords match its own or if the new file has
+#' none.
+#' @param catalog if `TRUE`, factors are written as their integer codes and
+#' columns with a `labels` attribute (a named vector of values, e.g. labelled
+#' vectors of other packages) as their values. The labels are written into a
+#' format catalog next to the data set, with the extension `.sas7bcat`. An
+#' existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
+#' error. Columns named in `formats` are not changed. The catalog is not
+#' password protected. To use it, SAS needs e.g.
+#' `options fmtsearch=(libref.filename);`.
 #' @param platform the platform the data set and the catalog are written for:
-#' `"linux"`, `"windows"` for 64 bit Windows or `"windows32"` for 32 bit Windows, see
-#' also [write_cat()]. 64 bit Windows stores the integers of data sets with 4 bytes, as
-#' 32 bit platforms do.
-#' @param indexes optional indexes of the data set, a list of variable names, e.g.
-#' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
-#' name. The indexes are written into a file next to the data set, with the extension
-#' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
-#' Linux files. Indexes are only written for 64 bit Linux. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
-#' a file read with [read_sas()] are written again. An existing index file of the data
-#' set is removed if the new one has no indexes.
-#' @param sequential if `TRUE` a sequential file is written, as SAS writes with its tape
-#' engine (`V9TAPE`). It is the default for the extension `.sas7sdat`. Such files are read
-#' from the start to the end. They are not compressed. They are written for 64 bit Linux,
-#' with `bit32` for 32 bit Linux, and for Windows, see `platform`. Indexes are not written,
-#' only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
-#' when it copies the data set to a disk library. With `catalog` the catalog is a sequential one as well,
-#' with the extension `.sas7scat`.
-#' @param endian byte order of the file, `"little"` or `"big"`. Big endian files are those
-#' of big endian Unix platforms. They are written with passwords, but readsas does not
-#' write indexes or catalogs for them. Data read from a big endian file is written big
-#' endian again.
+#' `"linux"`, `"windows"` for 64 bit Windows or `"windows32"` for 32 bit
+#' Windows, see also [write_cat()]. 64 bit Windows stores the integers of data
+#' sets with 4 bytes, as 32 bit platforms do.
+#' @param indexes optional indexes of the data set, a list of variable names,
+#' e.g. `list("id", gi = c("grp", "id"))`. A composite index of several
+#' variables needs a name. The indexes are written into a file next to the data
+#' set, with the extension `.sas7bndx`. SAS uses them on 64 bit Linux, other
+#' platforms do not use indexes of Linux files. Indexes are only written for 64
+#' bit Linux. All are ordinary indexes, neither unique nor `nomiss`. The indexes
+#' of a file read with [read_sas()] are written again. An existing index file of
+#' the data set is removed if the new one has no indexes.
+#' @param sequential if `TRUE` a sequential file is written, as SAS writes with
+#' its tape engine (`V9TAPE`). It is the default for the extension `.sas7sdat`.
+#' Such files are read from the start to the end. They are not compressed. They
+#' are written for 64 bit Linux, with `bit32` for 32 bit Linux, and for Windows,
+#' see `platform`. Indexes are not written, only their declarations, and only
+#' into files of 64 bit Linux: SAS creates the indexes when it copies the data
+#' set to a disk library. With `catalog` the catalog is a sequential one as
+#' well, with the extension `.sas7scat`.
+#' @param endian byte order of the file, `"little"` or `"big"`. Big endian files
+#' are those of big endian Unix platforms. They are written with passwords, but
+#' readsas does not write indexes or catalogs for them. Data read from a big
+#' endian file is written big endian again.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}

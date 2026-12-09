@@ -6,21 +6,22 @@
 #' a URL. Files of the sequential (tape) engines are read as well, such as the
 #' members of a `V9TAPE` library (`.sas7sdat`).
 #'
-#' @details Variables with a date, datetime or time format are converted to `Date`,
-#' `POSIXct` and times (text like `"02:14:13"`, or an `hms` object if the package
-#' hms is loaded), see [convert_to_date()]. This can be switched off with `convert_dates`. All other
-#' variables keep their SAS values.
+#' @details Variables with a date, datetime or time format are converted to
+#' `Date`, `POSIXct` and times (text like `"02:14:13"`, or an `hms` object if
+#' the package hms is loaded), see [convert_to_date()]. This can be switched off
+#' with `convert_dates`. All other variables keep their SAS values.
 #'
 #' Rows which were deleted in SAS but are still stored in the file are removed.
 #'
 #' The data frame has the attributes `labels` (variable labels), `formats` and
-#' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as well as
-#' information about the file, such as `dataset`, `dataset_label`, `encoding`,
-#' `compression`, `created`, `modified`, `sasrel` (the SAS release) and `osname`.
-#' [write_sas()] uses them to write a file which looks like the one that was read.
-#' The attribute `name_hash` tells whether all variable names are found in the
-#' hash table of the names stored in the file. It is `NA` if the file has no such
-#' table or a variable name contains characters it cannot be checked for.
+#' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as
+#' well as information about the file, such as `dataset`, `dataset_label`,
+#' `encoding`, `compression`, `created`, `modified`, `sasrel` (the SAS release)
+#' and `osname`. [write_sas()] uses them to write a file which looks like the
+#' one that was read. The attribute `name_hash` tells whether all variable names
+#' are found in the hash table of the names stored in the file. It is `NA` if
+#' the file has no such table or a variable name contains characters it cannot
+#' be checked for.
 #'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
@@ -29,39 +30,43 @@
 #' @param debug print debug information
 #' @param convert_dates if `TRUE` variables with a date, datetime or time format
 #' are converted, see details
-#' @param recode if `TRUE` strings are converted to UTF-8, using the encoding stored in the file
+#' @param recode if `TRUE` strings are converted to UTF-8, using the encoding
+#' stored in the file
 #' @param select.rows integer vector of the rows to read. The rows are returned
-#' sorted. If `0` is included, no rows are returned (only the structure of the data set).
-#' Rows are counted as stored in the file. In uncompressed files this includes rows marked
-#' as deleted, in compressed files it does not.
-#' @param select.cols character vector of names or integer vector of positions of the
-#' variables to read. They are returned in the order of the file.
-#' @param remove_deleted if `TRUE` rows marked as deleted in the file are removed
+#' sorted. If `0` is included, no rows are returned (only the structure of the
+#' data set). Rows are counted as stored in the file. In uncompressed files this
+#' includes rows marked as deleted, in compressed files it does not.
+#' @param select.cols character vector of names or integer vector of positions
+#' of the variables to read. They are returned in the order of the file.
+#' @param remove_deleted if `TRUE` rows marked as deleted in the file are
+#' removed
 #' @param rownames if `TRUE` the first column is used as row names and removed
 #' @param empty_to_na in SAS an empty string is a missing value. If `TRUE` empty
 #' strings are returned as `NA`.
-#' @param convert if `TRUE` the special missing values `.I` and `.M` are returned as
-#' `Inf` and `-Inf`. All other missing values are `NA`.
+#' @param convert if `TRUE` the special missing values `.I` and `.M` are
+#' returned as `Inf` and `-Inf`. All other missing values are `NA`.
 #' @param missing.type if `TRUE` the attribute `missing` is added. SAS knows 28
-#' kinds of missing values: `.`, `.A` to `.Z` and `._`. In R all of them are `NA`.
-#' The attribute is a list with a vector for each numeric variable (`NULL` for
-#' strings). The vectors are `NA` for values which are not missing and otherwise
-#' contain the kind of the missing value: `0` for `.`, `1` to `26` for `.A` to
-#' `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by `convert` are not
-#' missing.
+#' kinds of missing values: `.`, `.A` to `.Z` and `._`. In R all of them are
+#' `NA`. The attribute is a list with a vector for each numeric variable (`NULL`
+#' for strings). The vectors are `NA` for values which are not missing and
+#' otherwise contain the kind of the missing value: `0` for `.`, `1` to `26` for
+#' `.A` to `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by
+#' `convert` are not missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
 #' result of [read_cat()] or `TRUE` for the file with the name of the data set
-#' and the extension `.sas7bcat` (`.sas7scat` for a `.sas7sdat` file). Variables using one of its formats are returned
-#' as factors of the labels. Values without a label are kept, missing values stay
-#' missing.
-#' @param password the password of a protected data set. A message is printed if it matches neither
-#' the read, write nor alter password. The data is read either way, as it is not encrypted.
-#' @param where a named list or data frame of values. Only rows with these values
-#' are read. The names are variables, each position or row is one combination of
-#' values, `NA` finds all kinds of missing values. If the data set has an index
-#' (a sas7bndx file next to it) containing these variables, the index is used
-#' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
-#' read and compared. Cannot be used together with `select.rows`.
+#' and the extension `.sas7bcat` (`.sas7scat` for a `.sas7sdat` file). Variables
+#' using one of its formats are returned as factors of the labels. Values
+#' without a label are kept, missing values stay missing.
+#' @param password the password of a protected data set. A message is printed if
+#' it matches neither the read, write nor alter password. The data is read
+#' either way, as it is not encrypted.
+#' @param where a named list or data frame of values. Only rows with these
+#' values are read. The names are variables, each position or row is one
+#' combination of values, `NA` finds all kinds of missing values. If the data
+#' set has an index (a sas7bndx file next to it) containing these variables, the
+#' index is used to find the rows, see [sas_index_rows()] for the checks which
+#' are made. Otherwise the variables are read and compared. Cannot be used
+#' together with `select.rows`.
 #' @return A data frame.
 #' @seealso [write_sas()], [read_cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
@@ -466,17 +471,18 @@ read.sas <- read_sas
 
 #' Convert SAS dates and times
 #'
-#' @description SAS stores dates as the number of days since 1960-01-01, datetimes
-#' as the number of seconds since 1960-01-01 00:00:00 and times as the number of
-#' seconds since midnight. [read_sas()] applies these functions to variables with a
-#' date, datetime or time format. They are useful for variables with other formats.
+#' @description SAS stores dates as the number of days since 1960-01-01,
+#' datetimes as the number of seconds since 1960-01-01 00:00:00 and times as the
+#' number of seconds since midnight. [read_sas()] applies these functions to
+#' variables with a date, datetime or time format. They are useful for variables
+#' with other formats.
 #'
 #' @param x a numeric vector, days for `convert_to_date()`, seconds for
 #' `convert_to_datetime()` and `convert_to_time()`
-#' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a `POSIXct`
-#' in UTC. The result of `convert_to_time()` depends on whether the namespace of the
-#' package hms is loaded: if it is, an `hms` object is returned, otherwise text like
-#' `"04:04:46"`.
+#' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a
+#' `POSIXct` in UTC. The result of `convert_to_time()` depends on whether the
+#' namespace of the package hms is loaded: if it is, an `hms` object is
+#' returned, otherwise text like `"04:04:46"`.
 #'
 #' @examples
 #' convert_to_date(0)  # 1960-01-01

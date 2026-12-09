@@ -17,43 +17,45 @@ write_cat(
 }
 \arguments{
 \item{x}{a named list of data frames, one per format, as returned by
-\code{\link[=read_cat]{read_cat()}}. Names of character formats start with \code{$}. The columns
-\code{start} and \code{label} are required. \code{end} defaults to \code{start}. \code{start_excl},
-\code{end_excl} and \code{other} default to \code{FALSE}, \code{missing} and \code{nested} to \code{NA}. For
-numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character formats \code{NA}
-is. The attribute \code{fuzz} of a numeric format defaults to \code{1e-12}. Overlapping
-ranges require the attribute \code{multilabel} to be \code{TRUE}. The ranges are sorted, unless the
-attribute \code{notsorted} is \code{TRUE}.}
+\code{\link[=read_cat]{read_cat()}}. Names of character formats start with \code{$}. The columns \code{start}
+and \code{label} are required. \code{end} defaults to \code{start}. \code{start_excl}, \code{end_excl}
+and \code{other} default to \code{FALSE}, \code{missing} and \code{nested} to \code{NA}. For numeric
+formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character formats \code{NA} is.
+The attribute \code{fuzz} of a numeric format defaults to \code{1e-12}. Overlapping
+ranges require the attribute \code{multilabel} to be \code{TRUE}. The ranges are
+sorted, unless the attribute \code{notsorted} is \code{TRUE}.}
 
 \item{filepath}{path of the file to write}
 
 \item{platform}{the platform the catalog is written for}
 
-\item{overwrite}{if \code{TRUE} an existing file is replaced, otherwise it is an error}
+\item{overwrite}{if \code{TRUE} an existing file is replaced, otherwise it is an
+error}
 
 \item{in_place}{by default a temporary file is written next to \code{filepath} and
 renamed once it is complete. If \code{TRUE} the file is written directly.}
 
-\item{encoding}{encoding of labels and character values, see \code{\link[=write_sas]{write_sas()}}. It has to match the
-encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
-name to \code{\link[=read_cat]{read_cat()}}.}
+\item{encoding}{encoding of labels and character values, see \code{\link[=write_sas]{write_sas()}}.
+It has to match the encoding of the SAS session, as it is not recorded in the
+file. To read such a catalog pass the same name to \code{\link[=read_cat]{read_cat()}}.}
 
-\item{sequential}{if \code{TRUE} a sequential catalog is written, as SAS writes with its tape
-engine (\code{V9TAPE}). It is the default for the extension \code{.sas7scat}. SAS can only use the
-formats after copying the catalog to a disk library. Only written for 64 bit Linux.}
+\item{sequential}{if \code{TRUE} a sequential catalog is written, as SAS writes
+with its tape engine (\code{V9TAPE}). It is the default for the extension
+\code{.sas7scat}. SAS can only use the formats after copying the catalog to a disk
+library. Only written for 64 bit Linux.}
 }
 \value{
 Nothing, the file is written.
 }
 \description{
-Writes value labels as a SAS format catalog (sas7bcat). The labels
-of a data set are looked up by the name of its format, a variable with the
-format \code{sex.} uses the format \code{sex} of the catalog. Unlike data sets, catalogs can only
-be used by SAS on the platform they were written for. Supported are 64 bit SAS
-on Linux and 64 and 32 bit SAS on Windows. The Windows layouts are derived
-from catalogs created with SAS, but written files have not been tested with
-SAS. For 32 bit Windows, character formats can only map single values, not
-ranges.
+Writes value labels as a SAS format catalog (sas7bcat). The
+labels of a data set are looked up by the name of its format, a variable with
+the format \code{sex.} uses the format \code{sex} of the catalog. Unlike data sets,
+catalogs can only be used by SAS on the platform they were written for.
+Supported are 64 bit SAS on Linux and 64 and 32 bit SAS on Windows. The
+Windows layouts are derived from catalogs created with SAS, but written files
+have not been tested with SAS. For 32 bit Windows, character formats can only
+map single values, not ranges.
 
 \code{write.cat()} is the same function as \code{write_cat()}.
 }

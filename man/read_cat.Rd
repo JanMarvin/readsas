@@ -33,23 +33,25 @@ factors. \code{file} can be the path to a file or a URL.
 }
 \details{
 The catalog is returned as a list with one data frame per value
-format. Printing it gives an overview. Catalogs written on big endian systems are
-not supported.
+format. Printing it gives an overview. Catalogs written on big endian systems
+are not supported.
 
 Each row of a value format maps the values from \code{start} to \code{end} to \code{label}:
 \itemize{
-\item \code{start_excl} and \code{end_excl} mark bounds which are not part of the range.
-For numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for character
-formats \code{NA} is.
+\item \code{start_excl} and \code{end_excl} mark bounds which are not part of the
+range. For numeric formats \code{-Inf} and \code{Inf} are \code{low} and \code{high}, for
+character formats \code{NA} is.
 \item \code{other} marks the label for all remaining values.
-\item \code{missing} holds a missing value such as \code{.} if it has a label of its own.
+\item \code{missing} holds a missing value such as \code{.} if it has a label of its
+own.
 \item If a format refers to another format, \code{label} is missing and \code{nested}
 contains its name, e.g. \code{"DOLLAR12.2"}.
 }
 Names of character formats start with \code{$}. Numeric formats have the attribute
 \code{fuzz}, the tolerance used to match values. Formats with overlapping ranges,
-where a value has several labels, have the attribute \code{multilabel}, formats that keep
-their ranges in the order they were defined the attribute \code{notsorted}.
+where a value has several labels, have the attribute \code{multilabel}, formats
+that keep their ranges in the order they were defined the attribute
+\code{notsorted}.
 
 What is not a value format is returned in attributes of the list:
 \itemize{
@@ -58,8 +60,8 @@ What is not a value format is returned in attributes of the list:
 decimals and thousands) and \code{datatype} (\code{"date"}, \code{"time"} or \code{"datetime"}
 for templates of date directives) describe it. Pictures which round
 have the attribute \code{round}.
-\item \code{informats}: the informats. \code{start} and \code{end} are the input, \code{label} the
-value which is read. \code{special} holds results which are not a value:
+\item \code{informats}: the informats. \code{start} and \code{end} are the input, \code{label}
+the value which is read. \code{special} holds results which are not a value:
 \verb{_same_}, \verb{_error_} and missing values such as \code{.} or \code{.A}.
 \item \code{entries}: the names and types of all other things a catalog can
 hold, for example macros or screens. Their content is not read.

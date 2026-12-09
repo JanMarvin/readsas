@@ -1,37 +1,39 @@
 #' Write a SAS format catalog
 #'
-#' @description Writes value labels as a SAS format catalog (sas7bcat). The labels
-#' of a data set are looked up by the name of its format, a variable with the
-#' format `sex.` uses the format `sex` of the catalog. Unlike data sets, catalogs can only
-#' be used by SAS on the platform they were written for. Supported are 64 bit SAS
-#' on Linux and 64 and 32 bit SAS on Windows. The Windows layouts are derived
-#' from catalogs created with SAS, but written files have not been tested with
-#' SAS. For 32 bit Windows, character formats can only map single values, not
-#' ranges.
+#' @description Writes value labels as a SAS format catalog (sas7bcat). The
+#' labels of a data set are looked up by the name of its format, a variable with
+#' the format `sex.` uses the format `sex` of the catalog. Unlike data sets,
+#' catalogs can only be used by SAS on the platform they were written for.
+#' Supported are 64 bit SAS on Linux and 64 and 32 bit SAS on Windows. The
+#' Windows layouts are derived from catalogs created with SAS, but written files
+#' have not been tested with SAS. For 32 bit Windows, character formats can only
+#' map single values, not ranges.
 #'
 #' @details Only value formats are written, not picture formats and informats.
 #' A catalog returned by [read_cat()] can be written again, the other parts
 #' are ignored.
 #'
 #' @param x a named list of data frames, one per format, as returned by
-#' [read_cat()]. Names of character formats start with `$`. The columns
-#' `start` and `label` are required. `end` defaults to `start`. `start_excl`,
-#' `end_excl` and `other` default to `FALSE`, `missing` and `nested` to `NA`. For
-#' numeric formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA`
-#' is. The attribute `fuzz` of a numeric format defaults to `1e-12`. Overlapping
-#' ranges require the attribute `multilabel` to be `TRUE`. The ranges are sorted, unless the
-#' attribute `notsorted` is `TRUE`.
+#' [read_cat()]. Names of character formats start with `$`. The columns `start`
+#' and `label` are required. `end` defaults to `start`. `start_excl`, `end_excl`
+#' and `other` default to `FALSE`, `missing` and `nested` to `NA`. For numeric
+#' formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA` is.
+#' The attribute `fuzz` of a numeric format defaults to `1e-12`. Overlapping
+#' ranges require the attribute `multilabel` to be `TRUE`. The ranges are
+#' sorted, unless the attribute `notsorted` is `TRUE`.
 #' @param filepath path of the file to write
 #' @param platform the platform the catalog is written for
-#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
+#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an
+#' error
 #' @param in_place by default a temporary file is written next to `filepath` and
 #' renamed once it is complete. If `TRUE` the file is written directly.
-#' @param encoding encoding of labels and character values, see [write_sas()]. It has to match the
-#' encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
-#' name to [read_cat()].
-#' @param sequential if `TRUE` a sequential catalog is written, as SAS writes with its tape
-#' engine (`V9TAPE`). It is the default for the extension `.sas7scat`. SAS can only use the
-#' formats after copying the catalog to a disk library. Only written for 64 bit Linux.
+#' @param encoding encoding of labels and character values, see [write_sas()].
+#' It has to match the encoding of the SAS session, as it is not recorded in the
+#' file. To read such a catalog pass the same name to [read_cat()].
+#' @param sequential if `TRUE` a sequential catalog is written, as SAS writes
+#' with its tape engine (`V9TAPE`). It is the default for the extension
+#' `.sas7scat`. SAS can only use the formats after copying the catalog to a disk
+#' library. Only written for 64 bit Linux.
 #' @return Nothing, the file is written.
 #' @seealso [read_cat()], [write_sas()]
 #'

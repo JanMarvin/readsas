@@ -18,16 +18,17 @@ convert_to_time(x)
 \code{convert_to_datetime()} and \code{convert_to_time()}}
 }
 \value{
-\code{convert_to_date()} returns a \code{Date}, \code{convert_to_datetime()} a \code{POSIXct}
-in UTC. The result of \code{convert_to_time()} depends on whether the namespace of the
-package hms is loaded: if it is, an \code{hms} object is returned, otherwise text like
-\code{"04:04:46"}.
+\code{convert_to_date()} returns a \code{Date}, \code{convert_to_datetime()} a
+\code{POSIXct} in UTC. The result of \code{convert_to_time()} depends on whether the
+namespace of the package hms is loaded: if it is, an \code{hms} object is
+returned, otherwise text like \code{"04:04:46"}.
 }
 \description{
-SAS stores dates as the number of days since 1960-01-01, datetimes
-as the number of seconds since 1960-01-01 00:00:00 and times as the number of
-seconds since midnight. \code{\link[=read_sas]{read_sas()}} applies these functions to variables with a
-date, datetime or time format. They are useful for variables with other formats.
+SAS stores dates as the number of days since 1960-01-01,
+datetimes as the number of seconds since 1960-01-01 00:00:00 and times as the
+number of seconds since midnight. \code{\link[=read_sas]{read_sas()}} applies these functions to
+variables with a date, datetime or time format. They are useful for variables
+with other formats.
 }
 \examples{
 convert_to_date(0)  # 1960-01-01

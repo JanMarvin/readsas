@@ -23,7 +23,8 @@ recode_strings <- function(x, encoding, into_utf8, substitute) {
 #' @param convert logical convert missings `.I` and `.M` to Inf and -Inf
 #' @param rids sorted record references of an index (page * 65536 + record)
 #' @param recode convert strings to UTF-8, if the encoding is known here
-#' @param keep_missing keep the type of the missing values in the attribute mtype
+#' @param keep_missing keep the type of the missing values in the attribute
+#' mtype
 #' @import Rcpp
 #' @keywords internal
 #' @noRd
@@ -62,7 +63,8 @@ password_hash <- function(pw) {
 #' @param indexnames names of the indexes
 #' @param indexpath index file to write, if there are indexes
 #' @param sequential write a sequential file
-#' @param windows write a file of 64 bit Windows, or of 32 bit Windows with bit32
+#' @param windows write a file of 64 bit Windows, or of 32 bit Windows with
+#' bit32
 #' @param big_endian write a big endian file
 #' @keywords internal
 #' @noRd
