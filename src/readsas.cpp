@@ -307,7 +307,7 @@ Rcpp::List readsas(const char * filePath,
 
   int8_t u64 = 0;
   uint8_t encoding = 0;
-  int16_t dataoffset = 0;
+  uint8_t mixpad = 0;
   int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
     addtextoff = 0,
     fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
@@ -1711,8 +1711,10 @@ Rcpp::List readsas(const char * filePath,
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: (1 + n) * 256, n padding bytes in front of the rows of the mix page
-              dataoffset = readbin(dataoffset, sas, swapit);
+              // 794 / 466: 0, 8 in some files of 64 bit Windows servers. 795 / 467: 1 + n,
+              // n padding bytes in front of the rows of the mix page
+              unk8 = readbin(unk8, sas, swapit);
+              mixpad = readbin(mixpad, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
@@ -1937,8 +1939,10 @@ Rcpp::List readsas(const char * filePath,
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: (1 + n) * 256, n padding bytes in front of the rows of the mix page
-              dataoffset = readbin(dataoffset, sas, swapit);
+              // 794 / 466: 0, 8 in some files of 64 bit Windows servers. 795 / 467: 1 + n,
+              // n padding bytes in front of the rows of the mix page
+              unk8 = readbin(unk8, sas, swapit);
+              mixpad = readbin(mixpad, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
@@ -1949,11 +1953,6 @@ Rcpp::List readsas(const char * filePath,
             if (debug)
               Rprintf("swlen = %d, todata %d, textoff %d\n",
                       swlen, todata, textoff);
-            // #nocov end
-
-            // #nocov start
-            if (debug && !(dataoffset == 1 || dataoffset == 256 || dataoffset == 1280))
-              Rcpp::warning("debug: dataoffset is unexpectedly %d", dataoffset);
             // #nocov end
 
             break;
@@ -2875,8 +2874,6 @@ Rcpp::List readsas(const char * filePath,
   std::vector<bool> deleted(static_cast<size_t>(n));
   std::vector<bool> valid(static_cast<size_t>(n));
 
-  bool firstpage = 0;
-
   // sas provides two modes, compressed and uncompressed data. compressed
   // data has to be uncompressed and consists of always single rows. un-
   // compressed data is unordered aka might have gaps. So we have to be more
@@ -2939,7 +2936,6 @@ Rcpp::List readsas(const char * filePath,
         while (page + 1 < npages && totalrowsvec[page] == iii) {
           ++page;
           ii = 0;
-          firstpage = 1;
         }
 
         // #nocov start
@@ -2963,10 +2959,11 @@ Rcpp::List readsas(const char * filePath,
       uint64_t pp = data_pos[page];
       uint64_t pos = pp + rowlength * ii;
 
-      /* unknown */
-      if (!(dataoffset == 1 || dataoffset == 256) && (firstpage == 0) &&
-          page_type[page] != 256 && page_type[page] != 384) {
-        pos += alignval;
+      // padding in front of the rows of a mix page
+      if (page_type[page] == 512 || page_type[page] == 640) {
+        if (mixpad < 1 || mixpad > 8)
+          Rcpp::stop("unexpected padding of the rows of the mix page: %d", mixpad);
+        pos += static_cast<uint64_t>(mixpad - 1);
       }
 
       if (keepr && readwidth > 0) {

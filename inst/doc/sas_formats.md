@@ -390,6 +390,7 @@ The last fields are relative to the end of the subheader (length L):
 | L - 58 | 2    | longest column name in bytes                                              |
 | L - 56 | 2    | longest label in bytes                                                    |
 | L - 42 | 2    | rows per data page, 0 if compressed. Other values without data pages      |
+| L - 14 | 1    | 0, 8 in some files of 64 bit Windows servers (SAS 9.4M7), unknown         |
 | L - 13 | 1    | 1 + n, n bytes of padding before the rows of the mix page (5 in a compressed 32 bit file of SAS) |
 
 Rows per data page are min(65535, 8 (page size - (40 \| 24)) / (8 row length + 1)).
