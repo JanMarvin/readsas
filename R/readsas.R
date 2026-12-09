@@ -99,7 +99,8 @@
 #' \donttest{
 #' # data sets can be read from the web
 #' url <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat"
-#' head(read_sas(url))
+#' tryCatch(head(read_sas(url)),
+#'          error = function(e) message("no download: ", conditionMessage(e)))
 #' }
 #'
 #' @export
