@@ -1,14 +1,20 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
+  <meta name="generator" content="pandoc 3.14" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>SAS file formats</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     html {
       color: #1a1a1a;
+      color: light-dark(#1a1a1a, #fdfdfd);
       background-color: #fdfdfd;
+      background-color: light-dark(#fdfdfd, #1a1a1a);
+      color-scheme: light dark;
     }
     body {
       margin: 0 auto;
@@ -31,33 +37,17 @@
         font-size: 1.8em;
       }
     }
-    @media print {
-      html {
-        background-color: white;
-      }
-      body {
-        background-color: transparent;
-        color: black;
-        font-size: 12pt;
-      }
-      p, h2, h3 {
-        orphans: 3;
-        widows: 3;
-      }
-      h2, h3, h4 {
-        page-break-after: avoid;
-      }
-    }
     p {
       margin: 1em 0;
     }
-    a {
-      color: #1a1a1a;
-    }
-    a:visited {
-      color: #1a1a1a;
+    a, a:visited {
+      color: inherit;
     }
     img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
       max-width: 100%;
     }
     h1, h2, h3, h4, h5, h6 {
@@ -80,10 +70,14 @@
     blockquote {
       margin: 1em 0 1em 1.7em;
       padding-left: 1em;
-      border-left: 2px solid #e6e6e6;
+      border-left: 2px solid;
+      border-color: #e6e6e6;
+      border-color: light-dark(#e6e6e6, #4c4c4c);
       color: #606060;
+      color: light-dark(#606060, #b6b6b6);
     }
     code {
+      white-space: pre-wrap;
       font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
       font-size: 85%;
       margin: 0;
@@ -103,8 +97,8 @@
      overflow: visible;
     }
     hr {
-      background-color: #1a1a1a;
       border: none;
+      border-top: 1px solid currentColor;
       height: 1px;
       margin: 1em 0;
     }
@@ -121,11 +115,11 @@
     }
     tbody {
       margin-top: 0.5em;
-      border-top: 1px solid #1a1a1a;
-      border-bottom: 1px solid #1a1a1a;
+      border-top: 1px solid currentColor;
+      border-bottom: 1px solid currentColor;
     }
     th {
-      border-top: 1px solid #1a1a1a;
+      border-top: 1px solid currentColor;
       padding: 0.25em 0.5em 0.25em 0.5em;
     }
     td {
@@ -147,10 +141,19 @@
     #TOC a:not(:hover) {
       text-decoration: none;
     }
-    code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
     div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
     /* The extra [class] is a hack that increases specificity enough to
        override a similar rule in reveal.js */
@@ -161,8 +164,27 @@
       margin: 0 0.8em 0.2em -1.6em;
       vertical-align: middle;
     }
-    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
-  </style>
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
   <style>
   body { max-width: 50em; }
   table { width: 100%; margin: 1em 0; }
@@ -242,7 +264,7 @@ by SAS 9.4 and 57 catalogs, if not said otherwise. Older releases and
 other writers deviate in places.</p>
 <p>The description is meant to be complete: a reader and a writer can be
 built from it alone. Where SAS files vary or the meaning of a value is
-unknown, “the writer writes” gives the value used by readsas. Current
+unknown, "the writer writes" gives the value used by readsas. Current
 SAS releases read files written this way, some older releases do
 not.</p>
 <h1 id="sas7bdat">sas7bdat data sets</h1>
@@ -259,17 +281,17 @@ the layout:</p>
 <col style="width: 90%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Symbol</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>il</code></td>
 <td>integer length: 8 if byte 32 is <code>'3'</code> (0x33), else 4</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>a</code></td>
 <td>header alignment: 4 if byte 35 is <code>'3'</code>, else 0</td>
 </tr>
@@ -292,180 +314,180 @@ the first bytes of the double in either byte order.</p>
 <col style="width: 77%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>12</td>
 <td>20</td>
 <td><code>c2 ea 81 60 b3 14 11 cf bd 92 08 00 09 c7 31 8c 18 1f 10 11</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>32</td>
 <td>1</td>
 <td><code>0x33</code> if <code>il</code> = 8, else
 <code>0x22</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>33</td>
 <td>1</td>
 <td><code>0x22</code>, <code>0x20</code> for VAX, unknown</td>
 </tr>
-<tr class="even">
+<tr>
 <td>35</td>
 <td>1</td>
 <td><code>0x33</code> if <code>a</code> = 4, else <code>0x32</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>36</td>
 <td>1</td>
 <td><code>0x33</code> or <code>0x22</code>, apparently <code>0x33</code>
 for a 64 bit creating machine</td>
 </tr>
-<tr class="even">
+<tr>
 <td>37</td>
 <td>1</td>
 <td>byte order, 1 little endian, 0 big endian</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>38</td>
 <td>1</td>
 <td>floating point format: 2 IEEE, 1 IBM mainframe, 4 VAX</td>
 </tr>
-<tr class="even">
+<tr>
 <td>39</td>
 <td>1</td>
 <td>platform, <code>'1'</code> Unix and others, <code>'2'</code>
 Windows, <code>'!'</code> 31 bit z/OS</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>40</td>
 <td>1</td>
 <td>1 Unix and VMS, 2 z/OS, 4 Windows</td>
 </tr>
-<tr class="even">
+<tr>
 <td>47</td>
 <td>1</td>
-<td><code>0x14</code> if the encoding is UTF-8, else 0</td>
+<td>unknown, see below</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>50</td>
 <td>1</td>
 <td>3, 2 for 32 bit x86 Linux, 0 for VAX</td>
 </tr>
-<tr class="even">
+<tr>
 <td>51</td>
 <td>1</td>
 <td><code>0x01</code> on all platforms, unknown</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>56</td>
 <td>20</td>
 <td>since SAS 9 a partial second copy of the platform bytes, see
 below</td>
 </tr>
-<tr class="even">
+<tr>
 <td>70</td>
 <td>1</td>
 <td>encoding of names and character data, see <a
 href="#bdat_encodings">Encodings</a></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>71</td>
 <td>1</td>
-<td>byte 47</td>
+<td>the value of byte 47</td>
 </tr>
-<tr class="even">
+<tr>
 <td>84</td>
 <td>8</td>
 <td><code>SAS FILE</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>92</td>
 <td>64</td>
 <td>data set name, blank padded</td>
 </tr>
-<tr class="even">
+<tr>
 <td>156</td>
 <td>8</td>
 <td><code>DATA</code> or <code>CATALOG</code>, blank padded</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>164 + a</td>
 <td>8</td>
 <td>creation time, local time, double, seconds since 1960-01-01</td>
 </tr>
-<tr class="even">
+<tr>
 <td>172 + a</td>
 <td>8</td>
 <td>modification time, local time</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>180 + a</td>
 <td>16</td>
 <td>two doubles, the offsets of the two times from UTC in seconds</td>
 </tr>
-<tr class="even">
+<tr>
 <td>196 + a</td>
 <td>4</td>
 <td>header size, the offset of page 1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>200 + a</td>
 <td>4</td>
 <td>page size</td>
 </tr>
-<tr class="even">
+<tr>
 <td>204 + a</td>
 <td>il</td>
 <td>number of pages</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>204 + a + il</td>
 <td>4</td>
 <td>unknown, 1 in files SAS writes with <code>OUTREP=</code>, else
 0</td>
 </tr>
-<tr class="even">
+<tr>
 <td>r</td>
 <td>8</td>
-<td>SAS release, e.g. <code>9.0401M7</code>. r = a + (220 | 216)</td>
+<td>SAS release, e.g. <code>9.0401M7</code>. r = a + (220 | 216)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>r + 8</td>
 <td>16</td>
 <td>host</td>
 </tr>
-<tr class="even">
+<tr>
 <td>r + 24</td>
 <td>16</td>
 <td>operating system version</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>r + 40</td>
 <td>16</td>
 <td>operating system maker</td>
 </tr>
-<tr class="even">
+<tr>
 <td>r + 56</td>
 <td>16</td>
 <td>operating system name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>r + 72</td>
 <td>16</td>
 <td>passwords, see <a href="#bdat_password">Passwords</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td>r + 104</td>
 <td>4</td>
 <td>page mask, see <a href="#bdat_page">Pages</a></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>r + 112</td>
 <td>8</td>
 <td>creation time, local time</td>
@@ -481,6 +503,25 @@ row and two pointers. The writer writes release <code>9.0401M7</code>,
 host <code>Linux</code>, an empty version and maker and the name
 <code>x86_64</code>; for Windows the host <code>X64_10PRO</code> or
 <code>W32_7PRO</code> and an empty name.</p>
+<p>Bytes 12 to 27 have the layout of a time based UUID (version 1, RFC
+4122): read as <code>c2ea8160-b314-11cf-bd92-080009c7318c</code>, the
+version digit is 1 and the variant bits are those of RFC 4122. If it is
+one, it was created on 1996-05-21 at 14:26:36 UTC (60-bit count of 100
+ns since 1582-10-15) on a machine whose network address starts with
+<code>08 00 09</code>, a range assigned to Hewlett Packard. The last
+byte of the time differs by the kind of file: <code>0x60</code> data
+set, <code>0x63</code> catalog, <code>0x65</code> index,
+<code>0x70</code> sequential data set, <code>0x73</code> sequential
+catalog. These are 0.3 to 1.9 microseconds apart, as if the numbers were
+created one after another. The 16 bytes are the same in big and little
+endian files. Bytes 0 to 11 are 0, bytes 28 to 31 are
+<code>18 1f 10 11</code>.</p>
+<p>Byte 47 has the same value as byte 71 in all files seen. It is 20
+(<code>0x14</code>) in files of UTF-8 and of many single byte encodings,
+and 0 in about 90 files of various encodings. The values 16, 12, 10 and
+7 occur only with multibyte encodings: 16 with Big5, GBK and the EUC
+encodings, 12 with ISO-2022, 10 with x-EUC-TW and EUC-KR, 7 with
+IBM1381. Its meaning is unknown, the reader ignores it.</p>
 <p>Bytes 32 to 83 as the writer writes them, the second value for
 <code>il</code> = 4:</p>
 <table>
@@ -489,40 +530,40 @@ host <code>Linux</code>, an empty version and maker and the name
 <col style="width: 86%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Bytes</th>
 <th>Values</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>32 - 39</td>
 <td><code>33 22 00 33 33 01 02 31</code> |
 <code>22 22 00 32 22 01 02 31</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>40 - 47</td>
 <td><code>01 00 00 00 00 00 00 14</code>, also for other encodings</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>48 - 55</td>
 <td><code>00 00 03 01 18 1f 10 11</code> |
 <code>00 00 02 01 18 1f 10 11</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>56 - 63</td>
 <td>the values of 32 - 39</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>64 - 71</td>
 <td><code>01 33 01 23 33 00 e 14</code> |
 <code>01 32 01 22 22 00 e 14</code>, e the encoding</td>
 </tr>
-<tr class="even">
+<tr>
 <td>72 - 75</td>
 <td><code>00 20 03 01</code> | <code>00 20 02 01</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>76 - 83</td>
 <td>0</td>
 </tr>
@@ -547,50 +588,50 @@ aligns the header of 32 bit big endian files to 8 bytes (<code>a</code>
 <p>SAS 8 leaves these bytes 0.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Byte</th>
 <th>Equals</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>57</td>
 <td>byte 33</td>
 </tr>
-<tr class="even">
+<tr>
 <td>62</td>
 <td>byte 38</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>64</td>
 <td>byte 40</td>
 </tr>
-<tr class="even">
+<tr>
 <td>65</td>
 <td>byte 35</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>66</td>
 <td><code>0x01</code>, 0 for VAX, unknown</td>
 </tr>
-<tr class="even">
+<tr>
 <td>67</td>
 <td><code>0x23</code> if byte 35 is <code>0x33</code>, else
 <code>0x22</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>68</td>
 <td>byte 36</td>
 </tr>
-<tr class="even">
+<tr>
 <td>73</td>
 <td>usually <code>0x20</code> Unix, <code>0x10</code> Windows</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>74</td>
 <td>byte 50</td>
 </tr>
-<tr class="even">
+<tr>
 <td>75</td>
 <td>byte 51</td>
 </tr>
@@ -629,44 +670,44 @@ encrypted.</p>
 <col style="width: 71%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset (il 8 | 4)</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>4</td>
 <td>page mask XOR page number</td>
 </tr>
-<tr class="even">
+<tr>
 <td>16 | 8</td>
 <td>il</td>
 <td>compressed: number of the first row on the page, 0 for row 1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>24 | 12</td>
 <td>il</td>
 <td>free bytes (holds for most data pages, not for all)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>32 | 16</td>
 <td>2</td>
 <td>page type</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>34 | 18</td>
 <td>2</td>
 <td>block count: subheader pointers plus rows</td>
 </tr>
-<tr class="even">
+<tr>
 <td>36 | 20</td>
 <td>2</td>
 <td>number of subheader pointers</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>40 | 24</td>
 <td></td>
 <td>subheader pointers</td>
@@ -685,41 +726,41 @@ subheaders of the page.</p>
 <col style="width: 74%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Page type</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0, 16384</td>
 <td>metadata</td>
 </tr>
-<tr class="even">
+<tr>
 <td>128</td>
 <td>compressed metadata</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>256</td>
 <td>data</td>
 </tr>
-<tr class="even">
+<tr>
 <td>384</td>
 <td>data with deleted rows</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>512</td>
 <td>mix: metadata followed by rows</td>
 </tr>
-<tr class="even">
+<tr>
 <td>640</td>
 <td>mix with deleted rows</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>1024</td>
 <td>amended metadata</td>
 </tr>
-<tr class="even">
+<tr>
 <td>0x8000, 0x9000</td>
 <td>observation index, see <a href="#bdat_obsindex">Observation
 index</a></td>
@@ -769,29 +810,29 @@ page size - page header - 2 pointers) bytes long.</p>
 <col style="width: 73%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>il</td>
 <td>offset of the subheader on the page</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il</td>
 <td>il</td>
 <td>length, 0 if unused</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2 il</td>
 <td>1</td>
 <td>compression</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il + 1</td>
 <td>1</td>
 <td>type: 1 for variable length metadata and rows of compressed files,
@@ -810,35 +851,35 @@ other metadata, and 1 for every subheader of a compressed file.</p>
 <col style="width: 84%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Compression</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>stored as it is</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>truncated or closing pointer, to be skipped</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4</td>
 <td>compressed row</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3</td>
 <td>row updated in place and moved: offset is a page, length a
 pointer</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2, 6</td>
 <td>moved row (uncompressed, compressed), read through its
 reference</td>
 </tr>
-<tr class="even">
+<tr>
 <td>5, 9, 13</td>
 <td>deleted rows</td>
 </tr>
@@ -863,45 +904,45 @@ Subheaders with other signatures are skipped.</p>
 <col style="width: 62%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Signature (32 bit)</th>
 <th>Subheader</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>F7F7F7F7</code></td>
 <td><a href="#bdat_rowsize">Row size</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>F6F6F6F6</code></td>
 <td><a href="#bdat_colsize">Column size</a></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>FFFFFC00</code></td>
 <td><a href="#bdat_counts">Column counts</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>FFFFFFFD</code></td>
 <td><a href="#bdat_text">Column text</a></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>FFFFFFFF</code></td>
 <td><a href="#bdat_names">Column names</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>FFFFFFFC</code></td>
 <td><a href="#bdat_attributes">Column attributes</a></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>FFFFFFFE</code></td>
 <td><a href="#bdat_list">Column list</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>FFFFFBFE</code></td>
 <td><a href="#bdat_format">Format and label</a></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>FFFFFFFA</code></td>
 <td><a href="#bdat_indexdecl">Index declaration</a></td>
 </tr>
@@ -928,63 +969,63 @@ index (offset = index * il):</p>
 <col style="width: 91%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Index</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>minimum feature level needed to open the file, see below</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2</td>
 <td>update cycle, see below; the same in the index file</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4</td>
 <td>flag bits, see below</td>
 </tr>
-<tr class="even">
+<tr>
 <td>5</td>
 <td>row length</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>6</td>
 <td>number of rows</td>
 </tr>
-<tr class="even">
+<tr>
 <td>7</td>
 <td>number of deleted rows</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8</td>
 <td>page of the root of the observation index, 0 without</td>
 </tr>
-<tr class="even">
+<tr>
 <td>9, 10</td>
 <td>number of format subheaders on their first and second page</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>11</td>
 <td>used length of the column list, 2 slots + (22 | 18), 0 without
 list</td>
 </tr>
-<tr class="even">
+<tr>
 <td>12</td>
 <td>sum of the column name lengths in bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>13</td>
 <td>page size</td>
 </tr>
-<tr class="even">
+<tr>
 <td>15</td>
 <td>row capacity of the mix page, never 0 (access by row number
 fails)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>16, 17</td>
 <td>-1</td>
 </tr>
@@ -1005,49 +1046,49 @@ without.</p>
 <col style="width: 84%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Flag bit</th>
 <th>Meaning</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>uncompressed</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1, 3</td>
 <td>compressed</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4, 17</td>
 <td>access of rows by number (<code>pointobs</code>)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>5</td>
 <td>observation index of a compressed file</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8</td>
 <td>reuse of free space</td>
 </tr>
-<tr class="even">
+<tr>
 <td>12, 13</td>
 <td>set in every file, unknown</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>14</td>
 <td>rows were moved by an update</td>
 </tr>
-<tr class="even">
+<tr>
 <td>20</td>
 <td>rare, unknown</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>21</td>
 <td>set since SAS 9.1, unknown</td>
 </tr>
-<tr class="even">
+<tr>
 <td>26</td>
 <td>extended observation counter</td>
 </tr>
@@ -1074,65 +1115,65 @@ plus one and the lengths of the metadata subheaders; at least 1.</p>
 <col style="width: 68%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset (il 8 | 4)</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>440 | 220</td>
 <td>4</td>
 <td>page mask XOR 1</td>
 </tr>
-<tr class="even">
+<tr>
 <td>512 | 264</td>
 <td>10 il</td>
 <td>five pairs {page, position}, see below</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>672 | 344</td>
 <td>6</td>
 <td>text reference: three zeros and the encoding {0, 8, 4}</td>
 </tr>
-<tr class="even">
+<tr>
 <td>678 | 350</td>
 <td>6</td>
 <td>text reference: data set label</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>684 | 356</td>
 <td>6</td>
 <td>text reference: 8 blanks</td>
 </tr>
-<tr class="even">
+<tr>
 <td>690 | 362</td>
 <td>6</td>
 <td>text reference: compression name, <code>SASYZCRL</code> or
 <code>SASYZCR2</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>696 | 368</td>
 <td>6</td>
 <td>text reference: 8 blanks</td>
 </tr>
-<tr class="even">
+<tr>
 <td>702 | 374</td>
 <td>6</td>
 <td>text reference: creating procedure</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>744 | 416</td>
 <td>2</td>
 <td>4, unknown</td>
 </tr>
-<tr class="even">
+<tr>
 <td>746 | 418</td>
 <td>2</td>
 <td>1, unknown. SAS 9.4 aborts on 0</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>776 | 448</td>
 <td>8</td>
 <td>number of rows, 0 before SAS 9.3</td>
@@ -1160,35 +1201,41 @@ L):</p>
 <col style="width: 84%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>L - 60</td>
 <td>2</td>
 <td>number of text subheaders, including the one with index names</td>
 </tr>
-<tr class="even">
+<tr>
 <td>L - 58</td>
 <td>2</td>
 <td>longest column name in bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>L - 56</td>
 <td>2</td>
 <td>longest label in bytes</td>
 </tr>
-<tr class="even">
+<tr>
 <td>L - 42</td>
 <td>2</td>
 <td>rows per data page, 0 if compressed. Other values without data
 pages</td>
 </tr>
-<tr class="odd">
+<tr>
+<td>L - 14</td>
+<td>1</td>
+<td>0, 8 in some files of 64 bit Windows servers (SAS 9.4M7),
+unknown</td>
+</tr>
+<tr>
 <td>L - 13</td>
 <td>1</td>
 <td>1 + n, n bytes of padding before the rows of the mix page (5 in a
@@ -1211,56 +1258,56 @@ why).</p>
 <col style="width: 83%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>il</td>
 <td>4</td>
 <td>largest length field (at <code>il</code>) of the text
 subheaders</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il</td>
 <td>4</td>
 <td>number of text, name, attribute and list subheaders, plus the
 subheaders of an amended page</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>3 il</td>
 <td>2</td>
 <td>7</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3 il + 2</td>
 <td>2</td>
 <td>number of amended pages</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>6 il</td>
 <td>4</td>
 <td>page of the last amended page</td>
 </tr>
-<tr class="even">
+<tr>
 <td>10 il</td>
 <td>4</td>
 <td>free bytes of that page</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>14 il</td>
 <td>1</td>
 <td>12, slots of the directory</td>
 </tr>
-<tr class="even">
+<tr>
 <td>14 il + 1</td>
 <td>1</td>
 <td>7, slots in use (6 in one file)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>14 il + 8</td>
 <td>60 il</td>
 <td>directory</td>
@@ -1273,7 +1320,7 @@ position of the last one. The slots in use have the signatures -4
 (attributes), -3 (text), -1 (names), -2 (list), -5, -6 (index
 declarations) and -7, in this order; the writer leaves pages and
 positions 0 for kinds it does not write. The other five slots are 0.</p>
-<p>Pages appended to an existing file, e.g. by creating an index, are
+<p>Pages appended to an existing file, e.g. by creating an index, are
 amended pages of type 1024, see <a href="#bdat_indexdecl">Index
 declaration</a>. The closing pointer of such a page spans the free
 space.</p>
@@ -1285,19 +1332,19 @@ space.</p>
 <col style="width: 79%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>il</td>
 <td>2</td>
 <td>subheader length - il - (12 | 8)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il + 8</td>
 <td></td>
 <td>strings, padded to 4 bytes</td>
@@ -1323,19 +1370,19 @@ text subheader.</p>
 <col style="width: 77%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>il</td>
 <td>2</td>
 <td>8 n + 8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il + 8</td>
 <td>8 n</td>
 <td>per column a text reference and 2 zero bytes</td>
@@ -1354,19 +1401,19 @@ holds for attributes.</p>
 <col style="width: 69%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>il</td>
 <td>2</td>
 <td>n (il + 8) + 8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il + 8</td>
 <td>n (il + 8)</td>
 <td>one entry per column</td>
@@ -1380,29 +1427,29 @@ holds for attributes.</p>
 <col style="width: 75%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Entry offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>il</td>
 <td>offset in the row</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il</td>
 <td>4</td>
 <td>width in bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>il + 4</td>
 <td>2</td>
 <td>flags</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il + 6</td>
 <td>1</td>
 <td>type, 1 numeric, 2 character</td>
@@ -1421,50 +1468,50 @@ SAS uses it to look up variables, a wrong table hides columns.</p>
 <col style="width: 73%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>il</td>
 <td>2</td>
 <td>length - 4 - 2 il</td>
 </tr>
-<tr class="even">
+<tr>
 <td>il + 2</td>
 <td>2</td>
 <td>min(free bytes of the page before this subheader, 32764) - (52 |
 32)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>il + 8</td>
 <td>il</td>
 <td>length - 12 - 2 il</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il + 8</td>
 <td>2</td>
 <td>number of columns</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2 il + 10</td>
 <td>2</td>
 <td>slots, the first prime &gt;= max(columns * 13 / 10, 2)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il + 12</td>
 <td>2</td>
 <td>1, unknown</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2 il + 14</td>
 <td>2</td>
 <td>number of columns</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il + 22</td>
 <td>2 slots</td>
 <td>signed 16 bit entries: column number, 0 empty</td>
@@ -1489,44 +1536,44 @@ page.</p>
 <p>64 | 52 bytes, one per column, in the order of the columns.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>3 il</td>
 <td>2</td>
 <td>format width</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3 il + 2</td>
 <td>2</td>
 <td>format decimals</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>3 il + 4</td>
 <td>2</td>
 <td>informat width</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3 il + 6</td>
 <td>2</td>
 <td>informat decimals</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>L - 24</td>
 <td>6</td>
 <td>text reference: informat name</td>
 </tr>
-<tr class="even">
+<tr>
 <td>L - 18</td>
 <td>6</td>
 <td>text reference: format name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>L - 12</td>
 <td>6</td>
 <td>text reference: label</td>
@@ -1540,7 +1587,9 @@ with width 9 is <code>DATE9.</code>, <code>$</code> with width 10
 <h2 id="bdat_rows">Rows</h2>
 <p>A row holds every column at the offset of its attribute entry. The
 writer, like SAS in nearly all files, stores numeric columns first and
-pads the row to 8 bytes if there is one.</p>
+pads the row to 8 bytes if there is one. A row does not span pages, the
+reader rejects a row length above the page size. It also rejects a
+number of rows larger than the file size in bytes.</p>
 <ul>
 <li>Numbers are IEEE doubles. Widths below 8 (3 to 7) keep the most
 significant bytes.</li>
@@ -1577,7 +1626,8 @@ href="#bdat_rowsize">row size</a> reference marks a compressed file.
 Every row is a subheader of type 1: compression 4 if it was compressed,
 else 0 and the row length. A compressed row expands to exactly the row
 length. SAS expands a row in place, so the output must not overtake the
-unread input.</p>
+unread input. The reader warns if rows do not expand to the row
+length.</p>
 <p>The writer compresses a row only if the result is shorter and if,
 with d the largest difference of bytes read from the row and bytes
 written to the output at the end of a command, d &lt;= row length -
@@ -1591,55 +1641,55 @@ pointer (3 <code>il</code>).</p>
 a parameter. x is the next byte.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>c</th>
 <th>Output</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0-3</td>
 <td>copy the next 256 ctl + x + 64 bytes, ctl control byte</td>
 </tr>
-<tr class="even">
+<tr>
 <td>4</td>
 <td>next byte after x, 256 l + x + 18 times</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>5</td>
 <td><code>@</code>, 256 l + x + 17 times</td>
 </tr>
-<tr class="even">
+<tr>
 <td>6</td>
 <td>blank, 256 l + x + 17 times</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>7</td>
 <td>zero, 256 l + x + 17 times</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8-B</td>
 <td>copy the next control byte - 127 bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>C</td>
 <td>next byte, l + 3 times</td>
 </tr>
-<tr class="even">
+<tr>
 <td>D</td>
 <td><code>@</code>, l + 2 times</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>E</td>
 <td>blank, l + 2 times</td>
 </tr>
-<tr class="even">
+<tr>
 <td>F</td>
 <td>zero, l + 2 times</td>
 </tr>
 </tbody>
 </table>
-<p>“Copy” takes bytes from the compressed row, after the control
+<p>"Copy" takes bytes from the compressed row, after the control
 bytes.</p>
 <h3 id="bdat_rdc">SASYZCR2, Ross data compression</h3>
 <p>A big endian 16 bit mask precedes 16 items, most significant bit
@@ -1651,31 +1701,31 @@ nibble c and lower nibble l. x and y are the following bytes.</p>
 <col style="width: 91%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>c</th>
 <th>Output</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>x, l + 3 times</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>y, l + 16 x + 19 times</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>copy y + 16 bytes from l + 3 + 16 x bytes back</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3-F</td>
 <td>copy c bytes from l + 3 + 16 x bytes back</td>
 </tr>
 </tbody>
 </table>
-<p>“Back” counts from the current end of the output. The last mask may
+<p>"Back" counts from the current end of the output. The last mask may
 announce more items than follow. The writer copies only from offsets of
 at least the copied length, so source and target do not overlap.</p>
 <h2 id="bdat_obsindex">Observation index</h2>
@@ -1704,50 +1754,50 @@ page at 48 | 28, in the order of the leaves.</p>
 <col style="width: 81%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>4</td>
 <td>page mask XOR page number</td>
 </tr>
-<tr class="even">
+<tr>
 <td>p - 2 il</td>
 <td>il</td>
 <td>next leaf, 0 for the last one and the root</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>p - il</td>
 <td>il</td>
 <td>1</td>
 </tr>
-<tr class="even">
+<tr>
 <td>p</td>
 <td>2</td>
 <td>type, 0x9000 for the root and the last leaf, else 0x8000</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>p + 2</td>
 <td>2</td>
 <td>number of pages before the further leaves, at most 65535</td>
 </tr>
-<tr class="even">
+<tr>
 <td>p + 4</td>
 <td>2</td>
 <td>number of entries</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>p + 6</td>
 <td>2</td>
 <td>free bytes: e - (48 | 28) - used bytes (entries, on the root plus 2
 per offset)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>p + 8</td>
 <td>4</td>
 <td>1, the depth of the tree (root of several leaves only)</td>
@@ -1770,39 +1820,39 @@ index first, 3 <code>il</code> + 18 + 2 columns bytes long.</p>
 <col style="width: 63%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>il</td>
 <td>4</td>
 <td>number of the index, from 1</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il</td>
 <td>6</td>
 <td>text reference of the name, zeros if simple</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2 il + 6</td>
 <td>2</td>
 <td>flags: 0x10, 0x12 unique</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il + 10</td>
 <td>2</td>
 <td>5 (0 in two files)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2 il + 12</td>
 <td>2</td>
 <td>number of columns</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 il + 14</td>
 <td>2 each</td>
 <td>columns, from 1, followed by <code>il</code> + 4 zeros</td>
@@ -1833,7 +1883,7 @@ and the declarations in the slot with signature -6.</p>
 header bytes 33, 51 and 66 (only 32 bit VAX differs, at 33 and 66), row
 size 744 | 416 and 746 | 418, column list 2 il + 12. Row size flags 12,
 13, 20 and 21 and integer 2 are only partly understood. SAS leaves stray
-memory in unused bytes, e.g. in text subheaders, so two files with equal
+memory in unused bytes, e.g. in text subheaders, so two files with equal
 content differ.</p>
 <h2 id="bdat_encodings">Encodings</h2>
 <p>Byte 70 of the header and the fourth byte of the first text block
@@ -1842,357 +1892,357 @@ were not found. Codes of the same encoding are interchangeable for
 reading; the writer writes the first one.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Code</th>
 <th>Encoding</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>not recorded</td>
 </tr>
-<tr class="even">
+<tr>
 <td>20</td>
 <td>UTF-8</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>28</td>
 <td>US-ASCII</td>
 </tr>
-<tr class="even">
+<tr>
 <td>29</td>
 <td>ISO-8859-1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>30</td>
 <td>ISO-8859-2</td>
 </tr>
-<tr class="even">
+<tr>
 <td>31</td>
 <td>ISO-8859-3</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>32</td>
 <td>ISO-8859-4</td>
 </tr>
-<tr class="even">
+<tr>
 <td>33</td>
 <td>ISO-8859-5</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>34</td>
 <td>ISO-8859-6</td>
 </tr>
-<tr class="even">
+<tr>
 <td>35</td>
 <td>ISO-8859-7</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>36</td>
 <td>ISO-8859-8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>37</td>
 <td>ISO-8859-9</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>39</td>
 <td>x-iso-8859-11</td>
 </tr>
-<tr class="even">
+<tr>
 <td>40</td>
 <td>ISO-8859-15</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>43</td>
 <td>IBM437</td>
 </tr>
-<tr class="even">
+<tr>
 <td>44</td>
 <td>IBM850</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>45</td>
 <td>IBM852</td>
 </tr>
-<tr class="even">
+<tr>
 <td>46</td>
 <td>IBM00858</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>47</td>
 <td>IBM862</td>
 </tr>
-<tr class="even">
+<tr>
 <td>51</td>
 <td>IBM866</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>58</td>
 <td>IBM857</td>
 </tr>
-<tr class="even">
+<tr>
 <td>60</td>
 <td>windows-1250</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>61</td>
 <td>windows-1251</td>
 </tr>
-<tr class="even">
+<tr>
 <td>62</td>
 <td>windows-1252</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>63</td>
 <td>windows-1253</td>
 </tr>
-<tr class="even">
+<tr>
 <td>64</td>
 <td>windows-1254</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>65</td>
 <td>windows-1255</td>
 </tr>
-<tr class="even">
+<tr>
 <td>66</td>
 <td>windows-1256</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>67</td>
 <td>windows-1257</td>
 </tr>
-<tr class="even">
+<tr>
 <td>68</td>
 <td>windows-1258</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>69</td>
 <td>x-MacRoman</td>
 </tr>
-<tr class="even">
+<tr>
 <td>70</td>
 <td>x-MacArabic</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>71</td>
 <td>x-MacHebrew</td>
 </tr>
-<tr class="even">
+<tr>
 <td>72</td>
 <td>x-MacGreek</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>73</td>
 <td>x-MacThai</td>
 </tr>
-<tr class="even">
+<tr>
 <td>75</td>
 <td>x-MacTurkish</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>76</td>
 <td>x-MacUkraine</td>
 </tr>
-<tr class="even">
+<tr>
 <td>78, 173</td>
 <td>IBM037</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>87, 102</td>
 <td>IBM424</td>
 </tr>
-<tr class="even">
+<tr>
 <td>88</td>
 <td>IBM500</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>89, 103</td>
 <td>IBM-Thai</td>
 </tr>
-<tr class="even">
+<tr>
 <td>90, 104</td>
 <td>IBM870</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>91, 105</td>
 <td>x-IBM875</td>
 </tr>
-<tr class="even">
+<tr>
 <td>95, 108</td>
 <td>x-IBM1025</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>98, 111</td>
 <td>x-IBM1112</td>
 </tr>
-<tr class="even">
+<tr>
 <td>99, 112</td>
 <td>x-IBM1122</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>109</td>
 <td>IBM1026</td>
 </tr>
-<tr class="even">
+<tr>
 <td>110</td>
 <td>IBM1047</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>117, 237</td>
 <td>x-IBM937</td>
 </tr>
-<tr class="even">
+<tr>
 <td>118</td>
 <td>x-windows-950</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>119</td>
 <td>x-EUC-TW</td>
 </tr>
-<tr class="even">
+<tr>
 <td>123</td>
 <td>Big5</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>124, 236</td>
 <td>x-IBM935</td>
 </tr>
-<tr class="even">
+<tr>
 <td>125</td>
 <td>GBK</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>126</td>
 <td>windows-936</td>
 </tr>
-<tr class="even">
+<tr>
 <td>128</td>
 <td>x-IBM1381</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>129, 238</td>
 <td>x-IBM939</td>
 </tr>
-<tr class="even">
+<tr>
 <td>130, 234</td>
 <td>x-IBM930</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>134</td>
 <td>EUC-JP</td>
 </tr>
-<tr class="even">
+<tr>
 <td>136</td>
 <td>x-windows-iso2022jp</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>137</td>
 <td>x-IBM942</td>
 </tr>
-<tr class="even">
+<tr>
 <td>138, 248</td>
 <td>Shift_JIS</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>139, 235</td>
 <td>x-IBM933</td>
 </tr>
-<tr class="even">
+<tr>
 <td>140</td>
 <td>EUC-KR</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>141</td>
 <td>x-windows-949</td>
 </tr>
-<tr class="even">
+<tr>
 <td>142</td>
 <td>x-IBM949</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>163</td>
 <td>x-MacIceland</td>
 </tr>
-<tr class="even">
+<tr>
 <td>167</td>
 <td>ISO-2022-JP</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>168</td>
 <td>ISO-2022-KR</td>
 </tr>
-<tr class="even">
+<tr>
 <td>169</td>
 <td>x-ISO2022-CN-GB</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>172</td>
 <td>x-ISO2022-CN-CNS</td>
 </tr>
-<tr class="even">
+<tr>
 <td>183, 192</td>
 <td>IBM01140</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>184, 193</td>
 <td>IBM01141</td>
 </tr>
-<tr class="even">
+<tr>
 <td>185, 194</td>
 <td>IBM01142</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>186, 195</td>
 <td>IBM01143</td>
 </tr>
-<tr class="even">
+<tr>
 <td>187, 196</td>
 <td>IBM01144</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>188, 197</td>
 <td>IBM01145</td>
 </tr>
-<tr class="even">
+<tr>
 <td>189, 198</td>
 <td>IBM01146</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>190, 199</td>
 <td>IBM01147</td>
 </tr>
-<tr class="even">
+<tr>
 <td>191, 200</td>
 <td>IBM01148</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>205</td>
 <td>GB18030</td>
 </tr>
-<tr class="even">
+<tr>
 <td>207, 208</td>
 <td>x-IBM1097</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>211, 212</td>
 <td>IBM01149</td>
 </tr>
-<tr class="even">
+<tr>
 <td>242</td>
 <td>ISO-8859-13</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>245</td>
 <td>x-MacCroatian</td>
 </tr>
-<tr class="even">
+<tr>
 <td>246</td>
 <td>x-MacCyrillic</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>247</td>
 <td>x-MacRomania</td>
 </tr>
@@ -2231,42 +2281,42 @@ SAS can leave bytes of earlier blocks there.</p>
 <col style="width: 68%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Item</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>member header</td>
 <td>352 bytes, 324 with 4 byte words, no length word</td>
 </tr>
-<tr class="even">
+<tr>
 <td>check value</td>
 <td>a word, no length word, see below</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>directory</td>
 <td>length word and 7 words</td>
 </tr>
-<tr class="even">
+<tr>
 <td>heap counts</td>
 <td>only in version 301: length word and 8 words</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>offset tables</td>
 <td>one for each kind of strings with heaps</td>
 </tr>
-<tr class="even">
+<tr>
 <td>string heaps</td>
 <td>the heaps of each kind, in the order of the tables</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>column list</td>
 <td>as in <a href="#bdat_list">data sets</a>, from offset 2
 <code>il</code> + 8 on</td>
 </tr>
-<tr class="even">
+<tr>
 <td>variable records</td>
 <td>one per variable, length word and 160 bytes, see below</td>
 </tr>
@@ -2291,7 +2341,7 @@ SAS does when it writes them with <code>OUTREP=</code>. Files of Windows
 get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 16 at byte 73, as SAS writes them.</p>
 <h2 id="sdat_member">Member header</h2>
-<table style="width:100%;">
+<table style="width:99%;">
 <colgroup>
 <col style="width: 9%" />
 <col style="width: 16%" />
@@ -2299,7 +2349,7 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <col style="width: 67%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>4 byte words</th>
 <th>Size</th>
@@ -2307,61 +2357,61 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>0</td>
 <td>word</td>
 <td>352 or 324, the size of the member header</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>4</td>
 <td>16</td>
 <td><code>XOEA</code> and 12 blanks</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>40</td>
 <td>36</td>
 <td>word</td>
 <td>number of variables</td>
 </tr>
-<tr class="even">
+<tr>
 <td>48</td>
 <td>40</td>
 <td>word</td>
 <td>row length</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>56</td>
 <td>44</td>
 <td>word</td>
 <td>361 or 329, unknown</td>
 </tr>
-<tr class="even">
+<tr>
 <td>64</td>
 <td>48</td>
 <td>word</td>
 <td>version: 301 if the heap counts follow the directory, else 201</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>72</td>
 <td>52</td>
 <td>word</td>
 <td>number of index declarations</td>
 </tr>
-<tr class="even">
+<tr>
 <td>80</td>
 <td>56</td>
 <td>word</td>
 <td>summed length of the index declarations, without length words</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>92</td>
 <td>64</td>
 <td>2</td>
 <td>length of the data set label</td>
 </tr>
-<tr class="even">
+<tr>
 <td>94</td>
 <td>66</td>
 <td></td>
@@ -2387,37 +2437,37 @@ bytes; whether other properties lead to it is not known.</p>
 <col style="width: 92%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Word</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>number of heaps of the names</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>number of heaps of the labels</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>number of labels</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3</td>
 <td>length of the column list, 0 if there is none</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4</td>
 <td>length of the longest name</td>
 </tr>
-<tr class="even">
+<tr>
 <td>5</td>
 <td>length of the longest label</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>6</td>
 <td>sum of the lengths of the names</td>
 </tr>
@@ -2442,24 +2492,24 @@ having one.</p>
 <col style="width: 83%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>8</td>
 <td>unused, any value</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>word</td>
 <td>number of strings in the heap</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>16</td>
 <td></td>
 <td>the strings, each padded with nul bytes to a multiple of 8</td>
@@ -2479,7 +2529,7 @@ records.</p>
 <h2 id="sdat_variables">Variable records</h2>
 <p>The 160 bytes after the length word; with 4 byte words 104 bytes, or
 120 if the structures are aligned to 8. Unlisted bytes are 0.</p>
-<table style="width:100%;">
+<table style="width:99%;">
 <colgroup>
 <col style="width: 9%" />
 <col style="width: 16%" />
@@ -2487,7 +2537,7 @@ records.</p>
 <col style="width: 67%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>4 byte words</th>
 <th>Size</th>
@@ -2495,110 +2545,110 @@ records.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>0</td>
 <td>4</td>
 <td><code>NAME</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>4</td>
 <td>4</td>
 <td>length of a format name longer than 8 bytes, else 0</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>16</td>
 <td>8</td>
 <td>4</td>
 <td>length of an informat name longer than 8 bytes, else 0</td>
 </tr>
-<tr class="even">
+<tr>
 <td>24</td>
 <td>12</td>
 <td>2</td>
 <td>format width</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>26</td>
 <td>14</td>
 <td>2</td>
 <td>format decimals</td>
 </tr>
-<tr class="even">
+<tr>
 <td>28</td>
 <td>16</td>
 <td>2</td>
 <td>informat width</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>30</td>
 <td>18</td>
 <td>2</td>
 <td>informat decimals</td>
 </tr>
-<tr class="even">
+<tr>
 <td>40</td>
 <td>28</td>
 <td>4</td>
 <td><code>0x1c0</code> if the name has at most 8 bytes, else
 <code>0x180</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>48</td>
 <td>32</td>
 <td>word</td>
 <td>offset in the row</td>
 </tr>
-<tr class="even">
+<tr>
 <td>56</td>
 <td>36</td>
 <td>4</td>
 <td>width</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>60</td>
 <td>40</td>
 <td>4</td>
 <td>width</td>
 </tr>
-<tr class="even">
+<tr>
 <td>64</td>
 <td>44</td>
 <td>2</td>
 <td>length of the name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>66</td>
 <td>46</td>
 <td>2</td>
 <td>length of the label</td>
 </tr>
-<tr class="even">
+<tr>
 <td>68</td>
 <td>48</td>
 <td>8</td>
 <td>format name, padded with blanks, nul bytes for a longer name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>76</td>
 <td>56</td>
 <td>8</td>
 <td>informat name, padded with blanks, nul bytes for a longer name</td>
 </tr>
-<tr class="even">
+<tr>
 <td>84</td>
 <td>64</td>
 <td>1</td>
 <td>type: 1 numeric, 2 character</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>86</td>
 <td></td>
 <td>1</td>
 <td>1 if the variable has a simple index, else 0</td>
 </tr>
-<tr class="even">
+<tr>
 <td>136</td>
 <td>92 or 104</td>
 <td>4</td>
@@ -2623,39 +2673,39 @@ length word and as many bytes, 52 for the one simple index seen:</p>
 <col style="width: 80%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>8</td>
 <td><code>#IDX</code> and 4 blanks</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>32</td>
 <td>name of the index, nul padded</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>40</td>
 <td>2</td>
 <td>5</td>
 </tr>
-<tr class="even">
+<tr>
 <td>42</td>
 <td>2</td>
 <td>3, unknown</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>46</td>
 <td>2</td>
 <td>number of columns</td>
 </tr>
-<tr class="even">
+<tr>
 <td>48</td>
 <td>2 each</td>
 <td>columns, from 1, followed by 2 zeros</td>
@@ -2682,22 +2732,22 @@ with value and picture formats, informats, and their options.</p>
 <col style="width: 70%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Item</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>library</td>
 <td><code>XLES</code> item, once</td>
 </tr>
-<tr class="even">
+<tr>
 <td>entry</td>
 <td><code>XLEOBJS</code> item, then the records of the entry, then
 -2</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>-1</td>
 <td>end of the catalog, a word</td>
 </tr>
@@ -2715,65 +2765,65 @@ bytes, nul padded), at 42 <code>CATALOG</code>, 272 blanks from 52 and
 <col style="width: 83%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>8</td>
 <td><code>XLEOBJS</code> and a blank</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>8</td>
-<td>entry type, e.g. <code>FORMAT</code> or <code>INFMT</code></td>
+<td>entry type, e.g. <code>FORMAT</code> or <code>INFMT</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>16</td>
 <td>8</td>
 <td>creation time</td>
 </tr>
-<tr class="even">
+<tr>
 <td>24</td>
 <td>8</td>
 <td>modification time</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>32</td>
 <td>4</td>
 <td>4096, unknown</td>
 </tr>
-<tr class="even">
+<tr>
 <td>36</td>
 <td>4</td>
 <td>length of the header record</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>44</td>
 <td>2</td>
 <td>length of the name</td>
 </tr>
-<tr class="even">
+<tr>
 <td>46</td>
 <td>32</td>
 <td>name, nul padded</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>80</td>
 <td>44</td>
 <td>blanks</td>
 </tr>
-<tr class="even">
+<tr>
 <td>336</td>
 <td>18</td>
 <td>key widths as in the <a href="#bcat_xlsr">XLSR records</a>, with a
 blank</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>356</td>
 <td>8</td>
 <td>blanks</td>
@@ -2807,77 +2857,77 @@ header. Offsets given as x / y / z are for 64 bit Linux / 64 bit Windows
 <col style="width: 82%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>12</td>
 <td><code>c2 ea 81 63 b3 14 11 cf bd 92 08 00 09 c7 31 8c 18 1f 10 11</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>32 - 43</td>
 <td><code>33 22 00 33 33 01 02 31 01 00 00 00</code> /
 <code>22 22 00 33 33 01 02 32 04 00 00 00</code> /
 <code>22 22 00 32 22 01 02 32 04 00 00 00</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>48 - 55</td>
 <td><code>00 00 03 01 18 1f 10 11</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>56 - 64</td>
 <td>the values of 32 - 40</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>65 - 68</td>
 <td><code>33 01 23 33</code> / <code>33 01 23 33</code> /
 <code>32 01 22 22</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>73 - 75</td>
 <td><code>20 03 01</code> / <code>10 03 01</code> /
 <code>10 03 01</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>84</td>
 <td><code>SAS FILE</code>, then at 92 32 blanks and at 156
 <code>CATALOG</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>164 + a</td>
 <td>creation time twice</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>196 + a</td>
 <td>header size: 8192 / 1024 / 1024</td>
 </tr>
-<tr class="even">
+<tr>
 <td>200 + a</td>
 <td>page size: 4096</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>204 + a</td>
 <td>number of pages (p bytes)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>r</td>
 <td><code>9.0401M7</code> and host <code>Linux</code> /
 <code>X64_10PRO</code> / <code>W32_7PRO</code>; r + 56
 <code>x86_64</code> on Linux</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>r + 72</td>
 <td>the salt (first four bytes of the creation time) and three times the
 salt XORed with <code>LNoe</code>: no passwords</td>
 </tr>
-<tr class="even">
+<tr>
 <td>r + 104</td>
 <td>page mask: the salt as a little endian integer</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>r + 112</td>
 <td>creation time</td>
 </tr>
@@ -2894,44 +2944,44 @@ the end of the page in ascending order of type and name (the first
 record ends at the end of the page):</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>8</td>
 <td>entry type, blank padded</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>32</td>
 <td>name, without <code>$</code>, padded with zeros</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>40</td>
 <td>p</td>
 <td>page of the XLSR record</td>
 </tr>
-<tr class="even">
+<tr>
 <td>40 + p</td>
 <td>2</td>
 <td>offset of the XLSR record</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>42 + p</td>
 <td>1</td>
 <td>0</td>
 </tr>
-<tr class="even">
+<tr>
 <td>43 + p</td>
 <td>1</td>
 <td>length of the name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>44 + p</td>
 <td>4</td>
 <td>0</td>
@@ -2944,8 +2994,8 @@ record ends at the end of the page):</p>
 <code>$</code>. <code>SYSRESR</code> is internal: the writer writes one
 record of type <code>SYSRESR</code> and name <code>PGBITMAP</code> for
 the page bitmap, with page 2, the offset of the first XLSR record and
-the bytes <code>10 08</code> at 42 + p. Other types
-(e.g. <code>SCL</code>, <code>SLIST</code>, <code>MACRO</code>,
+the bytes <code>10 08</code> at 42 + p. Other types (e.g.
+<code>SCL</code>, <code>SLIST</code>, <code>MACRO</code>,
 <code>FRAME</code>) are only listed by the reader.</p>
 <p>Page header of the directory (48 | 28 bytes):</p>
 <table>
@@ -2955,44 +3005,44 @@ the bytes <code>10 08</code> at 42 + p. Other types
 <col style="width: 80%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>2 p</td>
 <td>p</td>
 <td>next page of the same level, 0 for the last</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3 p</td>
 <td>p</td>
 <td>1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4 p</td>
 <td>2</td>
 <td>page size on the last page of a level, else 0</td>
 </tr>
-<tr class="even">
+<tr>
 <td>4 p + 2</td>
 <td>2</td>
 <td>records + 1 (on the root: records of all leaves + 1)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4 p + 4</td>
 <td>2</td>
 <td>number of records on this page</td>
 </tr>
-<tr class="even">
+<tr>
 <td>4 p + 6</td>
 <td>2</td>
 <td>free bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4 p + 8</td>
 <td>4</td>
 <td>level, 0 for leaves</td>
@@ -3010,7 +3060,7 @@ records.</p>
 <h2 id="bcat_xlsr">XLSR and XLCH records</h2>
 <p>An XLSR record describes one entry. The writer writes the first for
 the page bitmap, then one per format, back to back on page 2 from 1008 /
-864 / 856; a record which does not fit starts a new page at d. A record
+864 / 856; a record which does not fit starts a new page at d. A record
 is 288 / 216 / 212 bytes long, unlisted bytes are 0:</p>
 <table>
 <colgroup>
@@ -3019,86 +3069,86 @@ is 288 / 216 / 212 bytes long, unlisted bytes are 0:</p>
 <col style="width: 7%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Content</th>
 <th>Offset</th>
 <th>Size</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>XLSR</code></td>
 <td>0</td>
 <td>4</td>
 </tr>
-<tr class="even">
+<tr>
 <td>page of the first data block</td>
 <td>8 / 4 / 4</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>offset of the first data block</td>
 <td>16 / 8 / 8</td>
 <td>2</td>
 </tr>
-<tr class="even">
+<tr>
 <td>creation time, twice</td>
 <td>24 / 16 / 12</td>
 <td>16</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>20, page bitmap only</td>
 <td>40 / 32 / 28</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td>number of records</td>
 <td>48 / 36 / 32</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>summed length of the records, without type and length fields</td>
 <td>56 / 40 / 36</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td>length of the longest record</td>
 <td>64 / 44 / 40</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>page size</td>
 <td>72 / 48 / 44</td>
 <td>4</td>
 </tr>
-<tr class="even">
+<tr>
 <td>key widths: <code>O</code>, start, end and label width as 4 upper
 case hex digits each, <code>0000</code>; 18 blanks for the bitmap</td>
 <td>78 / 54 / 50</td>
 <td>18</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>page and offset (2) of the last data block</td>
 <td>104 / 76 / 72</td>
 <td>p + 2</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>F</code>, or <code>Z</code> if the name with <code>$</code> is
 longer than 8 bytes; not for the bitmap</td>
 <td>171 / 115 / 111</td>
 <td>1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8 blanks</td>
 <td>172 / 116 / 112</td>
 <td>8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>number of data blocks, twice</td>
 <td>184 / 124 / 120</td>
 <td>2 p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>blanks up to the end of the record, not for the bitmap</td>
 <td>244 / 176 / 172</td>
 <td></td>
@@ -3115,54 +3165,54 @@ are 256 and first and last block are page 3 at d.</p>
 <col style="width: 9%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Content</th>
 <th>Offset</th>
 <th>Size</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>XLCH</code></td>
 <td>d</td>
 <td>4</td>
 </tr>
-<tr class="even">
+<tr>
 <td>d</td>
 <td>300 / 284 / 284</td>
 <td>4</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>page size</td>
 <td>312 / 292 / 292</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td>number of pages</td>
 <td>320 / 296 / 296</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>336 / 304 / 304</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td>page and offset where the next XLSR record would go</td>
 <td>344 / 308 / 308</td>
 <td>2 p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>376 / 324 / 324</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>0x00280000</code></td>
 <td>384 / 328 / 328</td>
 <td>4</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>number of entries, twice</td>
 <td>392 / 332 / 332</td>
 <td>2 p</td>
@@ -3190,21 +3240,21 @@ zero bytes.</p>
 data}, the length counting the data only.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Type</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>3</td>
 <td>header of the format</td>
 </tr>
-<tr class="even">
+<tr>
 <td>4</td>
 <td>one range</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>5</td>
 <td>one label</td>
 </tr>
@@ -3215,114 +3265,114 @@ which share a label (the same text, or the same nested format) share its
 record. The label of <code>other</code> is the last one.</p>
 <h3 id="bcat_header">Header record</h3>
 <p>Data of the header record, with t = 16 / 16 / 12:</p>
-<table style="width:100%;">
+<table style="width:99%;">
 <colgroup>
 <col style="width: 69%" />
 <col style="width: 23%" />
 <col style="width: 7%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Content</th>
 <th>Offset</th>
 <th>Size</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>name, without <code>$</code>, blank padded</td>
 <td>2</td>
 <td>8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>creation time</td>
 <td>t</td>
 <td>8</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>0x0b</code> character, <code>0x01</code> numeric</td>
 <td>t + 8</td>
 <td>2</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>t + 10</td>
 <td>2</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>max(40, default width)</td>
 <td>t + 12</td>
 <td>2</td>
 </tr>
-<tr class="even">
+<tr>
 <td>default width</td>
 <td>t + 14</td>
 <td>2</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>default width</td>
 <td>t + 16</td>
 <td>4</td>
 </tr>
-<tr class="even">
+<tr>
 <td>number of ranges</td>
 <td>40 / 36 / 32</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>number of labels</td>
 <td>48 / 40 / 36</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td>fuzz, double</td>
 <td>56 / 48 / 40</td>
 <td>8</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>has <code>low</code>, has <code>high</code>, name kind (4, 6 for
 names longer than 8 bytes)</td>
 <td>64 / 56 / 48</td>
 <td>1 each</td>
 </tr>
-<tr class="even">
+<tr>
 <td>number of labels if there is <code>other</code>, else 0</td>
 <td>72 / 64 / 56</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>summed length of the label records, each rounded up to 8</td>
 <td>80 / 68 / 60</td>
 <td>p</td>
 </tr>
-<tr class="even">
+<tr>
 <td>summed length of the range records, each rounded up to 8</td>
 <td>88 / 72 / 64</td>
 <td>p</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>key widths of start and end</td>
 <td>112 / 92 / 76</td>
 <td>2 each</td>
 </tr>
-<tr class="even">
+<tr>
 <td>default width; 1 if the ranges are sorted</td>
 <td>116 / 96 / 80</td>
 <td>2 each</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>range kind, variable length keys</td>
 <td>121 / 101 / 85</td>
 <td>1 each</td>
 </tr>
-<tr class="even">
+<tr>
 <td>flags, 16 ranges in the order of definition (multilabel or
 <code>notsorted</code>), 8 nested, 4 variable length keys (not on 64 bit
 Windows), 2 default width over 40, 1 round</td>
 <td>128 / 104 / 88</td>
 <td>1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>multilabel</td>
 <td>138 / 114 / 98</td>
 <td>1</td>
@@ -3346,38 +3396,38 @@ a single value, else 2, and 3 with variable keys.</p>
 <col style="width: 93%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Kind</th>
 <th>Record</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>5</td>
 <td>value of a numeric informat: flag at 1, double at 2</td>
 </tr>
-<tr class="even">
+<tr>
 <td>6</td>
 <td>text: 0 at 1, length (16 bit) at 2, text at 4 and a zero byte</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>7</td>
 <td>value of a character informat: flag at 1, length (16 bit) at 2, text
 at 4 and a zero byte</td>
 </tr>
-<tr class="even">
+<tr>
 <td>9</td>
 <td>nested format: decimals at 1 (<code>0xff</code> none), width (16
 bit) at 2, 4 zeros, 32 byte blank padded name at 8</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>12</td>
 <td>picture</td>
 </tr>
 </tbody>
 </table>
 <p>A nested format is written <code>name</code> width <code>.</code>
-decimals, e.g. <code>DOLLAR12.2</code>. The flag byte of informat values
+decimals, e.g. <code>DOLLAR12.2</code>. The flag byte of informat values
 is 1 for <code>_same_</code> and 2 for <code>_error_</code>. Missing
 values are NaN, where byte 5 of the double is <code>0xff</code> for
 <code>._</code>, <code>0xfe</code> for <code>.</code> and
@@ -3387,64 +3437,64 @@ writer writes kinds 6 and 9.</p>
 and:</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>1</td>
 <td>fill character</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3</td>
 <td>1</td>
 <td>decimal separator</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4</td>
 <td>1</td>
 <td>digit group separator</td>
 </tr>
-<tr class="even">
+<tr>
 <td>6</td>
 <td>2</td>
 <td>start of the prefix in the text</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8</td>
 <td>2</td>
 <td>length of the prefix</td>
 </tr>
-<tr class="even">
+<tr>
 <td>10</td>
 <td>2</td>
 <td>length of the text</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>12</td>
 <td>2</td>
 <td>length of the template</td>
 </tr>
-<tr class="even">
+<tr>
 <td>14</td>
 <td>2</td>
 <td>digit selectors</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>20</td>
 <td>8</td>
 <td>multiplier, double</td>
 </tr>
-<tr class="even">
+<tr>
 <td>28</td>
 <td>1</td>
 <td>1 for <code>noedit</code> and date directives</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>29</td>
 <td></td>
 <td>template, followed by the prefix</td>
@@ -3474,21 +3524,21 @@ start and end, both twice.</p>
 <col style="width: 86%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Kind bits</th>
 <th>Layout</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>8 set</td>
 <td>16 byte keys at 8 + 2 g and 32</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2 set</td>
 <td>one key, length at 2, key at 9 + 2 g</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>else</td>
 <td>start length at 2, end length at 4, keys from 16</td>
 </tr>
@@ -3502,31 +3552,31 @@ start and end, both twice.</p>
 <col style="width: 60%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Kind</th>
 <th>Used for</th>
 <th>Layout</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>0x0a</code></td>
 <td>all ranges single values, keys up to 16 bytes</td>
 <td>kind (2 bytes), 0 (2 + g), label index (4), 0 (g), key (16)</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>0x0b</code></td>
 <td>ranges, keys up to 16 bytes</td>
 <td>kind, flags, 0 (2), <code>0x80000000</code> (4), label index (4), 0
 (4), start (16), end (16)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>0x03</code></td>
 <td>single value, longer keys</td>
 <td>kind, flags, key length (2), 0 (g), label index (4), 0 (g), 0 (1),
 key, 0 (2 + g)</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>0x04</code></td>
 <td>range, longer keys</td>
 <td>kind, flags, start length (2), end length (4), label index (4), 0
@@ -3563,49 +3613,49 @@ at 208).</p>
 <h2 id="ndx_directory">Directory (page 1)</h2>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>8</td>
 <td>8</td>
 <td>1</td>
 </tr>
-<tr class="even">
+<tr>
 <td>24</td>
 <td>8</td>
 <td>free bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>32</td>
 <td>8</td>
 <td>used bytes</td>
 </tr>
-<tr class="even">
+<tr>
 <td>56</td>
 <td>8</td>
 <td>number of descriptors</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>72, 80, 112</td>
 <td>8</td>
 <td>page size</td>
 </tr>
-<tr class="even">
+<tr>
 <td>88</td>
 <td>8</td>
 <td>update cycle of the data set, SAS rejects others</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>96</td>
 <td>8</td>
 <td>number of indexes</td>
 </tr>
-<tr class="even">
+<tr>
 <td>176</td>
 <td>8</td>
 <td>{number of indexes (2), 1 (2), 230 (4)}</td>
@@ -3620,71 +3670,71 @@ at 208).</p>
 <col style="width: 71%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>8</td>
 <td>number of distinct keys</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>8</td>
 <td>rows in which all columns of the index are missing (numbers) or
 blank</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>32</td>
 <td>8</td>
 <td>16 bit integers 0, 0x50, 0x28, 0x10</td>
 </tr>
-<tr class="even">
+<tr>
 <td>40</td>
 <td>8</td>
 <td>bytes of the centiles</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>56</td>
 <td>8</td>
 <td>depth of the tree, 0 if the root is a leaf</td>
 </tr>
-<tr class="even">
+<tr>
 <td>64</td>
 <td>8</td>
 <td>number of the index</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>72</td>
 <td>8</td>
 <td>root page</td>
 </tr>
-<tr class="even">
+<tr>
 <td>96</td>
 <td>14</td>
 <td>16 bit integers 5, type (1 numeric, 2 character, 3 composite), 2 if
 unique, key length, 12, columns, 21</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>120</td>
 <td>8 per column</td>
 <td>column from 1 (2), width (2), type (4)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>then</td>
 <td>21 keys</td>
 <td>centiles</td>
 </tr>
 </tbody>
 </table>
-<p>Centile c = 0, …, 20 is the key of entry max(round(c n / 20) - 1, 0)
-of n sorted entries, halves rounded to even. A descriptor is 120 + 8
+<p>Centile c = 0, ..., 20 is the key of entry max(round(c n / 20) - 1,
+0) of n sorted entries, halves rounded to even. A descriptor is 120 + 8
 columns + 21 key length bytes long, the descriptors follow each other.
-The writer writes 0 as “2 if unique” and numbers the pages of the trees
+The writer writes 0 as "2 if unique" and numbers the pages of the trees
 from 2 on, index by index, each tree with its leaves first and its root
 last.</p>
 <h2 id="ndx_keys">Keys</h2>
@@ -3701,49 +3751,49 @@ the sum of the widths of its columns.</p>
 <col style="width: 77%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>16</td>
 <td>8</td>
 <td>next page of the same level, 0 for the last</td>
 </tr>
-<tr class="even">
+<tr>
 <td>24</td>
 <td>8</td>
 <td>number of the index</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>32</td>
 <td>2</td>
 <td>0x1000 last page, 0x4000 list continues, 0x2000 its end</td>
 </tr>
-<tr class="even">
+<tr>
 <td>34</td>
 <td>2</td>
 <td>2 in new files</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>36</td>
 <td>2</td>
 <td>entries</td>
 </tr>
-<tr class="even">
+<tr>
 <td>38</td>
 <td>2</td>
 <td>free bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>40</td>
 <td>8</td>
 <td>level, 0 for leaves</td>
 </tr>
-<tr class="even">
+<tr>
 <td>48</td>
 <td>2 each</td>
 <td>offsets of the entries in key order</td>

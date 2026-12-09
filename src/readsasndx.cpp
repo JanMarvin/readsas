@@ -53,7 +53,7 @@ struct NdxFile {
   uint64_t headersize = 0, pagesize = 0, pages = 0;
   double created = 0, modified = 0; // SAS datetimes
 
-  explicit NdxFile(const char *path) : file(path, std::ios::in | std::ios::binary) {
+  NdxFile(const char *path, bool debug) : file(path, std::ios::in | std::ios::binary) {
     std::string header(512, '\0');
     if (!file || !file.read(&header[0], static_cast<std::streamsize>(header.size())))
       Rcpp::stop("could not read the index file");
@@ -69,6 +69,22 @@ struct NdxFile {
     std::memcpy(&created, &bits, sizeof(created));
     bits = get_le(header, 176, 8);
     std::memcpy(&modified, &bits, sizeof(modified));
+
+    // #nocov start
+    if (debug) {
+      Rcpp::Rcout << tfm::format("%s\nheader\n", path);
+      Rcpp::Rcout << tfm::format("  %-24s %s\n", "magic number (12-31)", hex_bytes(header.substr(12, 20)));
+      std::string const name = header.substr(92, 64);
+      Rcpp::Rcout << tfm::format("  %-24s \"%s\"\n", "data set name",
+                                 printable(name.substr(0, name.find_last_not_of(' ') + 1)));
+      Rcpp::Rcout << tfm::format("  %-24s %s\n", "created", sas_datetime(created));
+      Rcpp::Rcout << tfm::format("  %-24s %s\n", "modified", sas_datetime(modified));
+      Rcpp::Rcout << tfm::format("  %-24s %d\n", "header size", headersize);
+      Rcpp::Rcout << tfm::format("  %-24s %d\n", "page size", pagesize);
+      Rcpp::Rcout << tfm::format("  %-24s %d\n", "pages", pages);
+    }
+    // #nocov end
+
     if (headersize < 512 || pagesize < 512 || pagesize > 32767)
       Rcpp::stop("index file is damaged or has an unknown layout");
   }
@@ -85,12 +101,17 @@ struct NdxFile {
 };
 
 // [[Rcpp::export]]
-Rcpp::List readsasndx(const char * filePath) {
+Rcpp::List readsasndx(const char * filePath, const bool debug) {
 
-  NdxFile ndx(filePath);
+  NdxFile ndx(filePath, debug);
   std::string const dir = ndx.page(1);
 
   uint64_t const count = get_le(dir, 56, 8);
+
+  // #nocov start
+  if (debug)
+    Rcpp::Rcout << tfm::format("directory on page 1: %d indexes, update cycle %d\n", count, get_le(dir, 88, 8));
+  // #nocov end
   // descriptions of very long keys do not fit on the page
   if (count == 0 || count > dir.size() / 128)
     Rcpp::stop("index file has an unsupported layout (very long keys)");
@@ -119,6 +140,18 @@ Rcpp::List readsasndx(const char * filePath) {
       types[j] = static_cast<int32_t>(get_le(dir, col + 4, 4));
       total += get_le(dir, col + 2, 2);
     }
+    // #nocov start
+    if (debug) {
+      std::string columns;
+      for (R_xlen_t j = 0; j < variables.size(); ++j)
+        columns += tfm::format("%s%d (%s, %d bytes)", j ? ", " : "", variables[j],
+                               types[j] == 1 ? "num" : types[j] == 2 ? "char" : "?", widths[j]);
+      Rcpp::Rcout << tfm::format("  index %d at %d: number %d, root page %d, depth %d, key length %d, "
+                                 "%d bytes of centiles\n    columns %s\n",
+                                 i + 1, at, id, root, depth, keylen, centiles, columns);
+    }
+    // #nocov end
+
     if (total != keylen)
       Rcpp::stop("index file is damaged or has an unknown layout");
 
@@ -155,9 +188,10 @@ static std::string numeric_key(double value) {
 // [[Rcpp::export]]
 Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector tree, int keylen,
                                     Rcpp::IntegerVector offsets, Rcpp::IntegerVector widths,
-                                    Rcpp::IntegerVector types, Rcpp::List values) {
+                                    Rcpp::IntegerVector types, Rcpp::List values, const bool debug) {
 
-  NdxFile ndx(filePath);
+  // the header was shown by readsasndx()
+  NdxFile ndx(filePath, false);
 
   size_t const nvars = static_cast<size_t>(values.size());
   R_xlen_t const nkeys = nvars ? Rf_xlength(values[0]) : 0;
@@ -194,6 +228,14 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
   double entries = 0;
   uint64_t number = root, level = 0, visited = 0;
 
+  // #nocov start
+  // leaves are summed up, a single one is shown if it is not of the usual kind
+  uint64_t leaves = 0, leaf_entries = 0, first_leaf = 0, fixed_leaves = 0;
+  if (debug)
+    Rcpp::Rcout << tfm::format("lookup in index number %d: %d keys, %d of them fit the widths\n", id, nkeys,
+                               wanted.size());
+  // #nocov end
+
   while (number != 0) {
     Rcpp::checkUserInterrupt();
     if (++visited > ndx.pages)
@@ -206,6 +248,20 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
       Rcpp::stop("index file is damaged or has an unknown layout");
 
     bool const fixed = level == depth && 48 + count * (length + 12) + free == page.size();
+
+    // #nocov start
+    if (debug) {
+      if (level < depth) {
+        Rcpp::Rcout << tfm::format("  page %d: inner page of level %d, %d entries, %d bytes free\n", number, level,
+                                   count, free);
+      } else {
+        if (leaves == 0) first_leaf = number;
+        ++leaves;
+        leaf_entries += count;
+        if (fixed) ++fixed_leaves;
+      }
+    }
+    // #nocov end
 
     if (level < depth) {
       // descend to the first leaf: the child ends where the next entry starts
@@ -267,6 +323,15 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
 
     number = get_le(page, 16, 8);
   }
+
+  // #nocov start
+  if (debug) {
+    Rcpp::Rcout << tfm::format("  %d leaves from page %d on, %d of them of keys of one length without offsets\n",
+                               leaves, first_leaf, fixed_leaves);
+    Rcpp::Rcout << tfm::format("  %d entries with %g references to rows, %d references match\n", leaf_entries,
+                               entries, rids.size());
+  }
+  // #nocov end
 
   std::sort(rids.begin(), rids.end());
   Rcpp::NumericVector out = Rcpp::wrap(rids);

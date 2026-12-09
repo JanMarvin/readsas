@@ -1,7 +1,6 @@
 test_that("parso external char tests", {
 
-  skip_on_cran()
-  skip_if_offline()
+  skip_online_checks()
 
   parso_files <- c(#"charset_aara",
     #"charset_acro",
@@ -46,8 +45,7 @@ test_that("parso external char tests", {
 
 test_that("test external sas7bdat", {
 
-  skip_on_cran()
-  skip_if_offline()
+  skip_online_checks()
 
   sas7bdat_files <- c(
     "charactervalues",
@@ -81,8 +79,7 @@ test_that("stateful encodings are read without warnings", {
 
   # these are converted by stringi
   skip_if_not_installed("stringi")
-  skip_on_cran()
-  skip_if_offline()
+  skip_online_checks()
 
   for (fl in c("charset_jiso", "charset_kiso", "charset_j932")) {
     sas7bdat <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/sas7bdat/%s.sas7bdat", fl)

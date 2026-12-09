@@ -268,7 +268,9 @@ test_that("broken files are rejected", {
   tmp <- tempfile(fileext = ".sas7bdat")
 
   writeBin(raw[seq_len(100)], tmp)
-  expect_error(read.sas(tmp), "binary read error")
+  expect_error(read.sas(tmp), "ends unexpectedly")
+
+  expect_error(read.sas(system.file("DESCRIPTION", package = "readsas")), "not a SAS data set")
 
   writeBin(raw[seq_len(length(raw) - 66000)], tmp)
   expect_error(suppressWarnings(read.sas(tmp)))
@@ -294,7 +296,7 @@ test_that("rows and columns of compressed files can be selected", {
 
 test_that("big endian files with truncated numerics", {
 
-  skip_on_cran()
+  skip_online_checks()
 
   url <- "https://github.com/epam/parso/raw/master/src/test/resources/bugs/54-class.sas7bdat"
   fl <- tempfile(fileext = ".sas7bdat")
@@ -322,7 +324,7 @@ test_that("big endian files with truncated numerics", {
 
 test_that("updated and deleted rows in compressed files", {
 
-  skip_on_cran()
+  skip_online_checks()
 
   for (fl in c("0x02", "0x06", "0x09", "0x0d")) {
     url <- sprintf("https://github.com/WizardMac/ReadStat/raw/dev/resources/compression_type_%s.sas7bdat", fl)
@@ -522,10 +524,17 @@ test_that("where scans do not mix up neighboring combinations", {
 })
 
 test_that("dotted names are the same functions", {
-  expect_identical(read.sas, read_sas)
   expect_identical(read.cat, read_cat)
   expect_identical(write.sas, write_sas)
   expect_identical(write.cat, write_cat)
+})
+
+test_that("read.sas takes the older argument names", {
+
+  fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
+  exp <- read_sas(fl, select_rows = 2:4, select_cols = c("mpg", "hp"), missing_type = TRUE)
+  got <- read.sas(fl, select.rows = 2:4, select.cols = c("mpg", "hp"), missing.type = TRUE)
+  expect_identical(got, exp)
 })
 
 test_that("sequential files are read", {
@@ -541,9 +550,9 @@ test_that("sequential files are read", {
   names(indexes) <- ""
   expect_identical(attr(dat, "indexes"), indexes)
 
-  sel <- read_sas(fl, select.rows = c(1, 19), select.cols = c("Name", "Weight"))
+  sel <- read_sas(fl, select_rows = c(1, 19), select_cols = c("Name", "Weight"))
   expect_equal(sel, dat[c(1, 19), c("Name", "Weight")], ignore_attr = TRUE)
-  expect_equal(nrow(read_sas(fl, select.rows = 0)), 0)
+  expect_equal(nrow(read_sas(fl, select_rows = 0)), 0)
 
   got <- read_sas(fl, where = list(Age = 12, Sex = "M"))
   expect_equal(got$Name, c("James", "John", "Robert"))
@@ -562,4 +571,110 @@ test_that("sequential files are read", {
   ))
   expect_equal(attr(dat, "formats")[301], "LONGFORMATNAME.")
   expect_equal(attr(dat, "informats")[301], "LONGINFORMATNAME.")
+})
+
+test_that("a row count beyond the stored rows is an error", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(a = as.numeric(1:10), b = letters[1:10]), fl)
+  raw <- readBin(fl, "raw", file.size(fl))
+
+  # the row count is the sixth integer of the row size subheader on the first page
+  at <- grepRaw(as.raw(c(0xf7, 0xf7, 0xf7, 0xf7)), raw, offset = 65537) + 6 * 8
+  expect_identical(raw[at], as.raw(10))
+
+  raw[at] <- as.raw(13)
+  writeBin(raw, fl)
+  expect_error(read.sas(fl), "fewer rows than expected")
+
+  raw[at + 0:7] <- as.raw(c(0, 0, 0, 0, 0, 0, 1, 0))
+  writeBin(raw, fl)
+  expect_error(read.sas(fl), "number of rows does not match the file size")
+
+  # the row length is the fifth integer, compressed rows would be expanded to it
+  write.sas(data.frame(a = as.numeric(1:10), b = strrep("b", 30)), fl, compress = 1)
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(as.raw(c(0xf7, 0xf7, 0xf7, 0xf7)), raw, offset = 65537) + 5 * 8
+  raw[at + 0:3] <- as.raw(c(0xff, 0xff, 0xff, 0xff))
+  writeBin(raw, fl)
+  expect_error(read.sas(fl), "row length exceeds the page size")
+})
+
+test_that("selecting variables of damaged column metadata stays within the columns", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(a = 1:3, b = 4:6), fl)
+  raw <- readBin(fl, "raw", file.size(fl))
+
+  # one column less in the column size and the column name subheader, the
+  # attributes of both columns remain
+  at <- grepRaw(as.raw(c(0xf6, 0xf6, 0xf6, 0xf6)), raw, offset = 65537)
+  raw[at + 8] <- as.raw(1)
+  names_at <- grepRaw(as.raw(c(rep(0xff, 8), 24, 0)), raw, offset = 65537)
+  raw[names_at + 8] <- as.raw(16)
+  writeBin(raw, fl)
+
+  expect_identical(names(read.sas(fl, select.cols = "a")), "a")
+  expect_identical(read.sas(fl, select.cols = "a")$a, c(1, 2, 3))
+})
+
+test_that("variables are selected by their names in UTF-8", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1:3, b = c("x", "y", "z"))
+  names(d)[1] <- "Gr\u00f6\u00dfe"
+
+  for (encoding in c("UTF-8", "latin1")) {
+    write.sas(d, fl, encoding = encoding)
+    expect_identical(names(read.sas(fl, select.cols = "Gr\u00f6\u00dfe")), "Gr\u00f6\u00dfe")
+    expect_identical(read.sas(fl, where = setNames(list(2), "Gr\u00f6\u00dfe"))$b, "y")
+  }
+
+  expect_warning(got <- read.sas(fl, select.cols = c("b", "nope")), "unknown variables in select.cols: nope")
+  expect_identical(names(got), "b")
+})
+
+test_that("selected rows are returned once", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  ds <- read.sas(fl)
+
+  got <- read.sas(fl, select.rows = c(3, 1, 3))
+  expect_equal(got, ds[c(1, 3), ], ignore_attr = TRUE)
+  expect_identical(rownames(got), c("1", "3"))
+
+  expect_error(read.sas(fl, select.rows = c(1, NA)), "must not be missing")
+  expect_warning(got <- read.sas(fl, select.rows = c(1, 1e10)), "Reducing select.rows")
+  expect_identical(nrow(got), 1L)
+})
+
+test_that("character variables with a date format stay strings", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(s = c("a", "b")), fl, formats = c(s = "$HEX8."))
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw("$HEX", raw, fixed = TRUE)
+  raw[at + 0:3] <- charToRaw("DATE")
+  writeBin(raw, fl)
+
+  got <- read.sas(fl)
+  expect_identical(got$s, c("a", "b"))
+  expect_identical(attr(got, "formats"), "DATE8.")
+})
+test_that("record references of a damaged index beyond any page are not found", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(id = 5), fl, indexes = list("id"))
+  ndx <- sub("bdat$", "bndx", fl)
+  raw <- readBin(ndx, "raw", file.size(ndx))
+
+  # the key of 5 in the leaf is followed by the page of the record, big endian
+  key <- as.raw(c(0xc0, 0x14, 0, 0, 0, 0, 0, 0))
+  at <- max(grepRaw(key, raw, all = TRUE)) + 8
+  expect_identical(raw[at + 0:7], as.raw(c(rep(0, 7), 1)))
+  raw[at + 0:7] <- as.raw(0xff)
+  writeBin(raw, ndx)
+
+  expect_error(sas_index_rows(fl, list(id = 5)), "does not match the data set")
+  expect_identical(read.sas(fl, where = list(id = 5))$id, 5)
 })

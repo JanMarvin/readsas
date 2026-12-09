@@ -68,8 +68,7 @@ test_that("a catalog is applied to the data", {
 
 test_that("catalogs of older releases are read", {
 
-  skip_on_cran()
-  skip_if_offline()
+  skip_online_checks()
 
   url <- "https://github.com/tidyverse/haven/raw/main/tests/testthat/sas/tagged-na.sas7bcat"
   tmp <- tempfile(fileext = ".sas7bcat")
@@ -182,8 +181,7 @@ test_that("32 bit Windows catalogs are written", {
 
 test_that("32 bit Windows catalogs are read", {
 
-  skip_on_cran()
-  skip_if_offline()
+  skip_online_checks()
 
   url <- "https://github.com/antuki/reprex/raw/master/tidyverse_haven_312/"
   fmt <- tempfile(fileext = ".sas7bcat")
@@ -202,8 +200,7 @@ test_that("32 bit Windows catalogs are read", {
 
 test_that("catalogs created on Windows are rewritten", {
 
-  skip_on_cran()
-  skip_if_offline()
+  skip_online_checks()
 
   url <- "https://github.com/tidyverse/haven/raw/main/tests/testthat/sas/formats.sas7bcat"
   tmp <- tempfile(fileext = ".sas7bcat")

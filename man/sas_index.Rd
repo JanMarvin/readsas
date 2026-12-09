@@ -5,40 +5,43 @@
 \alias{sas_index_rows}
 \title{Use the index of a data set}
 \usage{
-sas_index(file, password = NULL)
+sas_index(file, password = NULL, debug = FALSE)
 
-sas_index_rows(file, keys, password = NULL)
+sas_index_rows(file, keys, password = NULL, debug = FALSE)
 }
 \arguments{
 \item{file}{the sas7bdat file}
 
 \item{password}{the password of a protected data set, see \code{\link[=read_sas]{read_sas()}}}
 
-\item{keys}{a named list or data frame of the values to look up. The names are
-variables of one index. Each position or row is one combination of values.
-\code{NA} finds all kinds of missing values.}
+\item{debug}{print what is found in the index file, see \code{\link[=read_sas]{read_sas()}}}
+
+\item{keys}{a named list or data frame of the values to look up. The names
+are variables of one index. Each position or row is one combination of
+values. \code{NA} finds all kinds of missing values.}
 }
 \value{
-\code{sas_index()}: a data frame with a row per index, the name of the index as
-declared (\code{""} for simple indexes) and its variables.
-\code{sas_index_rows()}: an integer vector of row numbers, empty if nothing matches.
+\code{sas_index()}: a data frame with a row per index, the name of the
+index as declared (\code{""} for simple indexes) and its variables.
+\code{sas_index_rows()}: an integer vector of row numbers, empty if nothing
+matches.
 }
 \description{
-\code{sas_index()} lists the indexes of a data set. \code{sas_index_rows()}
-looks up values in such an index and returns the numbers of the matching rows,
-to be passed to \code{select.rows} of \code{\link[=read_sas]{read_sas()}}. The data set does not have to be
-read to find them. The index is taken from the file with the name of the data
-set and the extension \code{.sas7bndx}. Only indexes of 64 bit Linux or Unix
-files are supported, as written by SAS or \code{\link[=write_sas]{write_sas()}}.
+\code{sas_index()} lists the indexes of a data set.
+\code{sas_index_rows()} looks up values in such an index and returns the numbers
+of the matching rows, to be passed to \code{select_rows} of \code{\link[=read_sas]{read_sas()}}. The data
+set does not have to be read to find them. The index is taken from the file
+with the name of the data set and the extension \code{.sas7bndx}. Only indexes of
+64 bit Linux or Unix files are supported, as written by SAS or \code{\link[=write_sas]{write_sas()}}.
 }
 \details{
 It cannot be guaranteed that an index belongs to a data set, as
 neither file identifies the other. An index is only used if the data set
 declares an index with this number and these variables, the update cycles and
-time stamps of both files fit and the rows it lists exist. A warning is given if its
-number of entries does not match the number of rows. An index passing these
-checks can still be a wrong one and list wrong rows or miss some. If this
-matters, read the data without the index and select the rows afterwards.
+time stamps of both files fit and the rows it lists exist. A warning is given
+if its number of entries does not match the number of rows. An index passing
+these checks can still be a wrong one and list wrong rows or miss some. If
+this matters, read the data without the index and select the rows afterwards.
 }
 \examples{
 tmp <- tempfile(fileext = ".sas7bdat")
@@ -48,7 +51,7 @@ write_sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
 sas_index(tmp)
 rows <- sas_index_rows(tmp, list(id = 3))
 rows
-read_sas(tmp, select.rows = rows)
+read_sas(tmp, select_rows = rows)
 
 # the same, with where
 read_sas(tmp, where = list(grp = "a", id = 8))

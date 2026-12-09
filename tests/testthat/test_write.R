@@ -1148,7 +1148,7 @@ test_that("sequential files are written", {
   raw_file <- readBin(tmp, "raw", file.size(tmp))
   writeBin(c(raw_file, raw(131072)), tmp)
   expect_equal(read_sas(tmp), got)
-  expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+  expect_equal(read_sas(tmp, select_rows = n), big[n, ], ignore_attr = TRUE)
   # a file cut within the rows, with a page count of 0 as SAS writes it into a stream
   cut <- raw_file[seq_len(131072 * 3 + 1000)]
   cut[209:216] <- as.raw(0)
@@ -1204,7 +1204,7 @@ test_that("missing values keep their kind on Linux and Windows", {
         expect_true(any(found))
       }
 
-      got <- read_sas(fl, convert = TRUE, missing.type = TRUE)
+      got <- read_sas(fl, convert = TRUE, missing_type = TRUE)
       expect_equal(got$x, c(1, NA, Inf, -Inf, NA, NA))
       expect_equal(attr(got, "missing")$x, c(NA, 0L, NA, NA, 1L, 27L))
     }
@@ -1217,7 +1217,7 @@ test_that("missing values keep their kind on Linux and Windows", {
   fil <- tempfile(fileext = ".sas7bdat")
   on.exit(unlink(fil), add = TRUE)
   write_sas(short, fil)
-  got <- read_sas(fil, missing.type = TRUE)
+  got <- read_sas(fil, missing_type = TRUE)
   expect_equal(attr(got, "missing")$x, c(NA, 0L, 9L, 13L, 1L, 27L))
 })
 
@@ -1242,7 +1242,7 @@ test_that("data sets of Windows are written", {
       expect_equal(attr(got, "compression"), c("", "SASYZCRL", "SASYZCR2")[compress + 1])
       expect_equal(attr(got, "labels"), labels)
       expect_equal(got, dat, ignore_attr = TRUE)
-      expect_equal(read_sas(tmp, select.rows = n), dat[n, ], ignore_attr = TRUE)
+      expect_equal(read_sas(tmp, select_rows = n), dat[n, ], ignore_attr = TRUE)
     }
   }
 
@@ -1278,7 +1278,7 @@ test_that("big endian files are written", {
       expect_equal(attr(got, "labels"), labels)
       expect_equal(attr(got, "dataset_label"), "big endian")
       expect_equal(got, dat, ignore_attr = TRUE)
-      expect_equal(read_sas(files[i], select.rows = n), dat[n, ], ignore_attr = TRUE)
+      expect_equal(read_sas(files[i], select_rows = n), dat[n, ], ignore_attr = TRUE)
       # the number of rows in the row size subheader has 8 bytes, also in 32 bit files
       if (i < 4) {
         raw_file <- readBin(files[i], "raw", file.size(files[i]))
@@ -1324,7 +1324,7 @@ test_that("big endian files are written", {
     found <- vapply(seq_len(length(raw_file) - 7L), function(i) identical(raw_file[i:(i + 7L)], value), NA)
     expect_true(any(found))
   }
-  got <- read_sas(tmp, convert = TRUE, missing.type = TRUE)
+  got <- read_sas(tmp, convert = TRUE, missing_type = TRUE)
   expect_equal(got$x, c(NA, Inf, -Inf, NA))
   expect_equal(attr(got, "missing")$x, c(0L, NA, NA, 1L))
 
@@ -1388,7 +1388,7 @@ test_that("sequential files of 32 bit SAS and of Windows are written", {
     got <- read_sas(tmp)
     expect_equal(got, big, ignore_attr = TRUE)
     expect_equal(attr(got, "dataset_label"), "several blocks")
-    expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+    expect_equal(read_sas(tmp, select_rows = n), big[n, ], ignore_attr = TRUE)
   }
 })
 
@@ -1479,4 +1479,54 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   expect_equal(got, dat, ignore_attr = TRUE)
   expect_false(attr(got, "sequential"))
   expect_true(file.exists(file.path(dir, "idx.sas7bndx")))
+})
+
+test_that("arguments are checked", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  expect_error(read.sas(c(fl, fl)), "file must be a single string")
+  expect_error(read.sas(NA_character_), "file must be a single string")
+  expect_error(read.cat(NA_character_), "file must be a single string")
+  expect_error(sas_index(c(fl, fl)), "file must be a single string")
+  expect_error(sas_index_rows(NA_character_, list(a = 1)), "file must be a single string")
+
+  expect_error(write.sas(mtcars, c(tmp, tmp)), "filepath must be a single string")
+  expect_error(write.sas(mtcars, tmp, compress = c(0, 1)), "compress must be")
+  expect_error(write.sas(mtcars, tmp, catalog = NA), "catalog must be TRUE or FALSE")
+  expect_error(write.sas(mtcars, tmp, overwrite = "yes"), "overwrite must be TRUE or FALSE")
+  expect_error(write.sas(mtcars, tmp, size = "a"), "size must be")
+  expect_error(write.sas(mtcars, tmp, size = 1e12), "size must be")
+  expect_error(write.sas(mtcars, tmp, dataset_name = c("a", "b")), "dataset_name must be")
+  expect_error(write.sas(mtcars, tmp, dataset_label = NA), "dataset_label must be")
+  expect_false(file.exists(tmp))
+
+  x <- data.frame(start = 1, label = "x")
+  attr(x, "fuzz") <- "a"
+  expect_error(write.cat(list(a = x), tempfile(fileext = ".sas7bcat")), "fuzz must be")
+  expect_error(write.cat(list(), c(tmp, tmp)), "filepath must be a single string")
+})
+
+test_that("informats are written", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1, s = "x", d = as.Date("2024-01-02"))
+
+  write.sas(d, fl, informats = c(a = "comma10.2", s = "$char20."))
+  got <- read.sas(fl)
+  expect_identical(attr(got, "informats"), c("COMMA10.2", "$CHAR20.", ""))
+
+  # the informats of the file are kept, unless replaced or removed
+  write.sas(got, fl, informats = c(d = "date9.", s = ""))
+  expect_identical(attr(read.sas(fl), "informats"), c("COMMA10.2", "", "DATE9."))
+
+  write.sas(d, fl, informats = c(a = "a_long_informat_name_of_32_bytes."), sequential = TRUE)
+  expect_identical(attr(read.sas(fl), "informats"), c("A_LONG_INFORMAT_NAME_OF_32_BYTES.", "", ""))
+
+  expect_error(write.sas(d, fl, informats = c(a = "$char8.")), "need an informat starting with")
+  expect_error(write.sas(d, fl, informats = c(s = "char8.")), "need an informat starting with")
+  expect_error(write.sas(d, fl, informats = c(b = "8.")), "unknown columns: b")
+  expect_error(write.sas(d, fl, informats = c(a = "8")), "invalid informat")
+  expect_error(write.sas(d, fl, informats = "8."), "named character vector")
 })

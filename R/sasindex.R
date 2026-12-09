@@ -1,29 +1,31 @@
 #' Use the index of a data set
 #'
-#' @description `sas_index()` lists the indexes of a data set. `sas_index_rows()`
-#' looks up values in such an index and returns the numbers of the matching rows,
-#' to be passed to `select.rows` of [read_sas()]. The data set does not have to be
-#' read to find them. The index is taken from the file with the name of the data
-#' set and the extension `.sas7bndx`. Only indexes of 64 bit Linux or Unix
-#' files are supported, as written by SAS or [write_sas()].
+#' @description `sas_index()` lists the indexes of a data set.
+#' `sas_index_rows()` looks up values in such an index and returns the numbers
+#' of the matching rows, to be passed to `select_rows` of [read_sas()]. The data
+#' set does not have to be read to find them. The index is taken from the file
+#' with the name of the data set and the extension `.sas7bndx`. Only indexes of
+#' 64 bit Linux or Unix files are supported, as written by SAS or [write_sas()].
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
 #' neither file identifies the other. An index is only used if the data set
 #' declares an index with this number and these variables, the update cycles and
-#' time stamps of both files fit and the rows it lists exist. A warning is given if its
-#' number of entries does not match the number of rows. An index passing these
-#' checks can still be a wrong one and list wrong rows or miss some. If this
-#' matters, read the data without the index and select the rows afterwards.
+#' time stamps of both files fit and the rows it lists exist. A warning is given
+#' if its number of entries does not match the number of rows. An index passing
+#' these checks can still be a wrong one and list wrong rows or miss some. If
+#' this matters, read the data without the index and select the rows afterwards.
 #'
 #' @param file the sas7bdat file
-#' @param keys a named list or data frame of the values to look up. The names are
-#' variables of one index. Each position or row is one combination of values.
-#' `NA` finds all kinds of missing values.
+#' @param keys a named list or data frame of the values to look up. The names
+#' are variables of one index. Each position or row is one combination of
+#' values. `NA` finds all kinds of missing values.
 #' @param password the password of a protected data set, see [read_sas()]
+#' @param debug print what is found in the index file, see [read_sas()]
 #'
-#' @return `sas_index()`: a data frame with a row per index, the name of the index as
-#' declared (`""` for simple indexes) and its variables.
-#' `sas_index_rows()`: an integer vector of row numbers, empty if nothing matches.
+#' @return `sas_index()`: a data frame with a row per index, the name of the
+#' index as declared (`""` for simple indexes) and its variables.
+#' `sas_index_rows()`: an integer vector of row numbers, empty if nothing
+#' matches.
 #'
 #' @examples
 #' tmp <- tempfile(fileext = ".sas7bdat")
@@ -33,26 +35,28 @@
 #' sas_index(tmp)
 #' rows <- sas_index_rows(tmp, list(id = 3))
 #' rows
-#' read_sas(tmp, select.rows = rows)
+#' read_sas(tmp, select_rows = rows)
 #'
 #' # the same, with where
 #' read_sas(tmp, where = list(grp = "a", id = 8))
 #'
 #' @export
-sas_index <- function(file, password = NULL) {
+sas_index <- function(file, password = NULL, debug = FALSE) {
 
+  check_string(file, "file")
+  check_flag(debug, "debug")
   filepath <- path.expand(file)
   if (!file.exists(filepath) || !endsWith(tolower(filepath), ".sas7bdat"))
     stop("file must be an existing sas7bdat file")
-  indexpath <- paste0(substr(filepath, 1, nchar(filepath) - 9), ".sas7bndx")
+  indexpath <- paste0(file_stem(filepath, ".sas7bdat"), ".sas7bndx")
   if (!file.exists(indexpath))
     stop("there is no index file ", indexpath)
 
   # no rows are read, the index declarations are still returned
-  header <- read_sas(filepath, select.rows = c(0, 0), password = password)
+  header <- read_sas(filepath, select_rows = c(0, 0), password = password)
   variables <- names(header)
   declared <- attr(header, "indexes")
-  indexes <- readsasndx(indexpath)
+  indexes <- readsasndx(indexpath, debug)
 
   index_names <- character(length(indexes))
   for (i in seq_along(indexes)) {
@@ -69,24 +73,26 @@ sas_index <- function(file, password = NULL) {
 
 #' @rdname sas_index
 #' @export
-sas_index_rows <- function(file, keys, password = NULL) {
+sas_index_rows <- function(file, keys, password = NULL, debug = FALSE) {
 
+  check_string(file, "file")
+  check_flag(debug, "debug")
   filepath <- path.expand(file)
   if (!file.exists(filepath) || !endsWith(tolower(filepath), ".sas7bdat"))
     stop("file must be an existing sas7bdat file")
 
-  lookup_rows(filepath, keys, password, scan = FALSE)
+  lookup_rows(filepath, keys, password, scan = FALSE, debug = debug)
 }
 
 # Numbers of the rows matching the keys, found with an index. With scan the
 # variables are read and compared if there is no index which can be relied on.
-lookup_rows <- function(filepath, keys, password, scan) {
+lookup_rows <- function(filepath, keys, password, scan, debug = FALSE) {
 
   named <- is.list(keys) && length(keys) && !is.null(names(keys)) && !anyDuplicated(names(keys))
   if (!named || length(unique(lengths(keys))) != 1)
     stop("keys must be a named list or data frame with values of equal length")
 
-  header <- read_sas(filepath, select.rows = 0, password = password)
+  header <- read_sas(filepath, select_rows = 0, password = password)
   variables <- names(header)
   encoding <- attr(header, "encoding")
 
@@ -120,11 +126,11 @@ lookup_rows <- function(filepath, keys, password, scan) {
   }
 
   rows <- tryCatch({
-    indexpath <- paste0(substr(filepath, 1, nchar(filepath) - 9), ".sas7bndx")
+    indexpath <- paste0(file_stem(filepath, ".sas7bdat"), ".sas7bndx")
     if (!endsWith(tolower(filepath), ".sas7bdat") || !file.exists(indexpath))
       stop("there is no index file ", indexpath)
 
-    indexes <- readsasndx(indexpath)
+    indexes <- readsasndx(indexpath, debug)
     usable <- which(vapply(indexes, function(x) all(wanted %in% x$variables), NA))
     if (!length(usable)) {
       listed <- vapply(indexes, function(x) paste(variables[x$variables], collapse = ", "), "")
@@ -154,9 +160,10 @@ lookup_rows <- function(filepath, keys, password, scan) {
         encoded[[i]] <- lapply(values[[i]], charToRaw)
     }
 
-    rids <- readsasndx_rids(indexpath, index$tree, sum(index$widths), offsets, widths, types, encoded)
+    rids <- readsasndx_rids(indexpath, index$tree, sum(index$widths), offsets, widths, types, encoded,
+                            debug)
 
-    # the first value of select.rows reads no rows, only the rows of the records are located.
+    # the first value of select_rows reads no rows, only the rows of the records are located.
     # Without records a single -1 would read only up to the column descriptions, but the
     # checks below need the declaration of the index, which can be on a later page
     no_rows <- if (length(rids)) -1L else c(-1L, -1L)
@@ -193,7 +200,7 @@ lookup_rows <- function(filepath, keys, password, scan) {
   if (!is.null(rows))
     return(rows)
 
-  data <- read_sas(filepath, select.cols = names(keys), convert_dates = FALSE)
+  data <- read_sas(filepath, select_cols = names(keys), convert_dates = FALSE)
 
   # number the distinct values per variable and combine the numbers of all
   # variables to one code per row, missing values stay missing

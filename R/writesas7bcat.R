@@ -1,37 +1,39 @@
 #' Write a SAS format catalog
 #'
-#' @description Writes value labels as a SAS format catalog (sas7bcat). The labels
-#' of a data set are looked up by the name of its format, a variable with the
-#' format `sex.` uses the format `sex` of the catalog. Unlike data sets, catalogs can only
-#' be used by SAS on the platform they were written for. Supported are 64 bit SAS
-#' on Linux and 64 and 32 bit SAS on Windows. The Windows layouts are derived
-#' from catalogs created with SAS, but written files have not been tested with
-#' SAS. For 32 bit Windows, character formats can only map single values, not
-#' ranges.
+#' @description Writes value labels as a SAS format catalog (sas7bcat). The
+#' labels of a data set are looked up by the name of its format, a variable with
+#' the format `sex.` uses the format `sex` of the catalog. Unlike data sets,
+#' catalogs can only be used by SAS on the platform they were written for.
+#' Supported are 64 bit SAS on Linux and 64 and 32 bit SAS on Windows. The
+#' Windows layouts are derived from catalogs created with SAS, but written files
+#' have not been tested with SAS. For 32 bit Windows, character formats can only
+#' map single values, not ranges.
 #'
 #' @details Only value formats are written, not picture formats and informats.
 #' A catalog returned by [read_cat()] can be written again, the other parts
 #' are ignored.
 #'
 #' @param x a named list of data frames, one per format, as returned by
-#' [read_cat()]. Names of character formats start with `$`. The columns
-#' `start` and `label` are required. `end` defaults to `start`. `start_excl`,
-#' `end_excl` and `other` default to `FALSE`, `missing` and `nested` to `NA`. For
-#' numeric formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA`
-#' is. The attribute `fuzz` of a numeric format defaults to `1e-12`. Overlapping
-#' ranges require the attribute `multilabel` to be `TRUE`. The ranges are sorted, unless the
-#' attribute `notsorted` is `TRUE`.
+#' [read_cat()]. Names of character formats start with `$`. The columns `start`
+#' and `label` are required. `end` defaults to `start`. `start_excl`, `end_excl`
+#' and `other` default to `FALSE`, `missing` and `nested` to `NA`. For numeric
+#' formats `-Inf` and `Inf` are `low` and `high`, for character formats `NA` is.
+#' The attribute `fuzz` of a numeric format defaults to `1e-12`. Overlapping
+#' ranges require the attribute `multilabel` to be `TRUE`. The ranges are
+#' sorted, unless the attribute `notsorted` is `TRUE`.
 #' @param filepath path of the file to write
 #' @param platform the platform the catalog is written for
-#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
+#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an
+#' error
 #' @param in_place by default a temporary file is written next to `filepath` and
 #' renamed once it is complete. If `TRUE` the file is written directly.
-#' @param encoding encoding of labels and character values, see [write_sas()]. It has to match the
-#' encoding of the SAS session, as it is not recorded in the file. To read such a catalog pass the same
-#' name to [read_cat()].
-#' @param sequential if `TRUE` a sequential catalog is written, as SAS writes with its tape
-#' engine (`V9TAPE`). It is the default for the extension `.sas7scat`. SAS can only use the
-#' formats after copying the catalog to a disk library. Only written for 64 bit Linux.
+#' @param encoding encoding of labels and character values, see [write_sas()].
+#' It has to match the encoding of the SAS session, as it is not recorded in the
+#' file. To read such a catalog pass the same name to [read_cat()].
+#' @param sequential if `TRUE` a sequential catalog is written, as SAS writes
+#' with its tape engine (`V9TAPE`). It is the default for the extension
+#' `.sas7scat`. SAS can only use the formats after copying the catalog to a disk
+#' library. Only written for 64 bit Linux.
 #' @return Nothing, the file is written.
 #' @seealso [read_cat()], [write_sas()]
 #'
@@ -58,8 +60,11 @@
 write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
                            encoding = "UTF-8", sequential = endsWith(tolower(filepath), ".sas7scat")) {
 
+  check_string(filepath, "filepath")
+  check_flag(overwrite, "overwrite")
+  check_flag(in_place, "in_place")
   platform <- match.arg(platform)
-  if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
+  check_flag(sequential, "sequential")
   if (sequential && platform != "linux") stop("sequential catalogs are only written for linux")
   to <- sas_write_encoding(encoding)$name
   filepath <- path.expand(filepath)
@@ -211,6 +216,8 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
 
       flags <- flags + (!is_missing & lo == -Inf) * 1L + (!is_missing & hi == Inf) * 2L
       fuzz <- if (is.null(attr(df, "fuzz"))) fuzz_default else attr(df, "fuzz")
+      if (!is.numeric(fuzz) || length(fuzz) != 1 || !is.finite(fuzz) || fuzz < 0)
+        stop(name, ": the attribute fuzz must be a number >= 0")
 
       # missing values come first
       ord <- order(!is_missing, ifelse(is_missing, lo_tag, lo))
@@ -257,30 +264,18 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
 
   out <- writesas7bcat(formats, platform, as_datetime(Sys.time()), sequential, member)
 
-  target <- filepath
-  replace <- !in_place && file.exists(filepath)
-  if (replace) {
-    if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
-    # replace the file a symlink points to, not the link
-    filepath <- normalizePath(filepath)
-  }
-  if (!in_place) {
-    # a failed write must not damage an existing file
-    target <- tempfile(".readsas", tmpdir = dirname(filepath))
-    on.exit(unlink(target))
-  }
+  file <- write_target(filepath, in_place)
+  if (!in_place) on.exit(unlink(file$target))
 
-  writeBin(out, target)
-  if (!identical(file.size(target), as.double(length(out)))) stop("could not write file")
+  writeBin(out, file$target)
+  if (!identical(file.size(file$target), as.double(length(out)))) stop("could not write file")
 
-  if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
-  if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
+  finish_target(file)
   invisible()
 }
 
 #' @rdname write_cat
 #' @aliases write.cat
 #' @description `write.cat()` is the same function as `write_cat()`.
-#' @usage NULL
 #' @export
 write.cat <- write_cat

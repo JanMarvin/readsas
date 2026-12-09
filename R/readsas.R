@@ -6,62 +6,72 @@
 #' a URL. Files of the sequential (tape) engines are read as well, such as the
 #' members of a `V9TAPE` library (`.sas7sdat`).
 #'
-#' @details Variables with a date, datetime or time format are converted to `Date`,
-#' `POSIXct` and times (text like `"02:14:13"`, or an `hms` object if the package
-#' hms is loaded), see [convert_to_date()]. This can be switched off with `convert_dates`. All other
-#' variables keep their SAS values.
+#' @details Variables with a date, datetime or time format are converted to
+#' `Date`, `POSIXct` and times (text like `"02:14:13"`, or an `hms` object if
+#' the package hms is loaded), see [convert_to_date()]. This can be switched off
+#' with `convert_dates`. All other variables keep their SAS values.
 #'
 #' Rows which were deleted in SAS but are still stored in the file are removed.
 #'
 #' The data frame has the attributes `labels` (variable labels), `formats` and
-#' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as well as
-#' information about the file, such as `dataset`, `dataset_label`, `encoding`,
-#' `compression`, `created`, `modified`, `sasrel` (the SAS release) and `osname`.
-#' [write_sas()] uses them to write a file which looks like the one that was read.
-#' The attribute `name_hash` tells whether all variable names are found in the
-#' hash table of the names stored in the file. It is `NA` if the file has no such
-#' table or a variable name contains characters it cannot be checked for.
+#' `informats` (as written in SAS, e.g. `"DATETIME22.3"`) and `varnames`, as
+#' well as information about the file, such as `dataset`, `dataset_label`,
+#' `encoding`, `compression`, `created`, `modified`, `sasrel` (the SAS release)
+#' and `osname`. [write_sas()] uses them to write a file which looks like the
+#' one that was read. The attribute `name_hash` tells whether all variable names
+#' are found in the hash table of the names stored in the file. It is `NA` if
+#' the file has no such table or a variable name contains characters it cannot
+#' be checked for.
 #'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
 #'
 #' @param file path to a sas7bdat file or a URL
-#' @param debug print debug information
+#' @param debug if `TRUE` what is found in the file is printed: the header, the
+#' pages and their subheaders, the columns and the number of rows. This helps to
+#' find out why a file cannot be read. It is printed as it is read, the last
+#' lines show where reading stopped.
 #' @param convert_dates if `TRUE` variables with a date, datetime or time format
 #' are converted, see details
-#' @param recode if `TRUE` strings are converted to UTF-8, using the encoding stored in the file
-#' @param select.rows integer vector of the rows to read. The rows are returned
-#' sorted. If `0` is included, no rows are returned (only the structure of the data set).
-#' Rows are counted as stored in the file. In uncompressed files this includes rows marked
-#' as deleted, in compressed files it does not.
-#' @param select.cols character vector of names or integer vector of positions of the
-#' variables to read. They are returned in the order of the file.
-#' @param remove_deleted if `TRUE` rows marked as deleted in the file are removed
+#' @param recode if `TRUE` strings are converted to UTF-8, using the encoding
+#' stored in the file
+#' @param select_rows integer vector of the rows to read. The rows are returned
+#' sorted and once, even if they are selected twice. If `0` is included, no rows
+#' are returned (only the structure of the data set). Rows are counted as stored
+#' in the file. In uncompressed files this includes rows marked as deleted, in
+#' compressed files it does not.
+#' @param select_cols character vector of names or integer vector of positions
+#' of the variables to read. They are returned in the order of the file. Names
+#' which are not found give a warning.
+#' @param remove_deleted if `TRUE` rows marked as deleted in the file are
+#' removed
 #' @param rownames if `TRUE` the first column is used as row names and removed
 #' @param empty_to_na in SAS an empty string is a missing value. If `TRUE` empty
 #' strings are returned as `NA`.
-#' @param convert if `TRUE` the special missing values `.I` and `.M` are returned as
-#' `Inf` and `-Inf`. All other missing values are `NA`.
-#' @param missing.type if `TRUE` the attribute `missing` is added. SAS knows 28
-#' kinds of missing values: `.`, `.A` to `.Z` and `._`. In R all of them are `NA`.
-#' The attribute is a list with a vector for each numeric variable (`NULL` for
-#' strings). The vectors are `NA` for values which are not missing and otherwise
-#' contain the kind of the missing value: `0` for `.`, `1` to `26` for `.A` to
-#' `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by `convert` are not
-#' missing.
+#' @param convert if `TRUE` the special missing values `.I` and `.M` are
+#' returned as `Inf` and `-Inf`. All other missing values are `NA`.
+#' @param missing_type if `TRUE` the attribute `missing` is added. SAS knows 28
+#' kinds of missing values: `.`, `.A` to `.Z` and `._`. In R all of them are
+#' `NA`. The attribute is a list with a vector for each numeric variable (`NULL`
+#' for strings). The vectors are `NA` for values which are not missing and
+#' otherwise contain the kind of the missing value: `0` for `.`, `1` to `26` for
+#' `.A` to `.Z` and `27` for `._`. Values returned as `Inf` or `-Inf` by
+#' `convert` are not missing.
 #' @param catalog a SAS format catalog: the path or URL of a sas7bcat file, the
 #' result of [read_cat()] or `TRUE` for the file with the name of the data set
-#' and the extension `.sas7bcat` (`.sas7scat` for a `.sas7sdat` file). Variables using one of its formats are returned
-#' as factors of the labels. Values without a label are kept, missing values stay
-#' missing.
-#' @param password the password of a protected data set. A message is printed if it matches neither
-#' the read, write nor alter password. The data is read either way, as it is not encrypted.
-#' @param where a named list or data frame of values. Only rows with these values
-#' are read. The names are variables, each position or row is one combination of
-#' values, `NA` finds all kinds of missing values. If the data set has an index
-#' (a sas7bndx file next to it) containing these variables, the index is used
-#' to find the rows, see [sas_index_rows()] for the checks which are made. Otherwise the variables are
-#' read and compared. Cannot be used together with `select.rows`.
+#' and the extension `.sas7bcat` (`.sas7scat` for a `.sas7sdat` file). Variables
+#' using one of its formats are returned as factors of the labels. Values
+#' without a label are kept, missing values stay missing.
+#' @param password the password of a protected data set. A message is printed if
+#' it matches neither the read, write nor alter password. The data is read
+#' either way, as it is not encrypted.
+#' @param where a named list or data frame of values. Only rows with these
+#' values are read. The names are variables, each position or row is one
+#' combination of values, `NA` finds all kinds of missing values. If the data
+#' set has an index (a sas7bndx file next to it) containing these variables, the
+#' index is used to find the rows, see [sas_index_rows()] for the checks which
+#' are made. Otherwise the variables are read and compared. Cannot be used
+#' together with `select_rows`.
 #' @return A data frame.
 #' @seealso [write_sas()], [read_cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
@@ -78,10 +88,10 @@
 #'
 #' # only some variables and rows
 #' fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
-#' read_sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+#' read_sas(fl, select_cols = c("mpg", "hp"), select_rows = 1:5)
 #'
 #' # rows with certain values
-#' read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+#' read_sas(fl, where = list(cyl = 6), select_cols = c("mpg", "cyl"))
 #'
 #' # value labels from a format catalog are returned as factors
 #' tmp <- tempfile(fileext = ".sas7bdat")
@@ -92,75 +102,84 @@
 #' \donttest{
 #' # data sets can be read from the web
 #' url <- "https://github.com/JanMarvin/readsas/raw/main/inst/extdata/cars.sas7bdat"
-#' head(read_sas(url))
+#' tryCatch(head(read_sas(url)),
+#'          error = function(e) message("no download: ", conditionMessage(e)))
 #' }
 #'
 #' @export
 read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
-                     select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
+                     select_rows = NULL, select_cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
                      catalog = NULL, password = NULL, where = NULL,
-                     missing.type = FALSE) {
+                     missing_type = FALSE) {
 
-  # Check if path is a url
-  if (length(grep("^(http|ftp|https)://", file))) {
-    tmp <- tempfile()
-    download.file(file, tmp, quiet = TRUE, mode = "wb")
-    filepath <- tmp
-    on.exit(unlink(filepath))
-  } else {
-    # construct filepath and read file
-    filepath <- get.filepath(file)
-  }
-  if (!file.exists(filepath))
-    stop("File not found.")
+  check_flag(debug, "debug")
+
+  # a URL is downloaded
+  input <- get.filepath(file)
+  filepath <- input$path
+  if (input$temporary) on.exit(unlink(filepath))
 
   if (!is.null(password)) {
-    if (!is.character(password) || length(password) != 1 || is.na(password))
-      stop("password must be a single string")
+    check_string(password, "password")
     stored <- file_passwords(filepath)
     pw <- toupper(password)
-    ch <- strsplit(pw, "")[[1]]
-    valid <- length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_"))
     # the data is not encrypted and can be read without the password
-    if (!all(is.na(stored)) && !(valid && password_hash(pw) %in% stored))
+    if (!all(is.na(stored)) && !(valid_password(pw) && password_hash(pw) %in% stored))
       message("wrong password, the data set is read anyway")
   }
 
 
   if (!is.null(where)) {
-    if (!is.null(select.rows)) stop("use either select.rows or where")
-    select.rows <- lookup_rows(filepath, where, NULL, scan = TRUE)
-    if (!length(select.rows)) select.rows <- 0
+    if (!is.null(select_rows)) stop("use either select_rows or where")
+    select_rows <- lookup_rows(filepath, where, NULL, scan = TRUE, debug = debug)
+    if (!length(select_rows)) select_rows <- 0
   }
 
   # some select.row checks
-  if (!is.null(select.rows)) {
+  if (!is.null(select_rows)) {
 
     # check that it is a numeric
-    if (!is.numeric(select.rows)) {
-      stop("select.rows must be of type numeric")
+    if (!is.numeric(select_rows)) {
+      stop("select_rows must be of type numeric")
     } else {
-      if (any(select.rows < 0)) stop("select.rows must be >= 0")
+      if (anyNA(select_rows)) stop("select_rows must not be missing")
+      if (any(select_rows < 0)) stop("select_rows must be >= 0")
 
-      select.rows <- sort(select.rows - 1)
+      # rows are passed as integers, larger ones do not exist
+      select_rows <- sort(pmin(trunc(select_rows), .Machine$integer.max) - 1)
+      # a row is returned once. Two zeros read the whole header, see sas_index()
+      select_rows <- select_rows[!duplicated(select_rows) | select_rows < 0]
     }
 
   }
 
-  if (is.numeric(select.cols)) {
-    # no rows are read, only the names of the variables
-    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0)))
-    select.cols <- variables[select.cols]
-    if (anyNA(select.cols)) stop("select.cols is out of range")
+  if (!is.null(select_cols)) {
+    if (!is.numeric(select_cols) && !is.character(select_cols))
+      stop("select_cols must be of type character or numeric")
+
+    # no rows are read, only the names of the variables as stored in the file
+    header <- readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0))
+    variables <- names(header)
+
+    if (is.numeric(select_cols)) {
+      select_cols <- variables[select_cols]
+      if (anyNA(select_cols)) stop("select_cols is out of range")
+    } else {
+      # names are given as returned, converted to UTF-8
+      shown <- variables
+      header_encoding <- attr(header, "encoding")
+      if (recode && length(variables) && nzchar(header_encoding))
+        shown <- tryCatch(to_utf8(variables, header_encoding), error = function(e) variables)
+      pos <- match(enc2utf8(select_cols), enc2utf8(shown))
+      if (anyNA(pos))
+        warning("unknown variables in select_cols: ", paste(select_cols[is.na(pos)], collapse = ", "))
+      select_cols <- variables[pos[!is.na(pos)]]
+    }
   }
 
-  if (!is.null(select.cols) && !is.character(select.cols)) {
-    stop("select.cols must be of type character or numeric")
-  }
-
-  data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  convert, numeric(0), recode, missing.type)
+  data <- readsas(filepath, debug, select_rows, select_cols, empty_to_na,
+                  convert, numeric(0), recode, missing_type)
 
   missing_types <- attr(data, "mtype")
   attr(data, "mtype") <- NULL
@@ -172,7 +191,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   # only if a row was returned
   # row.names<- checks for duplicates, this takes long for large data
-  if (is.null(select.rows)) {
+  if (is.null(select_rows)) {
     attr(data, "row.names") <- .set_row_names(length(row_names))
   } else if (nrow(data)) {
     row.names(data) <- row_names
@@ -240,19 +259,22 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   if (convert_dates) {
-    vars <- which(toupper(formats) %in% toupper(date_formats))
+    # only numeric variables hold dates
+    numeric_var <- vapply(data, is.numeric, NA)
+
+    vars <- which(toupper(formats) %in% toupper(date_formats) & numeric_var)
 
     for (var in vars) {
       data[[var]] <- convert_to_date(data[[var]])
     }
 
-    vars <- which(toupper(formats) %in% toupper(datetime_formats))
+    vars <- which(toupper(formats) %in% toupper(datetime_formats) & numeric_var)
 
     for (var in vars) {
       data[[var]] <- convert_to_datetime(data[[var]])
     }
 
-    vars <- which(toupper(formats) %in% toupper(time_formats))
+    vars <- which(toupper(formats) %in% toupper(time_formats) & numeric_var)
 
     for (var in vars) {
       # tod shows the time of day of a datetime value
@@ -330,7 +352,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     sel <- row_names
     # a selection contains only some of the deleted rows
-    all_rows <- is.null(select.rows)
+    all_rows <- is.null(select_rows)
     del_rows <- attr(data, "deleted_rows")
 
     val <- attr(data, "valid")[sel]
@@ -368,7 +390,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       warning("file indicated no deleted rows, but some were found")
   }
 
-  if (missing.type) {
+  if (missing_type) {
     names(missing_types) <- names(data)
     attr(data, "missing") <- missing_types
   }
@@ -380,7 +402,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (isTRUE(catalog)) {
     # the catalog of a sequential file is a sequential one
     sequential <- endsWith(tolower(file), ".sas7sdat")
-    stem <- if (sequential || endsWith(tolower(file), ".sas7bdat")) substr(file, 1, nchar(file) - 9) else file
+    stem <- file_stem(file, if (sequential) ".sas7sdat" else ".sas7bdat")
     catalog <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
   }
 
@@ -388,7 +410,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # catalogs without an encoding use the one of the data file
     if (is.character(catalog))
-      catalog <- read_cat(catalog, encoding = if (recode) encoding)
+      catalog <- read_cat(catalog, encoding = if (recode) encoding, debug = debug)
 
     catalog_formats <- toupper(attr(data, "formats"))
 
@@ -446,12 +468,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   # formats and informats as written in SAS, e.g. BEST12. or DATETIME22.3
-  strings <- sprintf("%s%s.%s", formats, ifelse(fmt_width > 0, fmt_width, ""), ifelse(fmt_decim > 0, fmt_decim, ""))
-  strings[!nzchar(formats) & fmt_width == 0 & fmt_decim == 0] <- ""
-  attr(data, "formats") <- strings
-  strings <- sprintf("%s%s.%s", informats, ifelse(ifmt_width > 0, ifmt_width, ""), ifelse(ifmt_decim > 0, ifmt_decim, ""))
-  strings[!nzchar(informats) & ifmt_width == 0 & ifmt_decim == 0] <- ""
-  attr(data, "informats") <- strings
+  attr(data, "formats") <- format_string(formats, fmt_width, fmt_decim)
+  attr(data, "informats") <- format_string(informats, ifmt_width, ifmt_decim)
   attr(data, "varnames") <- names(data)
 
   data
@@ -459,24 +477,38 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
 #' @rdname read_sas
 #' @aliases read.sas
-#' @description `read.sas()` is the same function as `read_sas()`.
-#' @usage NULL
+#' @description `read.sas()` is the older name of `read_sas()`. It takes the
+#' arguments `select.rows`, `select.cols` and `missing.type` in their older
+#' spelling.
+#' @param select.rows,select.cols,missing.type the older names of `select_rows`,
+#' `select_cols` and `missing_type`, used by `read.sas()`
 #' @export
-read.sas <- read_sas
+read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
+                     select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
+                     rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
+                     catalog = NULL, password = NULL, where = NULL,
+                     missing.type = FALSE) {
+  read_sas(file, debug = debug, convert_dates = convert_dates, recode = recode,
+           select_rows = select.rows, select_cols = select.cols,
+           remove_deleted = remove_deleted, rownames = rownames,
+           empty_to_na = empty_to_na, convert = convert, catalog = catalog,
+           password = password, where = where, missing_type = missing.type)
+}
 
 #' Convert SAS dates and times
 #'
-#' @description SAS stores dates as the number of days since 1960-01-01, datetimes
-#' as the number of seconds since 1960-01-01 00:00:00 and times as the number of
-#' seconds since midnight. [read_sas()] applies these functions to variables with a
-#' date, datetime or time format. They are useful for variables with other formats.
+#' @description SAS stores dates as the number of days since 1960-01-01,
+#' datetimes as the number of seconds since 1960-01-01 00:00:00 and times as the
+#' number of seconds since midnight. [read_sas()] applies these functions to
+#' variables with a date, datetime or time format. They are useful for variables
+#' with other formats.
 #'
 #' @param x a numeric vector, days for `convert_to_date()`, seconds for
 #' `convert_to_datetime()` and `convert_to_time()`
-#' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a `POSIXct`
-#' in UTC. The result of `convert_to_time()` depends on whether the namespace of the
-#' package hms is loaded: if it is, an `hms` object is returned, otherwise text like
-#' `"04:04:46"`.
+#' @return `convert_to_date()` returns a `Date`, `convert_to_datetime()` a
+#' `POSIXct` in UTC. The result of `convert_to_time()` depends on whether the
+#' namespace of the package hms is loaded: if it is, an `hms` object is
+#' returned, otherwise text like `"04:04:46"`.
 #'
 #' @examples
 #' convert_to_date(0)  # 1960-01-01
@@ -489,10 +521,8 @@ read.sas <- read_sas
 convert_to_date <- function(x) {
 
   # leap year bug in year 4000/8000
-  feb29_4k <- 745154
-  feb29_8k <- 2206123
-  late <- which(x >= feb29_4k)
-  later <- which(x >= feb29_8k)
+  late <- which(x >= sas_leap_days[1])
+  later <- which(x >= sas_leap_days[2])
   x[late] <- x[late] + 1
   x[later] <- x[later] + 1
 
@@ -507,10 +537,8 @@ convert_to_date <- function(x) {
 convert_to_datetime <- function(x) {
 
   # leap year bug in year 4000/8000
-  feb29_4k <- 64381305600
-  feb29_8k <- 190609027200
-  late <- which(x >= feb29_4k)
-  later <- which(x >= feb29_8k)
+  late <- which(x >= sas_leap_days[1] * 24 * 60 * 60)
+  later <- which(x >= sas_leap_days[2] * 24 * 60 * 60)
   x[late] <- x[late] + 24 * 60 * 60
   x[later] <- x[later] + 24 * 60 * 60
 
@@ -541,8 +569,8 @@ as_date <- function(x) {
   )
 
   # reverse of the leap year correction in convert_to_date()
-  late <- which(days > 745154)
-  later <- which(days > 2206124)
+  late <- which(days > sas_leap_days[1])
+  later <- which(days > sas_leap_days[2] + 1)
   days[late] <- days[late] - 1
   days[later] <- days[later] - 1
   days
@@ -553,8 +581,8 @@ as_datetime <- function(x) {
   secs <- as.numeric(x) + 315619200
 
   # reverse of the leap year correction in convert_to_datetime()
-  late <- which(secs >= 745155 * 24 * 60 * 60)
-  later <- which(secs >= 2206125 * 24 * 60 * 60)
+  late <- which(secs >= (sas_leap_days[1] + 1) * 24 * 60 * 60)
+  later <- which(secs >= (sas_leap_days[2] + 2) * 24 * 60 * 60)
   secs[late] <- secs[late] - 24 * 60 * 60
   secs[later] <- secs[later] - 24 * 60 * 60
   secs

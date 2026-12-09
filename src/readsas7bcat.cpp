@@ -16,7 +16,6 @@
  */
 
 #include <stdint.h>
-#include <iterator>
 #include <map>
 #include <set>
 
@@ -43,8 +42,10 @@ static std::string drop_nul(std::string s) {
   return s;
 }
 
+// a string ends at the first nul, as the strings of data sets
 static SEXP cat_string(const std::string& s) {
-  return Rf_mkCharLenCE(s.data(), static_cast<int>(s.size()), CE_NATIVE);
+  size_t const len = std::min(s.find('\0'), s.size());
+  return Rf_mkCharLenCE(s.data(), static_cast<int>(len), CE_NATIVE);
 }
 
 // character values are padded with blanks or nul
@@ -69,11 +70,13 @@ struct CatRecord {
 };
 
 // [[Rcpp::export]]
-Rcpp::List readsas7bcat(const std::string filePath) {
+Rcpp::List readsas7bcat(const std::string filePath, const bool debug) {
 
   std::ifstream file(filePath.c_str(), std::ios::in | std::ios::binary);
   if (!file) Rcpp::stop("could not open file");
-  std::string const cat((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  std::ostringstream content;
+  content << file.rdbuf();
+  std::string const cat = content.str();
 
   if (cat.size() < 1024 || cat.compare(156, 7, "CATALOG") != 0)
     Rcpp::stop("not a SAS catalog file");
@@ -95,6 +98,35 @@ Rcpp::List readsas7bcat(const std::string filePath) {
 
   // byte 15 of the magic number is 0x73 in catalogs of the sequential (tape) engine
   bool const sequential = static_cast<uint8_t>(cat[15]) == 0x73;
+
+  // #nocov start
+  if (debug) {
+    uint8_t const encoding = static_cast<uint8_t>(cat[70]);
+    std::string const enc = SASEncoding(encoding);
+    double created = 0, modified = 0;
+    uint64_t bits = cat_uint(cat, 164 + align, 8);
+    std::memcpy(&created, &bits, sizeof(created));
+    bits = cat_uint(cat, 172 + align, 8);
+    std::memcpy(&modified, &bits, sizeof(modified));
+    std::string const name = drop_nul(cat_bytes(cat, 92, 64));
+    Rcpp::Rcout << tfm::format("%s, %d bytes\nheader\n", filePath, cat.size());
+    Rcpp::Rcout << tfm::format("  %-24s %s\n", "magic number (12-31)", hex_bytes(cat_bytes(cat, 12, 20)));
+    Rcpp::Rcout << tfm::format("  %-24s %s\n", "kind (byte 15)", sequential ? "sequential catalog" : "catalog");
+    Rcpp::Rcout << tfm::format("  %-24s %d bytes (byte 32 = 0x%02x)\n", "integers", ptr,
+                               static_cast<uint32_t>(static_cast<uint8_t>(cat[32])));
+    Rcpp::Rcout << tfm::format("  %-24s %d bytes (byte 35 = 0x%02x)\n", "header alignment", align,
+                               static_cast<uint32_t>(static_cast<uint8_t>(cat[35])));
+    Rcpp::Rcout << tfm::format("  %-24s %d %s (byte 70)\n", "encoding", encoding, enc.empty() ? "unknown" : enc);
+    Rcpp::Rcout << tfm::format("  %-24s \"%s\"\n", "catalog name",
+                               printable(name.substr(0, name.find_last_not_of(' ') + 1)));
+    Rcpp::Rcout << tfm::format("  %-24s %s\n", "created", sas_datetime(created));
+    Rcpp::Rcout << tfm::format("  %-24s %s\n", "modified", sas_datetime(modified));
+    Rcpp::Rcout << tfm::format("  %-24s %d\n", "header size", header_size);
+    Rcpp::Rcout << tfm::format("  %-24s %d\n", sequential ? "block size" : "page size", page_size);
+    Rcpp::Rcout << tfm::format("  %-24s %d%s\n", sequential ? "blocks" : "pages", page_count,
+                               (cat.size() - header_size) % page_size ? ", the last one incomplete" : "");
+  }
+  // #nocov end
 
   // The directory is a tree of pages starting at the first one
   uint64_t const page_header = u64 ? 32 : 16;
@@ -139,6 +171,12 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     if (library.compare(0, 4, "XLES") != 0)
       Rcpp::stop("invalid sequential catalog");
 
+    // #nocov start
+    if (debug)
+      Rcpp::Rcout << tfm::format("stream after the header, %d byte blocks, 8 byte length words\n"
+                                 "  library item, %d bytes\n", page_size, library.size());
+    // #nocov end
+
     for (;;) {
       uint64_t next = at;
       if (word(next) == -1)
@@ -172,6 +210,12 @@ Rcpp::List readsas7bcat(const std::string filePath) {
         records.append(data);
       }
 
+      // #nocov start
+      if (debug)
+        Rcpp::Rcout << tfm::format("  entry at %d: %-8s \"%s\", %d bytes of records\n", header_size + at,
+                                   type, printable(entry_name), records.size());
+      // #nocov end
+
       bool const informat = type == "INFMT   " || type == "INFMTC  ";
       if (!informat && type != "FORMAT  " && type != "FORMATC ") {
         other_types.push_back(type);
@@ -204,6 +248,15 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     uint64_t const count = cat_uint(pg, page_header + 4, 2);
     uint64_t const level = cat_uint(pg, page_header + 8, 4);
 
+    // #nocov start
+    if (debug) {
+      if (visited_pages.size() == 1)
+        Rcpp::Rcout << "directory, a tree of pages\n";
+      Rcpp::Rcout << tfm::format("  page %d at %d: %s, level %d, %d records\n", page,
+                                 header_size + (page - 1) * page_size, level > 0 ? "inner" : "leaf", level, count);
+    }
+    // #nocov end
+
     if (level > 0) {
       // each record ends with the page number of a child
       uint64_t const first = page_header + (u64 ? 16 : 12);
@@ -225,6 +278,12 @@ Rcpp::List readsas7bcat(const std::string filePath) {
         std::string const type = drop_nul(cat_bytes(pg, pos, 8));
         bool const informat = type == "INFMT   " || type == "INFMTC  ";
         std::string const entry_name = drop_nul(cat_bytes(pg, pos + 8, 32));
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("    %-8s \"%s\", page %d, offset %d\n", type, printable(entry_name),
+                                     cat_uint(pg, pos + 40, ptr), cat_uint(pg, pos + 40 + ptr, 2));
+        // #nocov end
         if (!informat && type != "FORMAT  " && type != "FORMATC ") {
           // SYSRESR is the internal bitmap of the catalog
           if (type != "SYSRESR ") {
@@ -281,6 +340,12 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       uint64_t const block_header = u64 ? 32 : 16;
       std::set<uint64_t> visited_blocks;
 
+      // #nocov start
+      if (debug)
+        Rcpp::Rcout << tfm::format("entry \"%s\" (%s), XLSR record at %d\n", printable(name),
+                                   entries[e].informat ? "informat" : "format", xlsr);
+      // #nocov end
+
       while (page > 0) {
         if (page > page_count)
           Rcpp::stop("invalid catalog entry: %s", cname);
@@ -293,6 +358,11 @@ Rcpp::List readsas7bcat(const std::string filePath) {
           Rcpp::stop("invalid catalog entry: %s", cname);
 
         block.append(cat, static_cast<size_t>(pos + block_header), static_cast<size_t>(len));
+
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << tfm::format("  block at %d (page %d, offset %d), %d bytes\n", pos, page, off, len);
+        // #nocov end
         page = cat_uint(cat, pos, ptr);
         off = cat_uint(cat, pos + ptr, 2);
       }
@@ -311,6 +381,16 @@ Rcpp::List readsas7bcat(const std::string filePath) {
       if (type == 4) ranges.push_back(record);
       if (type == 5) labels.push_back(record);
     }
+    // #nocov start
+    if (debug) {
+      if (sequential)
+        Rcpp::Rcout << tfm::format("entry \"%s\" (%s)\n", printable(name), entries[e].informat ? "informat" : "format");
+      Rcpp::Rcout << tfm::format("  records: %d bytes, %d headers (type 3), %d ranges (type 4), %d labels (type 5)%s\n",
+                                 block.size(), headers.size(), ranges.size(), labels.size(),
+                                 next == block.size() ? "" : ", the last record is incomplete");
+    }
+    // #nocov end
+
     if (next > block.size() || headers.empty())
       Rcpp::stop("invalid catalog entry: %s", cname);
 
@@ -409,6 +489,10 @@ Rcpp::List readsas7bcat(const std::string filePath) {
         if (kind != 3 && kind != 10) supported = false;
       }
       if (!supported) {
+        // #nocov start
+        if (debug)
+          Rcpp::Rcout << "  skipped, the layout of character ranges of 32 bit catalogs is unknown\n";
+        // #nocov end
         Rcpp::warning("skipping %s: character ranges of 32 bit catalogs are not supported", cname);
         continue;
       }
@@ -543,6 +627,15 @@ Rcpp::List readsas7bcat(const std::string filePath) {
     uint64_t const options = cat_uint(block, header + (u64 ? 128 : win32 ? 88 : 104), 1);
     bool const multilabel = cat_uint(block, header + (u64 ? 138 : win32 ? 98 : 114), 1) != 0;
     bool const notsorted = (options & 16) != 0 && !multilabel;
+
+    // #nocov start
+    if (debug) {
+      Rcpp::Rcout << tfm::format("  %s %s, %d labels without a range (other)\n", is_chr ? "character" : "numeric",
+                                 informat ? "informat" : picture ? "picture" : "format", nrow - n);
+      Rcpp::Rcout << tfm::format("  fuzz %g, options 0x%02x, multilabel %s, notsorted %s\n", fuzz,
+                                 options, multilabel ? "yes" : "no", notsorted ? "yes" : "no");
+    }
+    // #nocov end
 
     Rcpp::List columns = Rcpp::List::create(
       Rcpp::Named("start") = start_col,

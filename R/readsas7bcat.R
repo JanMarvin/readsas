@@ -6,23 +6,25 @@
 #' factors. `file` can be the path to a file or a URL.
 #'
 #' @details The catalog is returned as a list with one data frame per value
-#' format. Printing it gives an overview. Catalogs written on big endian systems are
-#' not supported.
+#' format. Printing it gives an overview. Catalogs written on big endian systems
+#' are not supported.
 #'
 #' Each row of a value format maps the values from `start` to `end` to `label`:
 #' \itemize{
-#' \item `start_excl` and `end_excl` mark bounds which are not part of the range.
-#' For numeric formats `-Inf` and `Inf` are `low` and `high`, for character
-#' formats `NA` is.
+#' \item `start_excl` and `end_excl` mark bounds which are not part of the
+#' range. For numeric formats `-Inf` and `Inf` are `low` and `high`, for
+#' character formats `NA` is.
 #' \item `other` marks the label for all remaining values.
-#' \item `missing` holds a missing value such as `.` if it has a label of its own.
+#' \item `missing` holds a missing value such as `.` if it has a label of its
+#' own.
 #' \item If a format refers to another format, `label` is missing and `nested`
 #' contains its name, e.g. `"DOLLAR12.2"`.
 #' }
 #' Names of character formats start with `$`. Numeric formats have the attribute
 #' `fuzz`, the tolerance used to match values. Formats with overlapping ranges,
-#' where a value has several labels, have the attribute `multilabel`, formats that keep
-#' their ranges in the order they were defined the attribute `notsorted`.
+#' where a value has several labels, have the attribute `multilabel`, formats
+#' that keep their ranges in the order they were defined the attribute
+#' `notsorted`.
 #'
 #' What is not a value format is returned in attributes of the list:
 #' \itemize{
@@ -31,8 +33,8 @@
 #' decimals and thousands) and `datatype` (`"date"`, `"time"` or `"datetime"`
 #' for templates of date directives) describe it. Pictures which round
 #' have the attribute `round`.
-#' \item `informats`: the informats. `start` and `end` are the input, `label` the
-#' value which is read. `special` holds results which are not a value:
+#' \item `informats`: the informats. `start` and `end` are the input, `label`
+#' the value which is read. `special` holds results which are not a value:
 #' `_same_`, `_error_` and missing values such as `.` or `.A`.
 #' \item `entries`: the names and types of all other things a catalog can
 #' hold, for example macros or screens. Their content is not read.
@@ -43,6 +45,7 @@
 #' @param file path to a sas7bcat file or a URL
 #' @param encoding encoding of the strings, used if the catalog does not record
 #' one. By default such strings are returned as stored.
+#' @param debug print what is found in the file, see [read_sas()]
 #' @param x a catalog returned by `read_cat()`
 #' @param ... not used
 #' @return A list of class `sas7bcat`, see details.
@@ -62,19 +65,16 @@
 #' attr(fmts, "informats")$NINF
 #'
 #' @export
-read_cat <- function(file, encoding = NULL) {
+read_cat <- function(file, encoding = NULL, debug = FALSE) {
 
-  if (length(grep("^(http|ftp|https)://", file))) {
-    filepath <- tempfile()
-    on.exit(unlink(filepath))
-    download.file(file, filepath, quiet = TRUE, mode = "wb")
-  } else {
-    filepath <- get.filepath(file)
-  }
-  if (!file.exists(filepath))
-    stop("File not found.")
+  check_flag(debug, "debug")
 
-  parsed <- readsas7bcat(filepath)
+  # a URL is downloaded
+  input <- get.filepath(file)
+  filepath <- input$path
+  if (input$temporary) on.exit(unlink(filepath))
+
+  parsed <- readsas7bcat(filepath, debug)
 
   file_encoding <- sas_encoding(attr(parsed, "encoding"))
   if (file_encoding != "")
@@ -137,7 +137,6 @@ read_cat <- function(file, encoding = NULL) {
 #' @rdname read_cat
 #' @aliases read.cat
 #' @description `read.cat()` is the same function as `read_cat()`.
-#' @usage NULL
 #' @export
 read.cat <- read_cat
 

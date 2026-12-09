@@ -96,8 +96,8 @@ take some time to read.
 ``` r
 fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 
-dd <- read_sas(fl, select.cols = c("VAR1", "mpg", "hp"),
-               select.rows = c(2:5), rownames = TRUE)
+dd <- read_sas(fl, select_cols = c("VAR1", "mpg", "hp"),
+               select_rows = c(2:5), rownames = TRUE)
 
 head(dd)
 #>                    mpg  hp
@@ -112,7 +112,7 @@ head(dd)
 find them.
 
 ``` r
-read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+read_sas(fl, where = list(cyl = 6), select_cols = c("mpg", "cyl"))
 #>     mpg cyl
 #> 1  21.0   6
 #> 2  21.0   6

@@ -1,84 +1,100 @@
 #' Write a SAS data set
 #'
-#' @description Writes a data frame as a sas7bdat file. The file can be read by SAS
-#' and other software. Some older SAS releases cannot read these files.
+#' @description Writes a data frame as a sas7bdat file. The file can be read by
+#' SAS and other software. Some older SAS releases cannot read these files.
 #'
 #' @details Data read with [read_sas()] is written with the formats, informats,
-#' variable labels, lengths, data set name and label, encoding, compression and page
-#' sizes of the file it was read from, so that the new file looks like the
+#' variable labels, lengths, data set name and label, encoding, compression and
+#' page sizes of the file it was read from, so that the new file looks like the
 #' original. These are stored as attributes of the data frame. Selecting columns
-#' with `[` removes them, selecting rows keeps them. Arguments of `write_sas()` take
-#' precedence over the attributes.
+#' with `[` removes them, selecting rows keeps them. Arguments of `write_sas()`
+#' take precedence over the attributes.
 #'
-#' Not carried over are sort information, constraints, passwords of the original, deleted
-#' rows, fractions of seconds of times and the date part of values with a `TOD` format.
+#' Not carried over are sort information, constraints, passwords of the
+#' original, deleted rows, fractions of seconds of times and the date part of
+#' values with a `TOD` format.
 #'
 #' `Date`, `POSIXct` and `hms` columns get a SAS date, datetime and time format.
-#' `POSIXct` columns are written as UTC times. Other
-#' columns use a format depending on their type. These defaults can be changed with the
-#' options `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
+#' `POSIXct` columns are written as UTC times. Other columns use a format
+#' depending on their type. These defaults can be changed with the options
+#' `readsas.numeric_format`, `readsas.character_format`, `readsas.date_format`,
 #' `readsas.datetime_format`, `readsas.time_format` and `readsas.raw_format`,
 #' e.g. `options(readsas.date_format = "yymmddn8.")`.
 #'
 #' @param dat data frame to save
 #' @param filepath path of the file to write
-#' @param compress `0` writes an uncompressed file, `1` uses run length encoding (SAS
-#' `compress=char`), `2` uses Ross data compression (SAS `compress=binary`).
-#' Like SAS, the file is not compressed if the rows are too short to benefit from it.
+#' @param compress `0` writes an uncompressed file, `1` uses run length encoding
+#' (SAS `compress=char`), `2` uses Ross data compression (SAS
+#' `compress=binary`). Like SAS, the file is not compressed if the rows are too
+#' short to benefit from it.
 #' @param debug print debug information
 #' @param bit32 if `TRUE` a 32 bit file is written
-#' @param varlabels optional variable labels
-#' @param size optional size of header and pages in bytes: one value for header and
-#' page size, or two
-#' @param encoding encoding of the strings in the file, a name such as `"latin1"`, `"windows-1250"`
-#' or `"Shift_JIS"` or the code SAS uses for it. The default 20 is UTF-8, 62 is windows-1252.
-#' Encodings have to be compatible with ASCII. It is an error if strings or names cannot be
-#' represented.
+#' @param varlabels optional variable labels, one per column
+#' @param size optional size of header and pages in bytes: one value for header
+#' and page size, or two
+#' @param encoding encoding of the strings in the file, a name such as
+#' `"latin1"`, `"windows-1250"` or `"Shift_JIS"` or the code SAS uses for it.
+#' The default 20 is UTF-8, 62 is windows-1252. Encodings have to be compatible
+#' with ASCII. It is an error if strings or names cannot be represented.
 #' @param formats optional named character vector of SAS formats, e.g.
 #' `c(d = "date9.", x = "8.2")`. Only the columns to change have to be named.
-#' Formats which SAS does not know are written with a warning, SAS needs a format
-#' catalog to read such a file.
+#' Formats which SAS does not know are written with a warning, SAS needs a
+#' format catalog to read such a file.
 #' @param dataset_name name stored in the file, defaults to the file name
+#' without the extension in upper case
 #' @param dataset_label optional label of the data set
-#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an error
-#' @param in_place by default a temporary file is written next to `filepath` and renamed once it
-#' is complete, a failed or interrupted write leaves an existing file as it was. If `TRUE` the
-#' file is written directly, which needs less disk space and keeps its owner and permissions.
-#' It is also required to replace an existing format catalog, see `catalog`.
-#' @param password optional passwords of the data set. A single unnamed value is used to read,
-#' write and alter it (like SAS `pw=`), otherwise name them, e.g. `c(read = "abc", write = "def")`.
-#' A password has up to 8 letters, digits or underscores, does not start with a digit and is not
-#' case sensitive. The data is not encrypted: SAS asks for the password, other software, including
-#' [read_sas()], can read the file without it. An existing file with a password is only replaced
-#' if the new passwords match its own or if the new file has none.
-#' @param catalog if `TRUE`, factors are written as their integer codes and columns with a `labels`
-#' attribute (a named vector of values, e.g. labelled vectors of other packages) as their values.
-#' The labels are written into a format catalog next to the data set, with the extension
-#' `.sas7bcat`. An existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
-#' error. Columns named in `formats` are not changed. The catalog is not password protected.
-#' To use it, SAS needs e.g. `options fmtsearch=(libref.filename);`.
+#' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an
+#' error
+#' @param in_place by default a temporary file is written next to `filepath` and
+#' renamed once it is complete, a failed or interrupted write leaves an existing
+#' file as it was. If `TRUE` the file is written directly, which needs less disk
+#' space and keeps its owner and permissions. It is also required to replace an
+#' existing format catalog, see `catalog`.
+#' @param password optional passwords of the data set. A single unnamed value is
+#' used to read, write and alter it (like SAS `pw=`), otherwise name them, e.g.
+#' `c(read = "abc", write = "def")`. A password has up to 8 letters, digits or
+#' underscores, does not start with a digit and is not case sensitive. The data
+#' is not encrypted: SAS asks for the password, other software, including
+#' [read_sas()], can read the file without it. An existing file with a password
+#' is only replaced if the new passwords match its own or if the new file has
+#' none.
+#' @param catalog if `TRUE`, factors are written as their integer codes and
+#' columns with a `labels` attribute (a named vector of values, e.g. labelled
+#' vectors of other packages) as their values. The labels are written into a
+#' format catalog next to the data set, with the extension `.sas7bcat`. An
+#' existing catalog is only replaced with `in_place = TRUE`, otherwise it is an
+#' error. Columns named in `formats` are not changed. The catalog is not
+#' password protected. To use it, SAS needs e.g.
+#' `options fmtsearch=(libref.filename);`.
 #' @param platform the platform the data set and the catalog are written for:
-#' `"linux"`, `"windows"` for 64 bit Windows or `"windows32"` for 32 bit Windows, see
-#' also [write_cat()]. 64 bit Windows stores the integers of data sets with 4 bytes, as
-#' 32 bit platforms do.
-#' @param indexes optional indexes of the data set, a list of variable names, e.g.
-#' `list("id", gi = c("grp", "id"))`. A composite index of several variables needs a
-#' name. The indexes are written into a file next to the data set, with the extension
-#' `.sas7bndx`. SAS uses them on 64 bit Linux, other platforms do not use indexes of
-#' Linux files. Indexes are only written for 64 bit Linux. All are ordinary indexes, neither unique nor `nomiss`. The indexes of
-#' a file read with [read_sas()] are written again. An existing index file of the data
-#' set is removed if the new one has no indexes.
-#' @param sequential if `TRUE` a sequential file is written, as SAS writes with its tape
-#' engine (`V9TAPE`). It is the default for the extension `.sas7sdat`. Such files are read
-#' from the start to the end. They are not compressed. They are written for 64 bit Linux,
-#' with `bit32` for 32 bit Linux, and for Windows, see `platform`. Indexes are not written,
-#' only their declarations, and only into files of 64 bit Linux: SAS creates the indexes
-#' when it copies the data set to a disk library. With `catalog` the catalog is a sequential one as well,
-#' with the extension `.sas7scat`.
-#' @param endian byte order of the file, `"little"` or `"big"`. Big endian files are those
-#' of big endian Unix platforms. They are written with passwords, but readsas does not
-#' write indexes or catalogs for them. Data read from a big endian file is written big
-#' endian again.
+#' `"linux"`, `"windows"` for 64 bit Windows or `"windows32"` for 32 bit
+#' Windows, see also [write_cat()]. 64 bit Windows stores the integers of data
+#' sets with 4 bytes, as 32 bit platforms do.
+#' @param indexes optional indexes of the data set, a list of variable names,
+#' e.g. `list("id", gi = c("grp", "id"))`. A composite index of several
+#' variables needs a name. The indexes are written into a file next to the data
+#' set, with the extension `.sas7bndx`. SAS uses them on 64 bit Linux, other
+#' platforms do not use indexes of Linux files. Indexes are only written for 64
+#' bit Linux. All are ordinary indexes, neither unique nor `nomiss`. The indexes
+#' of a file read with [read_sas()] are written again. An existing index file of
+#' the data set is removed if the new one has no indexes.
+#' @param sequential if `TRUE` a sequential file is written, as SAS writes with
+#' its tape engine (`V9TAPE`). It is the default for the extension `.sas7sdat`.
+#' Such files are read from the start to the end. They are not compressed. They
+#' are written for 64 bit Linux, with `bit32` for 32 bit Linux, and for Windows,
+#' see `platform`. Indexes are not written, only their declarations, and only
+#' into files of 64 bit Linux: SAS creates the indexes when it copies the data
+#' set to a disk library. With `catalog` the catalog is a sequential one as
+#' well, with the extension `.sas7scat`.
+#' @param endian byte order of the file, `"little"` or `"big"`. Big endian files
+#' are those of big endian Unix platforms. Passwords are supported, but readsas
+#' does not write indexes or catalogs for them. Data read from a big endian file
+#' is written big endian again.
+#' @param informats optional named character vector of SAS informats, e.g.
+#' `c(d = "date9.", s = "$char20.")`, used by SAS to read values of the
+#' variables. Only the columns to change have to be named, `""` removes an
+#' informat. Character columns need an informat starting with `$`, other columns
+#' one without.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -112,18 +128,24 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
                       indexes = NULL, sequential = endsWith(tolower(filepath), ".sas7sdat"),
-                      endian = c("little", "big")) {
+                      endian = c("little", "big"), informats) {
 
   if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
+
+  check_string(filepath, "filepath")
+  check_flag(overwrite, "overwrite")
+  check_flag(in_place, "in_place")
+  check_flag(catalog, "catalog")
+  check_flag(bit32, "bit32")
 
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
   endian_given <- !missing(endian)
   endian <- match.arg(endian)
   bit32_given <- !missing(bit32)
-  if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
+  check_flag(sequential, "sequential")
   has_ext <- endsWith(tolower(filepath), if (sequential) ".sas7sdat" else ".sas7bdat")
-  stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
+  stem <- file_stem(filepath, if (sequential) ".sas7sdat" else ".sas7bdat")
   catalog_path <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
 
   # data read from a sas7bdat file is written as it was, arguments take precedence
@@ -196,7 +218,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   # an existing catalog might contain other formats
   if (!in_place && catalog && file.exists(catalog_path))
     stop("catalog already exists, use in_place = TRUE to replace it: ", catalog_path)
-  if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
+  if (length(compress) != 1 || !compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
   if (sequential && compress != 0) stop("sequential files are not compressed")
   if (sequential && catalog && platform != "linux") stop("sequential catalogs are only written for linux")
   if (endian == "big" && windows) stop("files of Windows are little endian")
@@ -210,10 +232,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
           (!is.null(pw_names) && (!all(pw_names %in% names(passwords)) || anyDuplicated(pw_names))))
       stop("password must be a single value or named read, write and alter")
     # the messages must not contain the passwords
-    valid <- vapply(strsplit(toupper(password), ""), function(ch) {
-      length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_")) && !ch[1] %in% 0:9
-    }, NA)
-    if (!all(valid))
+    if (!all(valid_password(password)))
       stop("passwords must have up to 8 letters, digits or underscores and not start with a digit")
     if (is.null(pw_names)) pw_names <- names(passwords)
     passwords[pw_names] <- toupper(password)
@@ -244,8 +263,10 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
 
     size <- c(hsize, psize)
-  } else if (length(size) != 2) {
-    size <- c(size[1], size[1])
+  } else {
+    if (!is.numeric(size) || !length(size) %in% 1:2 || anyNA(size) || any(size > .Machine$integer.max))
+      stop("size must be one or two numbers")
+    if (length(size) == 1) size <- c(size, size)
   }
 
   enc <- sas_write_encoding(encoding)
@@ -316,9 +337,10 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }
 
   # names of the formats of the file without width and decimals
-  base <- tolower(vapply(strsplit(file_formats, ""), function(ch) {
-    paste(ch[seq_len(max(0, which(!ch %in% c(0:9, "."))))], collapse = "")
-  }, ""))
+  base <- tolower(vapply(file_formats, function(x) {
+    parsed <- parse_format(x)
+    if (is.null(parsed)) "" else parsed$name
+  }, "", USE.NAMES = FALSE))
 
   # times of a file are read as strings hh:mm:ss
   for (i in which(file_types %in% 1 & base %in% time_formats & vapply(dat, is.character, NA))) {
@@ -386,24 +408,40 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     if (anyNA(user_pos)) stop("formats refers to unknown columns: ", paste(names(formats)[is.na(user_pos)], collapse = ", "))
 
     for (i in seq_along(formats)) {
-      chars <- strsplit(formats[[i]], "")[[1]]
-      dot <- which(chars == ".")
-      if (length(dot) != 1) stop("a format needs exactly one period: ", formats[[i]])
-      before <- chars[seq_len(dot - 1)]
-      after <- chars[seq_along(chars) > dot]
-      last <- max(0, which(!before %in% 0:9))
+      if (sum(strsplit(formats[[i]], "")[[1]] %in% ".") != 1)
+        stop("a format needs exactly one period: ", formats[[i]])
+      parsed <- parse_format(formats[[i]])
+      if (is.null(parsed)) stop("invalid format: ", formats[[i]])
 
-      if (!all(after %in% 0:9)) stop("invalid format: ", formats[[i]])
-
-      user_name[i] <- toupper(paste(before[seq_len(last)], collapse = ""))
-      user_width[i] <- as.integer(paste(c("0", before[seq_along(before) > last]), collapse = ""))
-      user_decim[i] <- as.integer(paste(c("0", after), collapse = ""))
+      user_name[i] <- toupper(parsed$name)
+      user_width[i] <- parsed$width
+      user_decim[i] <- parsed$decimals
 
       if (nchar(user_name[i], "bytes") > 32 || user_width[i] > 32767 || user_decim[i] > 31)
         stop("invalid format: ", formats[[i]])
       if (startsWith(user_name[i], "$") != (is.character(dat[[user_pos[i]]])))
         stop("character columns need a format starting with $, other columns a format without: ", formats[[i]])
     }
+  }
+
+  if (missing(informats)) informats <- character()
+  if (length(informats) > 0 && (!is.character(informats) || is.null(names(informats))))
+    stop("informats must be a named character vector")
+  user_ipos <- match(names(informats), names(dat))
+  if (anyNA(user_ipos)) stop("informats refers to unknown columns: ", paste(names(informats)[is.na(user_ipos)], collapse = ", "))
+  user_informats <- vector("list", length(informats))
+  for (i in seq_along(informats)) {
+    if (identical(informats[[i]], "")) {
+      user_informats[[i]] <- list(name = "", width = 0L, decimals = 0L)
+      next
+    }
+    parsed <- parse_format(informats[[i]])
+    if (is.null(parsed) || nchar(parsed$name, "bytes") > 32 || parsed$width > 32767 || parsed$decimals > 31)
+      stop("invalid informat: ", informats[[i]])
+    parsed$name <- toupper(parsed$name)
+    if (startsWith(parsed$name, "$") != is.character(dat[[user_ipos[i]]]))
+      stop("character columns need an informat starting with $, other columns an informat without: ", informats[[i]])
+    user_informats[[i]] <- parsed
   }
 
   # SAS cannot read a file with a format it does not know, unless a format catalog provides it
@@ -413,13 +451,11 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
             paste0(unique(user_name[unknown]), collapse = ", "))
 
   if (missing(dataset_name)) dataset_name <- toupper(basename(stem))
+  check_string(dataset_name, "dataset_name")
+  check_string(dataset_label, "dataset_label")
   # unknown characters in the data set name and label are replaced
-  ch <- strsplit(enc2utf8(dataset_name), "")[[1]]
-  ch[is.na(to_sas_encoding(ch, to))] <- "_"
-  dataset_name <- to_sas_encoding(shorten_to(paste(ch, collapse = ""), 64, to), to)
-  ch <- strsplit(enc2utf8(dataset_label), "")[[1]]
-  ch[is.na(to_sas_encoding(ch, to))] <- "_"
-  dataset_label <- to_sas_encoding(paste(ch, collapse = ""), to)
+  dataset_name <- to_sas_encoding(shorten_to(replace_unknown(dataset_name, to), 64, to), to)
+  dataset_label <- to_sas_encoding(replace_unknown(dataset_label, to), to)
   if (nchar(dataset_label, "bytes") > 256) stop("dataset_label is limited to 256 bytes")
 
   dat[is_chr] <- lapply(dat[is_chr], function(x) {
@@ -499,13 +535,18 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   informat_width <- informat_decim <- integer(ncol(dat))
   for (i in which(!is.na(file_informats) & nzchar(file_informats))) {
     if (startsWith(file_informats[i], "$") != (vartypes[i] == 2)) next
-    chars <- strsplit(file_informats[i], "")[[1]]
-    dot <- max(which(chars == "."))
-    before <- chars[seq_len(dot - 1)]
-    last <- max(0, which(!before %in% 0:9))
-    informat_name[i] <- paste(before[seq_len(last)], collapse = "")
-    informat_width[i] <- as.integer(paste(c("0", before[seq_along(before) > last]), collapse = ""))
-    informat_decim[i] <- as.integer(paste(c("0", chars[seq_along(chars) > dot]), collapse = ""))
+    parsed <- parse_format(file_informats[i])
+    if (is.null(parsed)) next
+    informat_name[i] <- parsed$name
+    informat_width[i] <- parsed$width
+    informat_decim[i] <- parsed$decimals
+  }
+
+  # informats given take precedence
+  for (i in seq_along(user_informats)) {
+    informat_name[user_ipos[i]] <- user_informats[[i]]$name
+    informat_width[user_ipos[i]] <- user_informats[[i]]$width
+    informat_decim[user_ipos[i]] <- user_informats[[i]]$decimals
   }
 
   user_name <- to_sas_encoding(user_name, to)
@@ -556,34 +597,23 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
 
-  target <- filepath
-  replace <- !in_place && file.exists(filepath)
-  if (replace) {
-    if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
-    # replace the file a symlink points to, not the link
-    filepath <- normalizePath(filepath)
-  }
-  if (!in_place) {
-    # a failed write must not damage an existing file
-    target <- tempfile(".readsas", tmpdir = dirname(filepath))
-    on.exit(unlink(target))
-  }
+  out <- write_target(filepath, in_place)
+  if (!in_place) on.exit(unlink(out$target))
 
   # sequential files hold the declarations of the indexes only
   index_target <- if (sequential) "" else index_path
   if (!sequential && !in_place && length(index_columns)) {
-    index_target <- tempfile(".readsas", tmpdir = dirname(filepath))
+    index_target <- tempfile(".readsas", tmpdir = dirname(out$filepath))
     on.exit(unlink(index_target), add = TRUE)
   }
 
-  writesas(target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
+  writesas(out$target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
            indexes = index_columns, indexnames = index_names, indexpath = index_target,
            sequential = sequential, windows = windows, big_endian = endian == "big")
 
-  if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
-  if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
+  finish_target(out)
   if (!sequential && index_target != index_path && !file.rename(index_target, index_path))
     stop("could not write ", index_path)
   if (!sequential && overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)
@@ -595,6 +625,5 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 #' @rdname write_sas
 #' @aliases write.sas
 #' @description `write.sas()` is the same function as `write_sas()`.
-#' @usage NULL
 #' @export
 write.sas <- write_sas
