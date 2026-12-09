@@ -654,3 +654,20 @@ test_that("character variables with a date format stay strings", {
   expect_identical(got$s, c("a", "b"))
   expect_identical(attr(got, "formats"), "DATE8.")
 })
+test_that("record references of a damaged index beyond any page are not found", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(id = 5), fl, indexes = list("id"))
+  ndx <- sub("bdat$", "bndx", fl)
+  raw <- readBin(ndx, "raw", file.size(ndx))
+
+  # the key of 5 in the leaf is followed by the page of the record, big endian
+  key <- as.raw(c(0xc0, 0x14, 0, 0, 0, 0, 0, 0))
+  at <- max(grepRaw(key, raw, all = TRUE)) + 8
+  expect_identical(raw[at + 0:7], as.raw(c(rep(0, 7), 1)))
+  raw[at + 0:7] <- as.raw(0xff)
+  writeBin(raw, ndx)
+
+  expect_error(sas_index_rows(fl, list(id = 5)), "does not match the data set")
+  expect_identical(read.sas(fl, where = list(id = 5))$id, 5)
+})

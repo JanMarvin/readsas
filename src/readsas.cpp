@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <cmath>
 #include <cstdio>
 #include <stdint.h>
 #include <string>
@@ -2508,11 +2509,12 @@ Rcpp::List readsas(const char * filePath,
   // in uncompressed files the records follow the subheader pointers of a page
   if (compr == 0) {
     for (R_xlen_t r = 0; r < rids.size(); ++r) {
-      int64_t const page_index = static_cast<int64_t>(rids[r] / 65536.0) - 1;
-      if (page_index < 0 || page_index >= static_cast<int64_t>(npages))
+      // the page number of a damaged index can exceed any integer
+      double const page_number = std::floor(rids[r] / 65536.0);
+      if (!(page_number >= 1 && page_number <= static_cast<double>(npages)))
         continue;
-      size_t const p = static_cast<size_t>(page_index);
-      int64_t const rec = static_cast<int64_t>(rids[r] - static_cast<double>(page_index + 1) * 65536.0);
+      size_t const p = static_cast<size_t>(page_number) - 1;
+      int64_t const rec = static_cast<int64_t>(rids[r] - page_number * 65536.0);
       int64_t const on_page = rec - page_sc[p];
       if (on_page >= 1 && on_page <= static_cast<int64_t>(rowsperpage[p]))
         ridrows[r] = static_cast<double>(static_cast<int64_t>(totalrowsvec[p]) - static_cast<int64_t>(rowsperpage[p]) + on_page);
