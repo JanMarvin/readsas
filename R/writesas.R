@@ -29,7 +29,7 @@
 #' short to benefit from it.
 #' @param debug print debug information
 #' @param bit32 if `TRUE` a 32 bit file is written
-#' @param varlabels optional variable labels
+#' @param varlabels optional variable labels, one per column
 #' @param size optional size of header and pages in bytes: one value for header
 #' and page size, or two
 #' @param encoding encoding of the strings in the file, a name such as
@@ -41,6 +41,7 @@
 #' Formats which SAS does not know are written with a warning, SAS needs a
 #' format catalog to read such a file.
 #' @param dataset_name name stored in the file, defaults to the file name
+#' without the extension in upper case
 #' @param dataset_label optional label of the data set
 #' @param overwrite if `TRUE` an existing file is replaced, otherwise it is an
 #' error
@@ -86,9 +87,9 @@
 #' set to a disk library. With `catalog` the catalog is a sequential one as
 #' well, with the extension `.sas7scat`.
 #' @param endian byte order of the file, `"little"` or `"big"`. Big endian files
-#' are those of big endian Unix platforms. They are written with passwords, but
-#' readsas does not write indexes or catalogs for them. Data read from a big
-#' endian file is written big endian again.
+#' are those of big endian Unix platforms. Passwords are supported, but readsas
+#' does not write indexes or catalogs for them. Data read from a big endian file
+#' is written big endian again.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}

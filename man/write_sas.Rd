@@ -41,7 +41,7 @@ short to benefit from it.}
 
 \item{bit32}{if \code{TRUE} a 32 bit file is written}
 
-\item{varlabels}{optional variable labels}
+\item{varlabels}{optional variable labels, one per column}
 
 \item{size}{optional size of header and pages in bytes: one value for header
 and page size, or two}
@@ -56,7 +56,8 @@ with ASCII. It is an error if strings or names cannot be represented.}
 Formats which SAS does not know are written with a warning, SAS needs a
 format catalog to read such a file.}
 
-\item{dataset_name}{name stored in the file, defaults to the file name}
+\item{dataset_name}{name stored in the file, defaults to the file name
+without the extension in upper case}
 
 \item{dataset_label}{optional label of the data set}
 
@@ -111,9 +112,9 @@ set to a disk library. With \code{catalog} the catalog is a sequential one as
 well, with the extension \code{.sas7scat}.}
 
 \item{endian}{byte order of the file, \code{"little"} or \code{"big"}. Big endian files
-are those of big endian Unix platforms. They are written with passwords, but
-readsas does not write indexes or catalogs for them. Data read from a big
-endian file is written big endian again.}
+are those of big endian Unix platforms. Passwords are supported, but readsas
+does not write indexes or catalogs for them. Data read from a big endian file
+is written big endian again.}
 }
 \value{
 Nothing, the file is written.
