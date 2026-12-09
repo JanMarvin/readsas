@@ -39,7 +39,8 @@ data set). Rows are counted as stored in the file. In uncompressed files this
 includes rows marked as deleted, in compressed files it does not.}
 
 \item{select.cols}{character vector of names or integer vector of positions
-of the variables to read. They are returned in the order of the file.}
+of the variables to read. They are returned in the order of the file. Names
+which are not found give a warning.}
 
 \item{remove_deleted}{if \code{TRUE} rows marked as deleted in the file are
 removed}

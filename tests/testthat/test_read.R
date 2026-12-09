@@ -608,3 +608,19 @@ test_that("selecting variables of damaged column metadata stays within the colum
   expect_identical(names(read.sas(fl, select.cols = "a")), "a")
   expect_identical(read.sas(fl, select.cols = "a")$a, c(1, 2, 3))
 })
+
+test_that("variables are selected by their names in UTF-8", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1:3, b = c("x", "y", "z"))
+  names(d)[1] <- "Gr\u00f6\u00dfe"
+
+  for (encoding in c("UTF-8", "latin1")) {
+    write.sas(d, fl, encoding = encoding)
+    expect_identical(names(read.sas(fl, select.cols = "Gr\u00f6\u00dfe")), "Gr\u00f6\u00dfe")
+    expect_identical(read.sas(fl, where = setNames(list(2), "Gr\u00f6\u00dfe"))$b, "y")
+  }
+
+  expect_warning(got <- read.sas(fl, select.cols = c("b", "nope")), "unknown variables in select.cols: nope")
+  expect_identical(names(got), "b")
+})

@@ -37,7 +37,8 @@
 #' data set). Rows are counted as stored in the file. In uncompressed files this
 #' includes rows marked as deleted, in compressed files it does not.
 #' @param select.cols character vector of names or integer vector of positions
-#' of the variables to read. They are returned in the order of the file.
+#' of the variables to read. They are returned in the order of the file. Names
+#' which are not found give a warning.
 #' @param remove_deleted if `TRUE` rows marked as deleted in the file are
 #' removed
 #' @param rownames if `TRUE` the first column is used as row names and removed
@@ -153,15 +154,28 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   }
 
-  if (is.numeric(select.cols)) {
-    # no rows are read, only the names of the variables
-    variables <- names(readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0)))
-    select.cols <- variables[select.cols]
-    if (anyNA(select.cols)) stop("select.cols is out of range")
-  }
+  if (!is.null(select.cols)) {
+    if (!is.numeric(select.cols) && !is.character(select.cols))
+      stop("select.cols must be of type character or numeric")
 
-  if (!is.null(select.cols) && !is.character(select.cols)) {
-    stop("select.cols must be of type character or numeric")
+    # no rows are read, only the names of the variables as stored in the file
+    header <- readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0))
+    variables <- names(header)
+
+    if (is.numeric(select.cols)) {
+      select.cols <- variables[select.cols]
+      if (anyNA(select.cols)) stop("select.cols is out of range")
+    } else {
+      # names are given as returned, converted to UTF-8
+      shown <- variables
+      header_encoding <- attr(header, "encoding")
+      if (recode && length(variables) && nzchar(header_encoding))
+        shown <- tryCatch(to_utf8(variables, header_encoding), error = function(e) variables)
+      pos <- match(enc2utf8(select.cols), enc2utf8(shown))
+      if (anyNA(pos))
+        warning("unknown variables in select.cols: ", paste(select.cols[is.na(pos)], collapse = ", "))
+      select.cols <- variables[pos[!is.na(pos)]]
+    }
   }
 
   data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
