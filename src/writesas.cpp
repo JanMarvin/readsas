@@ -621,7 +621,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       d = 1;
     }
   }
-  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(slots) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(slots);
+  size_t const list_len = (bit32 ? 38 : 50) + 2 * static_cast<size_t>(slots);
   // length of the entries, repeated in the row size subheader
   uint32_t list_used = 0;
   if (k > 1 && list_len <= max_subheader) {
@@ -1586,7 +1586,10 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       blocks = static_cast<uint16_t>(rows);
     }
 
-    uint64_t used_bytes = page_header + pointers * pointer_size + rows * rowlength + (rows + 7) / 8;
+    // like SAS: the bitmap is sized for the capacity of the page, not for its rows
+    uint64_t const capacity = rows == 0 ? 0 : is_meta ? mix_capacity : rows_per_page;
+    uint64_t used_bytes = page_header + pointers * pointer_size + rows * rowlength + (capacity + 7) / 8;
+    if (rows > 0 && is_meta) used_bytes += mix_pad;
     if (is_meta) {
       size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
       for (size_t i = page_first[static_cast<size_t>(pg)]; i < to; ++i)
