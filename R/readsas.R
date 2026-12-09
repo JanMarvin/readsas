@@ -480,7 +480,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 #' @description `read.sas()` is the older name of `read_sas()`. It takes the
 #' arguments `select.rows`, `select.cols` and `missing.type` in their older
 #' spelling.
-#' @usage NULL
+#' @param select.rows,select.cols,missing.type the older names of `select_rows`,
+#' `select_cols` and `missing_type`, used by `read.sas()`
 #' @export
 read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,

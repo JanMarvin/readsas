@@ -137,7 +137,6 @@ read_cat <- function(file, encoding = NULL, debug = FALSE) {
 #' @rdname read_cat
 #' @aliases read.cat
 #' @description `read.cat()` is the same function as `read_cat()`.
-#' @usage NULL
 #' @export
 read.cat <- read_cat
 

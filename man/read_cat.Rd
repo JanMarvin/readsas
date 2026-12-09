@@ -8,6 +8,8 @@
 \usage{
 read_cat(file, encoding = NULL, debug = FALSE)
 
+read.cat(file, encoding = NULL, debug = FALSE)
+
 \method{print}{sas7bcat}(x, ...)
 }
 \arguments{

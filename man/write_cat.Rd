@@ -14,6 +14,16 @@ write_cat(
   encoding = "UTF-8",
   sequential = endsWith(tolower(filepath), ".sas7scat")
 )
+
+write.cat(
+  x,
+  filepath,
+  platform = c("linux", "windows", "windows32"),
+  overwrite = TRUE,
+  in_place = FALSE,
+  encoding = "UTF-8",
+  sequential = endsWith(tolower(filepath), ".sas7scat")
+)
 }
 \arguments{
 \item{x}{a named list of data frames, one per format, as returned by

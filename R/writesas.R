@@ -625,6 +625,5 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 #' @rdname write_sas
 #' @aliases write.sas
 #' @description `write.sas()` is the same function as `write_sas()`.
-#' @usage NULL
 #' @export
 write.sas <- write_sas

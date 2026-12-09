@@ -21,6 +21,23 @@ read_sas(
   where = NULL,
   missing_type = FALSE
 )
+
+read.sas(
+  file,
+  debug = FALSE,
+  convert_dates = TRUE,
+  recode = TRUE,
+  select.rows = NULL,
+  select.cols = NULL,
+  remove_deleted = TRUE,
+  rownames = FALSE,
+  empty_to_na = FALSE,
+  convert = FALSE,
+  catalog = NULL,
+  password = NULL,
+  where = NULL,
+  missing.type = FALSE
+)
 }
 \arguments{
 \item{file}{path to a sas7bdat file or a URL}
@@ -82,6 +99,9 @@ for strings). The vectors are \code{NA} for values which are not missing and
 otherwise contain the kind of the missing value: \code{0} for \code{.}, \code{1} to \code{26} for
 \code{.A} to \code{.Z} and \code{27} for \code{._}. Values returned as \code{Inf} or \code{-Inf} by
 \code{convert} are not missing.}
+
+\item{select.rows, select.cols, missing.type}{the older names of \code{select_rows},
+\code{select_cols} and \code{missing_type}, used by \code{read.sas()}}
 }
 \value{
 A data frame.

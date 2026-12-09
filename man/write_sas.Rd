@@ -27,6 +27,29 @@ write_sas(
   endian = c("little", "big"),
   informats
 )
+
+write.sas(
+  dat,
+  filepath,
+  compress = 0,
+  debug = FALSE,
+  bit32 = FALSE,
+  varlabels,
+  size,
+  encoding = 20,
+  formats,
+  dataset_name,
+  dataset_label = "",
+  overwrite = TRUE,
+  in_place = FALSE,
+  password = NULL,
+  catalog = FALSE,
+  platform = c("linux", "windows", "windows32"),
+  indexes = NULL,
+  sequential = endsWith(tolower(filepath), ".sas7sdat"),
+  endian = c("little", "big"),
+  informats
+)
 }
 \arguments{
 \item{dat}{data frame to save}

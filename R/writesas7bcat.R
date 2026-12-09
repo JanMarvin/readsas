@@ -277,6 +277,5 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
 #' @rdname write_cat
 #' @aliases write.cat
 #' @description `write.cat()` is the same function as `write_cat()`.
-#' @usage NULL
 #' @export
 write.cat <- write_cat
