@@ -377,9 +377,6 @@ Rcpp::List readsas(const char * filePath,
                                magic4[3] == 0x60 ? "data set" : magic4[3] == 0x70 ? "sequential data set" : "unknown");
   }
   // #nocov end
-
-  if (magic4[0] != 0xc2 || magic4[1] != 0xea || magic4[2] != 0x81)
-    Rcpp::stop("not a SAS data set");
   // End Magicnumber
 
   /*
@@ -504,6 +501,9 @@ Rcpp::List readsas(const char * filePath,
   // "SAS FILE" in EBCDIC
   if (sasfile == "\xe2\xc1\xe2\x40\xc6\xc9\xd3\xc5")
     Rcpp::stop("EBCDIC encoded files (z/OS) are not supported");
+  // some writers leave the magic number 0, so it is not checked
+  if (sasfile != "SAS FILE")
+    Rcpp::stop("not a SAS data set");
 
   // o92 dataset name
   dataset = readstring(dataset, sas);

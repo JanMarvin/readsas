@@ -592,7 +592,8 @@ as_datetime <- function(x) {
 # there is none or the file is not a sas7bdat file
 file_passwords <- function(filepath) {
   header <- readBin(filepath, "raw", 312)
-  if (length(header) < 312 || !identical(header[13:16], as.raw(c(0xc2, 0xea, 0x81, 0x60))))
+  # byte 15 is 0x70 in sequential files
+  if (length(header) < 312 || !identical(header[c(85:92, 157:160)], charToRaw("SAS FILEDATA")) || header[16] == as.raw(0x70))
     return(rep(NA_real_, 3))
 
   # 4 bytes of salt, followed by the three passwords XORed with it, little endian

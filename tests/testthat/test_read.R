@@ -272,6 +272,10 @@ test_that("broken files are rejected", {
 
   expect_error(read.sas(system.file("DESCRIPTION", package = "readsas")), "not a SAS data set")
 
+  # some writers leave the magic number 0
+  writeBin(replace(raw, 13:28, as.raw(0)), tmp)
+  expect_equal(read.sas(tmp), read.sas(fl), ignore_attr = TRUE)
+
   writeBin(raw[seq_len(length(raw) - 66000)], tmp)
   expect_error(suppressWarnings(read.sas(tmp)))
 
