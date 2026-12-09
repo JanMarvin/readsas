@@ -638,3 +638,17 @@ test_that("selected rows are returned once", {
   expect_warning(got <- read.sas(fl, select.rows = c(1, 1e10)), "Reducing select.rows")
   expect_identical(nrow(got), 1L)
 })
+
+test_that("character variables with a date format stay strings", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(s = c("a", "b")), fl, formats = c(s = "$HEX8."))
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw("$HEX", raw, fixed = TRUE)
+  raw[at + 0:3] <- charToRaw("DATE")
+  writeBin(raw, fl)
+
+  got <- read.sas(fl)
+  expect_identical(got$s, c("a", "b"))
+  expect_identical(attr(got, "formats"), "DATE8.")
+})

@@ -264,19 +264,22 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   if (convert_dates) {
-    vars <- which(toupper(formats) %in% toupper(date_formats))
+    # only numeric variables hold dates
+    numeric_var <- vapply(data, is.numeric, NA)
+
+    vars <- which(toupper(formats) %in% toupper(date_formats) & numeric_var)
 
     for (var in vars) {
       data[[var]] <- convert_to_date(data[[var]])
     }
 
-    vars <- which(toupper(formats) %in% toupper(datetime_formats))
+    vars <- which(toupper(formats) %in% toupper(datetime_formats) & numeric_var)
 
     for (var in vars) {
       data[[var]] <- convert_to_datetime(data[[var]])
     }
 
-    vars <- which(toupper(formats) %in% toupper(time_formats))
+    vars <- which(toupper(formats) %in% toupper(time_formats) & numeric_var)
 
     for (var in vars) {
       # tod shows the time of day of a datetime value
