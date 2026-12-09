@@ -62,12 +62,12 @@ Unlisted bytes are 0.
 | 38            | 1    | floating point format: 2 IEEE, 1 IBM mainframe, 4 VAX                 |
 | 39            | 1    | platform, `'1'` Unix and others, `'2'` Windows, `'!'` 31 bit z/OS     |
 | 40            | 1    | 1 Unix and VMS, 2 z/OS, 4 Windows                                     |
-| 47            | 1    | `0x14` if the encoding is UTF-8, else 0                               |
+| 47            | 1    | unknown, see below                                                    |
 | 50            | 1    | 3, 2 for 32 bit x86 Linux, 0 for VAX                                  |
 | 51            | 1    | `0x01` on all platforms, unknown                                      |
 | 56            | 20   | since SAS 9 a partial second copy of the platform bytes, see below    |
 | 70            | 1    | encoding of names and character data, see [Encodings](#bdat_encodings) |
-| 71            | 1    | byte 47                                                               |
+| 71            | 1    | the value of byte 47                                                  |
 | 84            | 8    | `SAS FILE`                                                            |
 | 92            | 64   | data set name, blank padded                                           |
 | 156           | 8    | `DATA` or `CATALOG`, blank padded                                     |
@@ -93,6 +93,23 @@ page size 65536 for `il` = 8, 1024 and 8192 for `il` = 4. Page sizes from 1024 t
 1048576 bytes are accepted; a page has to hold at least one row and two pointers. The
 writer writes release `9.0401M7`, host `Linux`, an empty version and maker and the
 name `x86_64`; for Windows the host `X64_10PRO` or `W32_7PRO` and an empty name.
+
+Bytes 12 to 27 have the layout of a time based UUID (version 1, RFC 4122): read as
+`c2ea8160-b314-11cf-bd92-080009c7318c`, the version digit is 1 and the variant bits
+are those of RFC 4122. If it is one, it was created on 1996-05-21 at 14:26:36 UTC
+(60-bit count of 100 ns since 1582-10-15) on a machine whose network address starts
+with `08 00 09`, a range assigned to Hewlett Packard. The last byte of the time
+differs by the kind of file: `0x60` data set, `0x63` catalog, `0x65` index, `0x70`
+sequential data set, `0x73` sequential catalog. These are 0.3 to 1.9 microseconds
+apart, as if the numbers were created one after another. The 16 bytes are the same
+in big and little endian files. Bytes 0 to 11 are 0, bytes 28 to 31 are
+`18 1f 10 11`.
+
+Byte 47 has the same value as byte 71 in all files seen. It is 20 (`0x14`) in files
+of UTF-8 and of many single byte encodings, and 0 in about 90 files of various
+encodings. The values 16, 12, 10 and 7 occur only with multibyte encodings: 16 with
+Big5, GBK and the EUC encodings, 12 with ISO-2022, 10 with x-EUC-TW and EUC-KR, 7
+with IBM1381. Its meaning is unknown, the reader ignores it.
 
 Bytes 32 to 83 as the writer writes them, the second value for `il` = 4:
 
