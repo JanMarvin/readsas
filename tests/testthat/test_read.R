@@ -268,7 +268,9 @@ test_that("broken files are rejected", {
   tmp <- tempfile(fileext = ".sas7bdat")
 
   writeBin(raw[seq_len(100)], tmp)
-  expect_error(read.sas(tmp), "binary read error")
+  expect_error(read.sas(tmp), "ends unexpectedly")
+
+  expect_error(read.sas(system.file("DESCRIPTION", package = "readsas")), "not a SAS data set")
 
   writeBin(raw[seq_len(length(raw) - 66000)], tmp)
   expect_error(suppressWarnings(read.sas(tmp)))

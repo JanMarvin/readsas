@@ -47,7 +47,7 @@ template <typename T>
 T readbin( T t , std::istream& sas, bool swapit)
 {
   if (!sas.read ((char*)&t, sizeof(t)))
-    Rcpp::stop("readbin: a binary read error occurred");
+    Rcpp::stop("the file ends unexpectedly");
   if (swapit==0)
     return(t);
   else
@@ -59,7 +59,7 @@ inline std::string readstring(std::string &mystring, T& sas)
 {
 
   if (!sas.read(&mystring[0], static_cast<std::streamsize>(mystring.size())))
-    Rcpp::stop("char: a binary read error occurred");
+    Rcpp::stop("the file ends unexpectedly");
 
   return(mystring);
 }

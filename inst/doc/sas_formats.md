@@ -570,7 +570,7 @@ The compression name in the [text](#bdat_text) and the [row size](#bdat_rowsize)
 reference marks a compressed file. Every row is a subheader of type 1: compression 4
 if it was compressed, else 0 and the row length. A compressed row expands to exactly
 the row length. SAS expands a row in place, so the output must not overtake the
-unread input.
+unread input. The reader warns if rows do not expand to the row length.
 
 The writer compresses a row only if the result is shorter and if, with d the
 largest difference of bytes read from the row and bytes written to the output at the

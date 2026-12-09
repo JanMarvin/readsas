@@ -5,7 +5,8 @@
 
 #include "sas.h"
 
-inline void SASYZCRL(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {
+// returns false if the row does not expand to reslen bytes
+inline bool SASYZCRL(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {
     // writing into a string of the final size is faster than appending to it.
     // total counts all bytes of the row, even those which do not fit
     size_t const size = static_cast<size_t>(reslen);
@@ -112,11 +113,11 @@ inline void SASYZCRL(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::
         }
     }
 
-    if (total != size)
-        Rcpp::warning("SASYZCRL: string size %d != %d", total, reslen);
+    return total == size;
 }
 
-inline void SASYZCR2(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {
+// returns false if the row does not expand to reslen bytes
+inline bool SASYZCR2(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::string& res) {
     size_t const size = static_cast<size_t>(reslen);
     res.assign(size, '\0');
     size_t total = 0;
@@ -204,8 +205,7 @@ inline void SASYZCR2(const char* rowstr, uint64_t rowlen, uint64_t reslen, std::
         }
     }
 
-    if (total != size)
-        Rcpp::warning("SASYZCR2 mismatch: %d != %d", total, reslen);
+    return total == size;
 }
 
 #endif

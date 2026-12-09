@@ -42,8 +42,10 @@ static std::string drop_nul(std::string s) {
   return s;
 }
 
+// a string ends at the first nul, as the strings of data sets
 static SEXP cat_string(const std::string& s) {
-  return Rf_mkCharLenCE(s.data(), static_cast<int>(s.size()), CE_NATIVE);
+  size_t const len = std::min(s.find('\0'), s.size());
+  return Rf_mkCharLenCE(s.data(), static_cast<int>(len), CE_NATIVE);
 }
 
 // character values are padded with blanks or nul

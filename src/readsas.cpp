@@ -376,12 +376,11 @@ Rcpp::List readsas(const char * filePath,
             mn1, mn2, mn3, mn4, mn5, mn6, mn7, mn8);
   // #nocov end
 
-  if (mn1 != 0)
-    Rcpp::warning("mn1 != 0");
-
   // byte 15 of the magic number is 0x70 in files of the sequential (tape) engine
   unsigned char magic4[sizeof(mn4)];
   std::memcpy(magic4, &mn4, sizeof(mn4));
+  if (magic4[0] != 0xc2 || magic4[1] != 0xea || magic4[2] != 0x81)
+    Rcpp::stop("not a SAS data set");
   bool const sequential = magic4[3] == 0x70;
   // End Magicnumber
 
@@ -579,12 +578,12 @@ Rcpp::List readsas(const char * filePath,
   uint32_t headersize = 0;
   headersize = readbin(headersize, sas, swapit);
   if (debug) Rcpp::Rcout << "headersize: " << headersize << std::endl;
-  if (headersize <= 0) Rcpp::stop("headersize <= 0");
+  if (headersize == 0) Rcpp::stop("invalid header size");
 
   uint32_t pagesize = 0;
   pagesize = readbin(pagesize, sas, swapit);
   if (debug) Rcpp::Rcout << "pagesize: " << pagesize << std::endl;
-  if (pagesize <= 0) Rcpp::stop("pagesize <= 0");
+  if (pagesize == 0) Rcpp::stop("invalid page size");
 
   int64_t pagecount = 0;
   if (u64 == 4) {
@@ -782,7 +781,7 @@ Rcpp::List readsas(const char * filePath,
           sas.clear();
           sas.seekg(static_cast<std::streamoff>(headersize + start), sas.beg);
           if (!sas.read(&block[0], static_cast<std::streamsize>(block.size())))
-            Rcpp::stop("readbin: a binary read error occurred");
+            Rcpp::stop("the sequential file ends unexpectedly");
           cached = blk;
         }
         uint64_t const in_block = at - blk * pagesize;
@@ -1163,7 +1162,7 @@ Rcpp::List readsas(const char * filePath,
       sas.seekg(static_cast<std::streamoff>(pagenumx), sas.beg);
 
       if (pagenumx <= pre_pagenumx)
-        Rcpp::stop("pagenumx did not increase");
+        Rcpp::stop("invalid page position");
     }
 
     int64_t unk1 = 0, unk2 = 0;
@@ -1999,8 +1998,10 @@ Rcpp::List readsas(const char * filePath,
                 scv[i].FIRST = readbin(scv[i].FIRST, sas, swapit);
                 scv[i].F_POS = readbin(scv[i].F_POS, sas, swapit);
 
-                if ((i == 0) && (scv[i].SIG != -4))
-                  Rcpp::warning("first SIG is not -4");
+                // #nocov start
+                if (debug && i == 0 && scv[i].SIG != -4)
+                  Rcpp::warning("debug: first SIG is not -4");
+                // #nocov end
 
                 unk16 = readbin(unk16, sas, swapit);
                 unk16 = readbin(unk16, sas, swapit);
@@ -2490,7 +2491,7 @@ Rcpp::List readsas(const char * filePath,
         // one bit per row, the first row is the most significant bit of the first byte
         std::string bitmap(static_cast<size_t>(std::max<int64_t>(0, (rowsperpage[pg] + 7) / 8)), '\0');
         if (!sas.read(&bitmap[0], static_cast<std::streamsize>(bitmap.size())))
-          Rcpp::stop("readbin: a binary read error occurred");
+          Rcpp::stop("the file ends unexpectedly");
 
         pagedelmarker[pg] = bitmap;
 
@@ -2576,7 +2577,9 @@ Rcpp::List readsas(const char * filePath,
     if (sequential) {
       varname = seq_names[i];
     } else {
-      vpos = varname_pos.at(static_cast<size_t>(cnpois[i].CN_IDX)) + static_cast<uint64_t>(cnpois[i].CN_OFF);
+      if (cnpois[i].CN_IDX < 0 || static_cast<size_t>(cnpois[i].CN_IDX) >= varname_pos.size())
+        Rcpp::stop("invalid text reference in the column metadata");
+      vpos = varname_pos[static_cast<size_t>(cnpois[i].CN_IDX)] + static_cast<uint64_t>(cnpois[i].CN_OFF);
       sas.seekg(static_cast<std::streamoff>(vpos), sas.beg);
       varname = readstring(varname, sas);
     }
@@ -2719,7 +2722,9 @@ Rcpp::List readsas(const char * filePath,
         if (sequential) {
           format = seq_formats[i];
         } else if (i < fmt.size() && fmt[i].LEN > 0) {
-          uint64_t fpos = varname_pos.at(static_cast<size_t>(fmt[i].IDX)) + static_cast<uint64_t>(fmt[i].OFF);
+          if (fmt[i].IDX < 0 || static_cast<size_t>(fmt[i].IDX) >= varname_pos.size())
+            Rcpp::stop("invalid text reference in the column metadata");
+          uint64_t fpos = varname_pos[static_cast<size_t>(fmt[i].IDX)] + static_cast<uint64_t>(fmt[i].OFF);
           sas.seekg(static_cast<std::streamoff>(fpos), sas.beg);
           format.resize(static_cast<size_t>(fmt[i].LEN), '\0');
           format = readstring(format, sas);
@@ -2729,7 +2734,9 @@ Rcpp::List readsas(const char * filePath,
         if (sequential) {
           label = seq_labels[i];
         } else if (i < lbl.size() && lbl[i].LEN > 0) {
-          uint64_t lpos = varname_pos.at(static_cast<size_t>(lbl[i].IDX)) + static_cast<uint64_t>(lbl[i].OFF);
+          if (lbl[i].IDX < 0 || static_cast<size_t>(lbl[i].IDX) >= varname_pos.size())
+            Rcpp::stop("invalid text reference in the column metadata");
+          uint64_t lpos = varname_pos[static_cast<size_t>(lbl[i].IDX)] + static_cast<uint64_t>(lbl[i].OFF);
           sas.seekg(static_cast<std::streamoff>(lpos), sas.beg);
           label.resize(static_cast<size_t>(lbl[i].LEN), '\0');
           label = readstring(label, sas);
@@ -2744,7 +2751,9 @@ Rcpp::List readsas(const char * filePath,
         if (sequential) {
           informat = seq_informats[i];
         } else if (i < ifmt.size() && ifmt[i].LEN > 0) {
-          uint64_t ipos = varname_pos.at(static_cast<size_t>(ifmt[i].IDX)) + static_cast<uint64_t>(ifmt[i].OFF);
+          if (ifmt[i].IDX < 0 || static_cast<size_t>(ifmt[i].IDX) >= varname_pos.size())
+            Rcpp::stop("invalid text reference in the column metadata");
+          uint64_t ipos = varname_pos[static_cast<size_t>(ifmt[i].IDX)] + static_cast<uint64_t>(ifmt[i].OFF);
           sas.seekg(static_cast<std::streamoff>(ipos), sas.beg);
           informat.resize(static_cast<size_t>(ifmt[i].LEN), '\0');
           informat = readstring(informat, sas);
@@ -2882,11 +2891,11 @@ Rcpp::List readsas(const char * filePath,
     size_t page = 0;
     if (nn == 0) readwidth = 0;
     if (readwidth > static_cast<uint64_t>(sas_size))
-      Rcpp::stop("readbin: a binary read error occurred");
+      Rcpp::stop("the rows are longer than the file");
 
     // the rows are read below, like the rows of compressed files
     if (npages > 0 && data_pos.at(0) > static_cast<uint64_t>(sas_size))
-      Rcpp::stop("readbin: a binary read error occurred");
+      Rcpp::stop("the rows lie outside of the file");
 
     int64_t i = -1;  // counter output data frame
     uint64_t ii = 0;  // row on the selected page
@@ -2992,7 +3001,7 @@ Rcpp::List readsas(const char * filePath,
     // nothing is stored if all selected rows are deleted ones
     if (nn == 0 || (selecting && stored == 0)) readwidth = 0;
     if (readwidth > stored)
-      Rcpp::stop("readbin: a binary read error occurred");
+      Rcpp::stop("the rows are shorter than their columns");
 
     // row i of the data frame is the row of the i-th reference. The rows below
     // parsed are read from their references afterwards
@@ -3070,6 +3079,8 @@ Rcpp::List readsas(const char * filePath,
     uint64_t cached = UINT64_MAX;
     std::string single;
     std::string unc;
+    // compressed rows which do not expand to the row length
+    int64_t incomplete = 0;
 
     for (size_t block_start = 0; block_start < nrows; block_start += block) {
 
@@ -3081,7 +3092,7 @@ Rcpp::List readsas(const char * filePath,
         uint64_t const end = ref.off + ref.len;
         if (ref.off < headersize || end > file_end ||
             (!ref.compressed && ref.len < readwidth))
-          Rcpp::stop("readbin: a binary read error occurred");
+          Rcpp::stop("a row lies outside of the file");
 
         // rows are read from a copy of their page
         uint64_t const page = (ref.off - headersize) / pagesize;
@@ -3093,7 +3104,7 @@ Rcpp::List readsas(const char * filePath,
             pagebuf.resize(static_cast<size_t>(page_len));
             file.seekg(static_cast<std::streamoff>(page_start), file.beg);
             if (!file.read(&pagebuf[0], static_cast<std::streamsize>(page_len)))
-              Rcpp::stop("readbin: a binary read error occurred");
+              Rcpp::stop("the file ends unexpectedly");
             cached = page;
           }
           src = pagebuf.data() + (ref.off - page_start);
@@ -3101,15 +3112,14 @@ Rcpp::List readsas(const char * filePath,
           single.resize(ref.len);
           file.seekg(static_cast<std::streamoff>(ref.off), file.beg);
           if (!file.read(&single[0], static_cast<std::streamsize>(ref.len)))
-            Rcpp::stop("readbin: a binary read error occurred");
+            Rcpp::stop("the file ends unexpectedly");
           src = single.data();
         }
 
         if (ref.compressed) {
-          if (compr == 1)
-            SASYZCRL(src, ref.len, rowlength, unc);
-          else
+          bool const complete = compr == 1 ? SASYZCRL(src, ref.len, rowlength, unc) :
             SASYZCR2(src, ref.len, rowlength, unc);
+          if (!complete) ++incomplete;
           src = unc.data();
         }
 
@@ -3130,6 +3140,8 @@ Rcpp::List readsas(const char * filePath,
         Rcpp::checkUserInterrupt();
     }
 
+    if (incomplete > 0)
+      Rcpp::warning("%d compressed rows do not expand to the row length", static_cast<int>(std::min<int64_t>(incomplete, INT32_MAX)));
   }
 
   if (debug) {
