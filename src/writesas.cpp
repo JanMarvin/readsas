@@ -304,7 +304,7 @@ uint32_t password_hash(const std::string& pw) {
 //' @keywords internal
 //' @noRd
 // [[Rcpp::export]]
-void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
+void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
               Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath,
@@ -318,7 +318,10 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   bool const header_align4 = bit32 && !big_endian;
   if (windows && !sequential) bit32 = true;
   uint32_t const k = static_cast<uint32_t>(dat.size());
-  uint32_t const n = static_cast<uint32_t>(dat.nrows());
+  if (k == 0 || k > 32767)
+    Rcpp::stop("number of columns must be between 1 and 32767");
+  // the columns of a data frame have the same length
+  uint32_t const n = static_cast<uint32_t>(Rf_xlength(dat[0]));
   Rcpp::CharacterVector nvarnames = Rcpp::as<Rcpp::CharacterVector>(dat.attr("names"));
   Rcpp::CharacterVector nformats = Rcpp::as<Rcpp::CharacterVector>(dat.attr("formats"));
   Rcpp::IntegerVector width = Rcpp::as<Rcpp::IntegerVector>(dat.attr("width"));
@@ -332,8 +335,6 @@ void writesas(const char * filePath, Rcpp::DataFrame dat, uint8_t compress,
   std::string dataset = Rcpp::as<std::string>(dat.attr("dataset_name"));
   std::string const dataset_label = Rcpp::as<std::string>(dat.attr("dataset_label"));
 
-  if (k == 0 || k > 32767)
-    Rcpp::stop("number of columns must be between 1 and 32767");
   if (pagesize < 1024 || pagesize > 65536 * 16)
     Rcpp::stop("pagesize must be between 1024 and 1048576");
 

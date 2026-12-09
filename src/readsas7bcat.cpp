@@ -16,7 +16,6 @@
  */
 
 #include <stdint.h>
-#include <iterator>
 #include <map>
 #include <set>
 
@@ -73,7 +72,9 @@ Rcpp::List readsas7bcat(const std::string filePath) {
 
   std::ifstream file(filePath.c_str(), std::ios::in | std::ios::binary);
   if (!file) Rcpp::stop("could not open file");
-  std::string const cat((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  std::ostringstream content;
+  content << file.rdbuf();
+  std::string const cat = content.str();
 
   if (cat.size() < 1024 || cat.compare(156, 7, "CATALOG") != 0)
     Rcpp::stop("not a SAS catalog file");
