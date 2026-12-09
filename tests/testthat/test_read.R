@@ -590,3 +590,21 @@ test_that("a row count beyond the stored rows is an error", {
   writeBin(raw, fl)
   expect_error(read.sas(fl), "row length exceeds the page size")
 })
+
+test_that("selecting variables of damaged column metadata stays within the columns", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(a = 1:3, b = 4:6), fl)
+  raw <- readBin(fl, "raw", file.size(fl))
+
+  # one column less in the column size and the column name subheader, the
+  # attributes of both columns remain
+  at <- grepRaw(as.raw(c(0xf6, 0xf6, 0xf6, 0xf6)), raw, offset = 65537)
+  raw[at + 8] <- as.raw(1)
+  names_at <- grepRaw(as.raw(c(rep(0xff, 8), 24, 0)), raw, offset = 65537)
+  raw[names_at + 8] <- as.raw(16)
+  writeBin(raw, fl)
+
+  expect_identical(names(read.sas(fl, select.cols = "a")), "a")
+  expect_identical(read.sas(fl, select.cols = "a")$a, c(1, 2, 3))
+})

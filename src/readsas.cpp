@@ -1325,7 +1325,7 @@ Rcpp::List readsas(const char * filePath,
           uint64_t const mpage = potabs[sc].SH_OFF, midx = potabs[sc].SH_LEN;
           uint64_t const plen = static_cast<uint64_t>(SUBHEADER_POINTER_LENGTH);
 
-          if (mpage > static_cast<uint64_t>(pagecount) || midx > pagesize / plen)
+          if (mpage < 1 || mpage > static_cast<uint64_t>(pagecount) || midx < 1 || midx > pagesize / plen)
             Rcpp::stop("invalid reference to a moved row");
 
           uint64_t const mstart = headersize + (mpage - 1) * pagesize;
@@ -2563,6 +2563,9 @@ Rcpp::List readsas(const char * filePath,
                   << std::endl;
     // #nocov end
 
+    if (cnpois[i].CN_LEN < 0)
+      Rcpp::stop("inconsistent column metadata");
+
     uint64_t vpos = 0;
     std::string varname(static_cast<size_t>(cnpois[i].CN_LEN), '\0');
     if (sequential) {
@@ -2683,7 +2686,7 @@ Rcpp::List readsas(const char * filePath,
   if (selectcols_.isNotNull()) {
     // reduce to selected
     // keep both vartyps and vartyps_kk
-    for(std::size_t i = 0; i < vartyps.size(); ++i) {
+    for(std::size_t i = 0; i < cvec.size(); ++i) {
       if(cvec[i] >= 0) {
         vartyps_kk.push_back(vartyps[i]);
         colwidth_kk.push_back(colwidth[i]);
