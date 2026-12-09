@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.3</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.4</span>
       </span>
     </div>
 
@@ -47,6 +47,100 @@
       <small>Source: <a href="https://github.com/JanMarvin/readsas/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.12.4" id="readsas-0124">readsas 0.12.4<a class="anchor" aria-label="anchor" href="#readsas-0124"></a></h2>
+<div class="section level3">
+<h3 id="breaking-changes-0-12-4">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-12-4"></a></h3>
+<ul><li>The arguments <code>select.rows</code>, <code>select.cols</code> and <code>missing.type</code> of <code><a href="../reference/read_sas.html">read_sas()</a></code> are now called <code>select_rows</code>, <code>select_cols</code> and <code>missing_type</code>. <code><a href="../reference/read_sas.html">read.sas()</a></code> keeps the older names.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-features-0-12-4">New features<a class="anchor" aria-label="anchor" href="#new-features-0-12-4"></a></h3>
+<ul><li><p><code><a href="../reference/write_sas.html">write_sas()</a></code> gained the argument <code>informats</code>.</p></li>
+<li><p>The debug output of <code><a href="../reference/read_sas.html">read_sas()</a></code> was rewritten to be readable. It shows the header, the pages and their subheaders, the columns and the rows, and it is printed while reading, so the last lines show where reading stopped. <code><a href="../reference/read_cat.html">read_cat()</a></code>, <code><a href="../reference/sas_index.html">sas_index()</a></code> and <code><a href="../reference/sas_index.html">sas_index_rows()</a></code> gained a <code>debug</code> argument as well.</p></li>
+</ul></div>
+<div class="section level3">
+<h3 id="minor-changes-0-12-4">Minor changes<a class="anchor" aria-label="anchor" href="#minor-changes-0-12-4"></a></h3>
+<ul><li><p>Each selected row is returned once.</p></li>
+<li><p>Names in <code>select_cols</code> are matched as UTF-8. Unknown names give a warning.</p></li>
+<li><p>Character variables with a date format remain strings.</p></li>
+<li><p>The arguments of the readers and writers are checked.</p></li>
+<li><p>Rows of mix pages are found with the padding given in the file.</p></li>
+<li><p>Improved hardening and minor fixes found by fuzzing.</p></li>
+<li><p>The package now depends on R 3.6.0, it used functions of R 3.5.0 and 3.6.0 before.</p></li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.12.2" id="readsas-0122">readsas 0.12.2<a class="anchor" aria-label="anchor" href="#readsas-0122"></a></h2>
+<ul><li><p><code><a href="../reference/write_sas.html">write_sas()</a></code> writes data sets of Windows (<code>platform = "windows"</code> and <code>"windows32"</code>).</p></li>
+<li><p><code><a href="../reference/write_sas.html">write_sas()</a></code> writes big endian files (<code>endian = "big"</code>). This is experimental.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.12.1" id="readsas-0121">readsas 0.12.1<a class="anchor" aria-label="anchor" href="#readsas-0121"></a></h2>
+<ul><li><p>Sequential files of several operating systems are read and written.</p></li>
+<li><p>Truncated files are reported.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.12" id="readsas-012">readsas 0.12<a class="anchor" aria-label="anchor" href="#readsas-012"></a></h2>
+<ul><li><p>Sequential files of the tape engine (sas7sdat and sas7scat) are read and written.</p></li>
+<li><p>Catalogs know the option <code>notsorted</code>.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.11" id="readsas-011">readsas 0.11<a class="anchor" aria-label="anchor" href="#readsas-011"></a></h2>
+<ul><li><p>The functions are now called <code><a href="../reference/read_sas.html">read_sas()</a></code>, <code><a href="../reference/write_sas.html">write_sas()</a></code>, <code><a href="../reference/read_cat.html">read_cat()</a></code> and <code><a href="../reference/write_cat.html">write_cat()</a></code>. The older names <code><a href="../reference/read_sas.html">read.sas()</a></code>, <code><a href="../reference/write_sas.html">write.sas()</a></code>, <code><a href="../reference/read_cat.html">read.cat()</a></code> and <code><a href="../reference/write_cat.html">write.cat()</a></code> remain available.</p></li>
+<li><p>Several fixes for indexes, deleted rows, formats and catalogs.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.10" id="readsas-010">readsas 0.10<a class="anchor" aria-label="anchor" href="#readsas-010"></a></h2>
+<ul><li><p><code>read.sas7bcat()</code> and <code>write.sas7bcat()</code> are now called <code><a href="../reference/read_cat.html">read.cat()</a></code> and <code><a href="../reference/write_cat.html">write.cat()</a></code>.</p></li>
+<li><p><code><a href="../reference/read_sas.html">read.sas()</a></code> gained the argument <code>missing.type</code>.</p></li>
+<li><p>Reading rows is faster.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.9" id="readsas-09">readsas 0.9<a class="anchor" aria-label="anchor" href="#readsas-09"></a></h2>
+<ul><li><p><code>read.sas7bcat()</code> reads sas7bcat format catalogs, including informats and picture formats. The <code>catalog</code> argument of <code><a href="../reference/read_sas.html">read.sas()</a></code> returns variables with a format of the catalog as factors. Catalogs and data sets can be read from a URL.</p></li>
+<li><p><code>write.sas7bcat()</code> writes format catalogs. Factors and labelled variables are written as catalog by <code><a href="../reference/write_sas.html">write.sas()</a></code>.</p></li>
+<li><p><code><a href="../reference/write_sas.html">write.sas()</a></code> writes passwords, more encodings and indexes.</p></li>
+<li><p><code><a href="../reference/sas_index.html">sas_index()</a></code> and <code><a href="../reference/sas_index.html">sas_index_rows()</a></code> read sas7bndx indexes. The <code>where</code> argument of <code><a href="../reference/read_sas.html">read.sas()</a></code> uses an index to find rows.</p></li>
+<li><p><code><a href="../reference/read_sas.html">read.sas()</a></code> gained the arguments <code>password</code> and <code>where</code>. <code>select.cols</code> takes names or positions, <code>select.rows</code> uncompresses only the selected rows.</p></li>
+<li><p>Files of EBCDIC, IBM mainframes and VAX give an error.</p></li>
+<li><p>Reading is faster.</p></li>
+<li><p>The documentation was rewritten and extended with examples.</p></li>
+<li><p>The package stringi is only suggested.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.8" id="readsas-08">readsas 0.8<a class="anchor" aria-label="anchor" href="#readsas-08"></a></h2>
+<ul><li><p><code><a href="../reference/write_sas.html">write.sas()</a></code> writes data frames as sas7bdat files. Compression, encodings, labels and formats are supported.</p></li>
+<li><p>Time of day values (<code>TOD</code>) are returned as <code>hms</code> if the package is loaded.</p></li>
+<li><p>Fixes for compressed files with small pages and short rows, the format width of 64 bit files, row and column selection and missing dates.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.7" id="readsas-07">readsas 0.7<a class="anchor" aria-label="anchor" href="#readsas-07"></a></h2>
+<ul><li>Compressed files with padded rows are read.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.6" id="readsas-06">readsas 0.6<a class="anchor" aria-label="anchor" href="#readsas-06"></a></h2>
+<ul><li><p><code><a href="../reference/read_sas.html">read.sas()</a></code> gained the argument <code>convert</code>, it returns the special missing values <code>.I</code> and <code>.M</code> as <code>Inf</code> and <code>-Inf</code>.</p></li>
+<li><p>Dates are corrected for the leap year bug of SAS.</p></li>
+<li><p>Fixes for compressed files.</p></li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.5" id="readsas-05">readsas 0.5<a class="anchor" aria-label="anchor" href="#readsas-05"></a></h2>
+<ul><li>Fixes for corner cases of <code>select.rows</code>.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.4" id="readsas-04">readsas 0.4<a class="anchor" aria-label="anchor" href="#readsas-04"></a></h2>
+<ul><li>
+<code><a href="../reference/read_sas.html">read.sas()</a></code> gained the arguments <code>select.rows</code>, <code>select.cols</code>, <code>rownames</code> and <code>empty_to_na</code>. <code>convert.dates</code> is now called <code>convert_dates</code> and <code>rowcount</code> was removed.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.2" id="readsas-02">readsas 0.2<a class="anchor" aria-label="anchor" href="#readsas-02"></a></h2>
+<ul><li>
+<code><a href="../reference/read_sas.html">read.sas()</a></code> gained the argument <code>remove_deleted</code>.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="0.1" id="readsas-01">readsas 0.1<a class="anchor" aria-label="anchor" href="#readsas-01"></a></h2>
+<ul><li>Initial release.</li>
+</ul></div>
   </div>
 
   <div class="col-md-3 hidden-xs hidden-sm" id="pkgdown-sidebar">

@@ -21,7 +21,7 @@ read.cat() is the same function as read_cat()."><!-- mathjax --><script src="htt
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.3</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.4</span>
       </span>
     </div>
 
@@ -61,7 +61,9 @@ factors. <code>file</code> can be the path to a file or a URL.</p>
     </div>
 
     <div id="ref-usage">
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_cat</span><span class="op">(</span><span class="va">file</span>, encoding <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">read_cat</span><span class="op">(</span><span class="va">file</span>, encoding <span class="op">=</span> <span class="cn">NULL</span>, debug <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">read.cat</span><span class="op">(</span><span class="va">file</span>, encoding <span class="op">=</span> <span class="cn">NULL</span>, debug <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'sas7bcat'</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
@@ -80,6 +82,10 @@ factors. <code>file</code> can be the path to a file or a URL.</p>
 one. By default such strings are returned as stored.</p></dd>
 
 
+<dt id="arg-debug">debug<a class="anchor" aria-label="anchor" href="#arg-debug"></a></dt>
+<dd><p>print what is found in the file, see <code><a href="read_sas.html">read_sas()</a></code></p></dd>
+
+
 <dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>a catalog returned by <code>read_cat()</code></p></dd>
 
@@ -95,26 +101,28 @@ one. By default such strings are returned as stored.</p></dd>
     <div id="details">
     <h2>Details</h2>
     <p>The catalog is returned as a list with one data frame per value
-format. Printing it gives an overview. Catalogs written on big endian systems are
-not supported.</p>
-<p>Each row of a value format maps the values from <code>start</code> to <code>end</code> to <code>label</code>:</p><ul><li><p><code>start_excl</code> and <code>end_excl</code> mark bounds which are not part of the range.
-For numeric formats <code>-Inf</code> and <code>Inf</code> are <code>low</code> and <code>high</code>, for character
-formats <code>NA</code> is.</p></li>
+format. Printing it gives an overview. Catalogs written on big endian systems
+are not supported.</p>
+<p>Each row of a value format maps the values from <code>start</code> to <code>end</code> to <code>label</code>:</p><ul><li><p><code>start_excl</code> and <code>end_excl</code> mark bounds which are not part of the
+range. For numeric formats <code>-Inf</code> and <code>Inf</code> are <code>low</code> and <code>high</code>, for
+character formats <code>NA</code> is.</p></li>
 <li><p><code>other</code> marks the label for all remaining values.</p></li>
-<li><p><code>missing</code> holds a missing value such as <code>.</code> if it has a label of its own.</p></li>
+<li><p><code>missing</code> holds a missing value such as <code>.</code> if it has a label of its
+own.</p></li>
 <li><p>If a format refers to another format, <code>label</code> is missing and <code>nested</code>
 contains its name, e.g. <code>"DOLLAR12.2"</code>.</p></li>
 </ul><p>Names of character formats start with <code>$</code>. Numeric formats have the attribute
 <code>fuzz</code>, the tolerance used to match values. Formats with overlapping ranges,
-where a value has several labels, have the attribute <code>multilabel</code>, formats that keep
-their ranges in the order they were defined the attribute <code>notsorted</code>.</p>
+where a value has several labels, have the attribute <code>multilabel</code>, formats
+that keep their ranges in the order they were defined the attribute
+<code>notsorted</code>.</p>
 <p>What is not a value format is returned in attributes of the list:</p><ul><li><p><code>pictures</code>: the picture formats. <code>label</code> is the template, <code>prefix</code>,
 <code>fill</code>, <code>mult</code> (the multiplier), <code>decsep</code>, <code>dig3sep</code> (the separators of
 decimals and thousands) and <code>datatype</code> (<code>"date"</code>, <code>"time"</code> or <code>"datetime"</code>
 for templates of date directives) describe it. Pictures which round
 have the attribute <code>round</code>.</p></li>
-<li><p><code>informats</code>: the informats. <code>start</code> and <code>end</code> are the input, <code>label</code> the
-value which is read. <code>special</code> holds results which are not a value:
+<li><p><code>informats</code>: the informats. <code>start</code> and <code>end</code> are the input, <code>label</code>
+the value which is read. <code>special</code> holds results which are not a value:
 <code>_same_</code>, <code>_error_</code> and missing values such as <code>.</code> or <code>.A</code>.</p></li>
 <li><p><code>entries</code>: the names and types of all other things a catalog can
 hold, for example macros or screens. Their content is not read.</p></li>
