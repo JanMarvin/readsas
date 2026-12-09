@@ -110,29 +110,17 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      catalog = NULL, password = NULL, where = NULL,
                      missing.type = FALSE) {
 
-  check_string(file, "file")
-
-  # Check if path is a url
-  if (length(grep("^(http|ftp|https)://", file))) {
-    tmp <- tempfile()
-    download.file(file, tmp, quiet = TRUE, mode = "wb")
-    filepath <- tmp
-    on.exit(unlink(filepath))
-  } else {
-    # construct filepath and read file
-    filepath <- get.filepath(file)
-  }
-  if (!file.exists(filepath))
-    stop("File not found.")
+  # a URL is downloaded
+  input <- get.filepath(file)
+  filepath <- input$path
+  if (input$temporary) on.exit(unlink(filepath))
 
   if (!is.null(password)) {
     check_string(password, "password")
     stored <- file_passwords(filepath)
     pw <- toupper(password)
-    ch <- strsplit(pw, "")[[1]]
-    valid <- length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_"))
     # the data is not encrypted and can be read without the password
-    if (!all(is.na(stored)) && !(valid && password_hash(pw) %in% stored))
+    if (!all(is.na(stored)) && !(valid_password(pw) && password_hash(pw) %in% stored))
       message("wrong password, the data set is read anyway")
   }
 
@@ -409,7 +397,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   if (isTRUE(catalog)) {
     # the catalog of a sequential file is a sequential one
     sequential <- endsWith(tolower(file), ".sas7sdat")
-    stem <- if (sequential || endsWith(tolower(file), ".sas7bdat")) substr(file, 1, nchar(file) - 9) else file
+    stem <- file_stem(file, if (sequential) ".sas7sdat" else ".sas7bdat")
     catalog <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
   }
 
@@ -475,12 +463,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   }
 
   # formats and informats as written in SAS, e.g. BEST12. or DATETIME22.3
-  strings <- sprintf("%s%s.%s", formats, ifelse(fmt_width > 0, fmt_width, ""), ifelse(fmt_decim > 0, fmt_decim, ""))
-  strings[!nzchar(formats) & fmt_width == 0 & fmt_decim == 0] <- ""
-  attr(data, "formats") <- strings
-  strings <- sprintf("%s%s.%s", informats, ifelse(ifmt_width > 0, ifmt_width, ""), ifelse(ifmt_decim > 0, ifmt_decim, ""))
-  strings[!nzchar(informats) & ifmt_width == 0 & ifmt_decim == 0] <- ""
-  attr(data, "informats") <- strings
+  attr(data, "formats") <- format_string(formats, fmt_width, fmt_decim)
+  attr(data, "informats") <- format_string(informats, ifmt_width, ifmt_decim)
   attr(data, "varnames") <- names(data)
 
   data
@@ -519,10 +503,8 @@ read.sas <- read_sas
 convert_to_date <- function(x) {
 
   # leap year bug in year 4000/8000
-  feb29_4k <- 745154
-  feb29_8k <- 2206123
-  late <- which(x >= feb29_4k)
-  later <- which(x >= feb29_8k)
+  late <- which(x >= sas_leap_days[1])
+  later <- which(x >= sas_leap_days[2])
   x[late] <- x[late] + 1
   x[later] <- x[later] + 1
 
@@ -537,10 +519,8 @@ convert_to_date <- function(x) {
 convert_to_datetime <- function(x) {
 
   # leap year bug in year 4000/8000
-  feb29_4k <- 64381305600
-  feb29_8k <- 190609027200
-  late <- which(x >= feb29_4k)
-  later <- which(x >= feb29_8k)
+  late <- which(x >= sas_leap_days[1] * 24 * 60 * 60)
+  later <- which(x >= sas_leap_days[2] * 24 * 60 * 60)
   x[late] <- x[late] + 24 * 60 * 60
   x[later] <- x[later] + 24 * 60 * 60
 
@@ -571,8 +551,8 @@ as_date <- function(x) {
   )
 
   # reverse of the leap year correction in convert_to_date()
-  late <- which(days > 745154)
-  later <- which(days > 2206124)
+  late <- which(days > sas_leap_days[1])
+  later <- which(days > sas_leap_days[2] + 1)
   days[late] <- days[late] - 1
   days[later] <- days[later] - 1
   days
@@ -583,8 +563,8 @@ as_datetime <- function(x) {
   secs <- as.numeric(x) + 315619200
 
   # reverse of the leap year correction in convert_to_datetime()
-  late <- which(secs >= 745155 * 24 * 60 * 60)
-  later <- which(secs >= 2206125 * 24 * 60 * 60)
+  late <- which(secs >= (sas_leap_days[1] + 1) * 24 * 60 * 60)
+  later <- which(secs >= (sas_leap_days[2] + 2) * 24 * 60 * 60)
   secs[late] <- secs[late] - 24 * 60 * 60
   secs[later] <- secs[later] - 24 * 60 * 60
   secs

@@ -264,24 +264,13 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
 
   out <- writesas7bcat(formats, platform, as_datetime(Sys.time()), sequential, member)
 
-  target <- filepath
-  replace <- !in_place && file.exists(filepath)
-  if (replace) {
-    if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
-    # replace the file a symlink points to, not the link
-    filepath <- normalizePath(filepath)
-  }
-  if (!in_place) {
-    # a failed write must not damage an existing file
-    target <- tempfile(".readsas", tmpdir = dirname(filepath))
-    on.exit(unlink(target))
-  }
+  file <- write_target(filepath, in_place)
+  if (!in_place) on.exit(unlink(file$target))
 
-  writeBin(out, target)
-  if (!identical(file.size(target), as.double(length(out)))) stop("could not write file")
+  writeBin(out, file$target)
+  if (!identical(file.size(file$target), as.double(length(out)))) stop("could not write file")
 
-  if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
-  if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
+  finish_target(file)
   invisible()
 }
 

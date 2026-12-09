@@ -46,7 +46,7 @@ sas_index <- function(file, password = NULL) {
   filepath <- path.expand(file)
   if (!file.exists(filepath) || !endsWith(tolower(filepath), ".sas7bdat"))
     stop("file must be an existing sas7bdat file")
-  indexpath <- paste0(substr(filepath, 1, nchar(filepath) - 9), ".sas7bndx")
+  indexpath <- paste0(file_stem(filepath, ".sas7bdat"), ".sas7bndx")
   if (!file.exists(indexpath))
     stop("there is no index file ", indexpath)
 
@@ -123,7 +123,7 @@ lookup_rows <- function(filepath, keys, password, scan) {
   }
 
   rows <- tryCatch({
-    indexpath <- paste0(substr(filepath, 1, nchar(filepath) - 9), ".sas7bndx")
+    indexpath <- paste0(file_stem(filepath, ".sas7bdat"), ".sas7bndx")
     if (!endsWith(tolower(filepath), ".sas7bdat") || !file.exists(indexpath))
       stop("there is no index file ", indexpath)
 

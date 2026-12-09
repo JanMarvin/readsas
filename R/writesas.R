@@ -140,7 +140,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   bit32_given <- !missing(bit32)
   check_flag(sequential, "sequential")
   has_ext <- endsWith(tolower(filepath), if (sequential) ".sas7sdat" else ".sas7bdat")
-  stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
+  stem <- file_stem(filepath, if (sequential) ".sas7sdat" else ".sas7bdat")
   catalog_path <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
 
   # data read from a sas7bdat file is written as it was, arguments take precedence
@@ -227,10 +227,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
           (!is.null(pw_names) && (!all(pw_names %in% names(passwords)) || anyDuplicated(pw_names))))
       stop("password must be a single value or named read, write and alter")
     # the messages must not contain the passwords
-    valid <- vapply(strsplit(toupper(password), ""), function(ch) {
-      length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_")) && !ch[1] %in% 0:9
-    }, NA)
-    if (!all(valid))
+    if (!all(valid_password(password)))
       stop("passwords must have up to 8 letters, digits or underscores and not start with a digit")
     if (is.null(pw_names)) pw_names <- names(passwords)
     passwords[pw_names] <- toupper(password)
@@ -335,9 +332,10 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   }
 
   # names of the formats of the file without width and decimals
-  base <- tolower(vapply(strsplit(file_formats, ""), function(ch) {
-    paste(ch[seq_len(max(0, which(!ch %in% c(0:9, "."))))], collapse = "")
-  }, ""))
+  base <- tolower(vapply(file_formats, function(x) {
+    parsed <- parse_format(x)
+    if (is.null(parsed)) "" else parsed$name
+  }, "", USE.NAMES = FALSE))
 
   # times of a file are read as strings hh:mm:ss
   for (i in which(file_types %in% 1 & base %in% time_formats & vapply(dat, is.character, NA))) {
@@ -405,18 +403,14 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     if (anyNA(user_pos)) stop("formats refers to unknown columns: ", paste(names(formats)[is.na(user_pos)], collapse = ", "))
 
     for (i in seq_along(formats)) {
-      chars <- strsplit(formats[[i]], "")[[1]]
-      dot <- which(chars == ".")
-      if (length(dot) != 1) stop("a format needs exactly one period: ", formats[[i]])
-      before <- chars[seq_len(dot - 1)]
-      after <- chars[seq_along(chars) > dot]
-      last <- max(0, which(!before %in% 0:9))
+      if (sum(strsplit(formats[[i]], "")[[1]] %in% ".") != 1)
+        stop("a format needs exactly one period: ", formats[[i]])
+      parsed <- parse_format(formats[[i]])
+      if (is.null(parsed)) stop("invalid format: ", formats[[i]])
 
-      if (!all(after %in% 0:9)) stop("invalid format: ", formats[[i]])
-
-      user_name[i] <- toupper(paste(before[seq_len(last)], collapse = ""))
-      user_width[i] <- as.integer(paste(c("0", before[seq_along(before) > last]), collapse = ""))
-      user_decim[i] <- as.integer(paste(c("0", after), collapse = ""))
+      user_name[i] <- toupper(parsed$name)
+      user_width[i] <- parsed$width
+      user_decim[i] <- parsed$decimals
 
       if (nchar(user_name[i], "bytes") > 32 || user_width[i] > 32767 || user_decim[i] > 31)
         stop("invalid format: ", formats[[i]])
@@ -435,12 +429,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   check_string(dataset_name, "dataset_name")
   check_string(dataset_label, "dataset_label")
   # unknown characters in the data set name and label are replaced
-  ch <- strsplit(enc2utf8(dataset_name), "")[[1]]
-  ch[is.na(to_sas_encoding(ch, to))] <- "_"
-  dataset_name <- to_sas_encoding(shorten_to(paste(ch, collapse = ""), 64, to), to)
-  ch <- strsplit(enc2utf8(dataset_label), "")[[1]]
-  ch[is.na(to_sas_encoding(ch, to))] <- "_"
-  dataset_label <- to_sas_encoding(paste(ch, collapse = ""), to)
+  dataset_name <- to_sas_encoding(shorten_to(replace_unknown(dataset_name, to), 64, to), to)
+  dataset_label <- to_sas_encoding(replace_unknown(dataset_label, to), to)
   if (nchar(dataset_label, "bytes") > 256) stop("dataset_label is limited to 256 bytes")
 
   dat[is_chr] <- lapply(dat[is_chr], function(x) {
@@ -520,13 +510,11 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   informat_width <- informat_decim <- integer(ncol(dat))
   for (i in which(!is.na(file_informats) & nzchar(file_informats))) {
     if (startsWith(file_informats[i], "$") != (vartypes[i] == 2)) next
-    chars <- strsplit(file_informats[i], "")[[1]]
-    dot <- max(which(chars == "."))
-    before <- chars[seq_len(dot - 1)]
-    last <- max(0, which(!before %in% 0:9))
-    informat_name[i] <- paste(before[seq_len(last)], collapse = "")
-    informat_width[i] <- as.integer(paste(c("0", before[seq_along(before) > last]), collapse = ""))
-    informat_decim[i] <- as.integer(paste(c("0", chars[seq_along(chars) > dot]), collapse = ""))
+    parsed <- parse_format(file_informats[i])
+    if (is.null(parsed)) next
+    informat_name[i] <- parsed$name
+    informat_width[i] <- parsed$width
+    informat_decim[i] <- parsed$decimals
   }
 
   user_name <- to_sas_encoding(user_name, to)
@@ -577,34 +565,23 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   attr(dat, "dataset_name")  <- dataset_name
   attr(dat, "dataset_label") <- dataset_label
 
-  target <- filepath
-  replace <- !in_place && file.exists(filepath)
-  if (replace) {
-    if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
-    # replace the file a symlink points to, not the link
-    filepath <- normalizePath(filepath)
-  }
-  if (!in_place) {
-    # a failed write must not damage an existing file
-    target <- tempfile(".readsas", tmpdir = dirname(filepath))
-    on.exit(unlink(target))
-  }
+  out <- write_target(filepath, in_place)
+  if (!in_place) on.exit(unlink(out$target))
 
   # sequential files hold the declarations of the indexes only
   index_target <- if (sequential) "" else index_path
   if (!sequential && !in_place && length(index_columns)) {
-    index_target <- tempfile(".readsas", tmpdir = dirname(filepath))
+    index_target <- tempfile(".readsas", tmpdir = dirname(out$filepath))
     on.exit(unlink(index_target), add = TRUE)
   }
 
-  writesas(target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
+  writesas(out$target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
            indexes = index_columns, indexnames = index_names, indexpath = index_target,
            sequential = sequential, windows = windows, big_endian = endian == "big")
 
-  if (replace) Sys.chmod(target, file.mode(filepath), use_umask = FALSE)
-  if (!in_place && !file.rename(target, filepath)) stop("could not write ", filepath)
+  finish_target(out)
   if (!sequential && index_target != index_path && !file.rename(index_target, index_path))
     stop("could not write ", index_path)
   if (!sequential && overwrite && !length(index_columns) && file.exists(index_path)) unlink(index_path)

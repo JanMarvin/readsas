@@ -66,17 +66,10 @@
 #' @export
 read_cat <- function(file, encoding = NULL) {
 
-  check_string(file, "file")
-
-  if (length(grep("^(http|ftp|https)://", file))) {
-    filepath <- tempfile()
-    on.exit(unlink(filepath))
-    download.file(file, filepath, quiet = TRUE, mode = "wb")
-  } else {
-    filepath <- get.filepath(file)
-  }
-  if (!file.exists(filepath))
-    stop("File not found.")
+  # a URL is downloaded
+  input <- get.filepath(file)
+  filepath <- input$path
+  if (input$temporary) on.exit(unlink(filepath))
 
   parsed <- readsas7bcat(filepath)
 

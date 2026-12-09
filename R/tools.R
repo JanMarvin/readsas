@@ -1,21 +1,93 @@
 #' Construct File Path
 #'
-#' @param path path to the file
+#' A URL is downloaded into a temporary file, which the caller removes.
+#'
+#' @param path path to the file or a URL
+#' @return list of the path of the local file and whether it is temporary
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
 #' @author Sebastian Jeworutzki \email{sebastian.jeworutzki@@ruhr-uni-bochum.de}
 #' @keywords internal
 #' @noRd
-get.filepath <- function(path = "") {
-  if (substring(path, 1, 1) == "~") {
-    filepath <- path.expand(path)
+get.filepath <- function(path) {
+  check_string(path, "file")
+  url <- any(startsWith(path, c("http://", "https://", "ftp://")))
+  if (url) {
+    filepath <- tempfile()
+    tryCatch(download.file(path, filepath, quiet = TRUE, mode = "wb"), error = function(e) {
+      unlink(filepath)
+      stop(conditionMessage(e), call. = FALSE)
+    })
   } else {
-    filepath <- path
+    filepath <- path.expand(path)
   }
   if (!file.exists(filepath)) {
     stop("File not found.")
   }
 
-  filepath
+  list(path = filepath, temporary = url)
+}
+
+# path without the extension ext, which is compared ignoring case
+file_stem <- function(path, ext) {
+  if (endsWith(tolower(path), ext)) substr(path, 1, nchar(path) - nchar(ext)) else path
+}
+
+# the file to write: a temporary file next to filepath, which replaces it once it is
+# complete, so that a failed or interrupted write leaves an existing file as it was.
+# With in_place filepath itself. A symlink is replaced by the file it points to
+write_target <- function(filepath, in_place) {
+  replace <- !in_place && file.exists(filepath)
+  if (replace) {
+    if (file.access(filepath, 2) != 0) stop("no write permission: ", filepath)
+    filepath <- normalizePath(filepath)
+  }
+  target <- if (in_place) filepath else tempfile(".readsas", tmpdir = dirname(filepath))
+  list(filepath = filepath, target = target, replace = replace, in_place = in_place)
+}
+
+# moves the complete temporary file of write_target() in place, with the
+# permissions of the file it replaces
+finish_target <- function(out) {
+  if (out$replace) Sys.chmod(out$target, file.mode(out$filepath), use_umask = FALSE)
+  if (!out$in_place && !file.rename(out$target, out$filepath)) stop("could not write ", out$filepath)
+}
+
+# passwords have up to 8 letters, digits or underscores and do not start with a digit
+valid_password <- function(password) {
+  vapply(strsplit(toupper(password), ""), function(ch) {
+    length(ch) %in% 1:8 && all(ch %in% c(LETTERS, 0:9, "_")) && !ch[1] %in% 0:9
+  }, NA)
+}
+
+# name, width and decimals of a format or informat such as DATETIME22.3 or $CHAR8.,
+# NULL if it does not look like one
+parse_format <- function(x) {
+  chars <- strsplit(x, "")[[1]]
+  dot <- which(chars == ".")
+  if (length(dot) != 1) return(NULL)
+  before <- chars[seq_len(dot - 1)]
+  after <- chars[seq_along(chars) > dot]
+  if (!all(after %in% 0:9)) return(NULL)
+  last <- max(0, which(!before %in% 0:9))
+  list(
+    name = paste(before[seq_len(last)], collapse = ""),
+    width = as.integer(paste(c("0", before[seq_along(before) > last]), collapse = "")),
+    decimals = as.integer(paste(c("0", after), collapse = ""))
+  )
+}
+
+# formats and informats as written in SAS, e.g. BEST12. or DATETIME22.3, "" for none
+format_string <- function(name, width, decimals) {
+  out <- sprintf("%s%s.%s", name, ifelse(width > 0, width, ""), ifelse(decimals > 0, decimals, ""))
+  out[!nzchar(name) & width == 0 & decimals == 0] <- ""
+  out
+}
+
+# characters which cannot be represented in the encoding are replaced with _
+replace_unknown <- function(x, to) {
+  ch <- strsplit(enc2utf8(x), "")[[1]]
+  ch[is.na(to_sas_encoding(ch, to))] <- "_"
+  paste(ch, collapse = "")
 }
 
 # stops unless x is a single string

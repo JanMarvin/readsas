@@ -1,3 +1,7 @@
+# SAS has no 29 February in the years 4000 and 8000. The days since 1960-01-01 of
+# 1 March 4000 and 1 March 8000 in SAS, from there on SAS counts one day less than R
+sas_leap_days <- c(745154, 2206123)
+
 # formats of dates, datetimes and times
 language_prefixes <- c(
   "afr", "cat", "cro", "csy", "dan", "des", "deu", "eng", "esp", "eur", "fin",
