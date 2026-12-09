@@ -1226,7 +1226,6 @@ Rcpp::List readsas(const char * filePath,
               PAGE_TYPE, BLOCK_COUNT, SUBHEADER_COUNT, unk16);
     // #nocov end
 
-    int16_t zero = 0;
     std::vector<PO_Tab> potabs(static_cast<size_t>(SUBHEADER_COUNT));
 
     // subheader pointers: offset, length, compression (4 compressed row,
@@ -1241,27 +1240,33 @@ Rcpp::List readsas(const char * filePath,
           PAGE_TYPE == 0))                        // PAGE_META_TYPE_1
     {
 
+      // the pointers of a page are read at once, a read per field is slow for
+      // compressed files with a pointer per row
+      size_t const pointer_len = static_cast<size_t>(SUBHEADER_POINTER_LENGTH);
+      std::string pointers(potabs.size() * pointer_len, '\0');
+      if (!pointers.empty() && !sas.read(&pointers[0], static_cast<std::streamsize>(pointers.size())))
+        Rcpp::stop("the file ends unexpectedly");
+
       for (size_t i = 0; i < potabs.size(); ++i) {
 
+        const char* const ptr = pointers.data() + i * pointer_len;
+
         if (u64 == 4) {
-
-          potabs[i].SH_OFF = readbin(potabs[i].SH_OFF, sas, swapit);           // 8
-          potabs[i].SH_LEN = readbin(potabs[i].SH_LEN, sas, swapit);           // 16
-          potabs[i].COMPRESSION = readbin(potabs[i].COMPRESSION, sas, swapit); // 20
-          potabs[i].SH_TYPE = readbin(potabs[i].SH_TYPE, sas, swapit);         // 24
-
-          zero = readbin(zero, sas, swapit);
-          zero = readbin(zero, sas, swapit);
-          zero = readbin(zero, sas, swapit);
-
+          uint64_t off = 0, len = 0;
+          std::memcpy(&off, ptr, sizeof(off));
+          std::memcpy(&len, ptr + 8, sizeof(len));
+          potabs[i].SH_OFF = swapit ? swap_endian(off) : off;
+          potabs[i].SH_LEN = swapit ? swap_endian(len) : len;
+          potabs[i].COMPRESSION = static_cast<uint8_t>(ptr[16]);
+          potabs[i].SH_TYPE = static_cast<uint8_t>(ptr[17]);
         } else {
-
-          potabs[i].SH_OFF = readbin((uint32_t)potabs[i].SH_OFF, sas, swapit); // 4
-          potabs[i].SH_LEN = readbin((uint32_t)potabs[i].SH_LEN, sas, swapit); // 8
-          potabs[i].COMPRESSION = readbin(potabs[i].COMPRESSION, sas, swapit); // 10
-          potabs[i].SH_TYPE = readbin(potabs[i].SH_TYPE, sas, swapit);         // 12
-
-          zero = readbin(zero, sas, swapit);
+          uint32_t off = 0, len = 0;
+          std::memcpy(&off, ptr, sizeof(off));
+          std::memcpy(&len, ptr + 4, sizeof(len));
+          potabs[i].SH_OFF = swapit ? swap_endian(off) : off;
+          potabs[i].SH_LEN = swapit ? swap_endian(len) : len;
+          potabs[i].COMPRESSION = static_cast<uint8_t>(ptr[8]);
+          potabs[i].SH_TYPE = static_cast<uint8_t>(ptr[9]);
         }
 
         // #nocov start
