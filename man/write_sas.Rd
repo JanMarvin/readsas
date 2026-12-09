@@ -24,7 +24,8 @@ write_sas(
   platform = c("linux", "windows", "windows32"),
   indexes = NULL,
   sequential = endsWith(tolower(filepath), ".sas7sdat"),
-  endian = c("little", "big")
+  endian = c("little", "big"),
+  informats
 )
 }
 \arguments{
@@ -115,6 +116,12 @@ well, with the extension \code{.sas7scat}.}
 are those of big endian Unix platforms. Passwords are supported, but readsas
 does not write indexes or catalogs for them. Data read from a big endian file
 is written big endian again.}
+
+\item{informats}{optional named character vector of SAS informats, e.g.
+\code{c(d = "date9.", s = "$char20.")}, used by SAS to read values of the
+variables. Only the columns to change have to be named, \code{""} removes an
+informat. Character columns need an informat starting with \code{$}, other columns
+one without.}
 }
 \value{
 Nothing, the file is written.

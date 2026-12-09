@@ -1507,3 +1507,26 @@ test_that("arguments are checked", {
   expect_error(write.cat(list(a = x), tempfile(fileext = ".sas7bcat")), "fuzz must be")
   expect_error(write.cat(list(), c(tmp, tmp)), "filepath must be a single string")
 })
+
+test_that("informats are written", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1, s = "x", d = as.Date("2024-01-02"))
+
+  write.sas(d, fl, informats = c(a = "comma10.2", s = "$char20."))
+  got <- read.sas(fl)
+  expect_identical(attr(got, "informats"), c("COMMA10.2", "$CHAR20.", ""))
+
+  # the informats of the file are kept, unless replaced or removed
+  write.sas(got, fl, informats = c(d = "date9.", s = ""))
+  expect_identical(attr(read.sas(fl), "informats"), c("COMMA10.2", "", "DATE9."))
+
+  write.sas(d, fl, informats = c(a = "a_long_informat_name_of_32_bytes."), sequential = TRUE)
+  expect_identical(attr(read.sas(fl), "informats"), c("A_LONG_INFORMAT_NAME_OF_32_BYTES.", "", ""))
+
+  expect_error(write.sas(d, fl, informats = c(a = "$char8.")), "need an informat starting with")
+  expect_error(write.sas(d, fl, informats = c(s = "char8.")), "need an informat starting with")
+  expect_error(write.sas(d, fl, informats = c(b = "8.")), "unknown columns: b")
+  expect_error(write.sas(d, fl, informats = c(a = "8")), "invalid informat")
+  expect_error(write.sas(d, fl, informats = "8."), "named character vector")
+})

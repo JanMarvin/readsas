@@ -90,6 +90,11 @@
 #' are those of big endian Unix platforms. Passwords are supported, but readsas
 #' does not write indexes or catalogs for them. Data read from a big endian file
 #' is written big endian again.
+#' @param informats optional named character vector of SAS informats, e.g.
+#' `c(d = "date9.", s = "$char20.")`, used by SAS to read values of the
+#' variables. Only the columns to change have to be named, `""` removes an
+#' informat. Character columns need an informat starting with `$`, other columns
+#' one without.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -123,7 +128,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
                       indexes = NULL, sequential = endsWith(tolower(filepath), ".sas7sdat"),
-                      endian = c("little", "big")) {
+                      endian = c("little", "big"), informats) {
 
   if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
 
@@ -419,6 +424,26 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
   }
 
+  if (missing(informats)) informats <- character()
+  if (length(informats) > 0 && (!is.character(informats) || is.null(names(informats))))
+    stop("informats must be a named character vector")
+  user_ipos <- match(names(informats), names(dat))
+  if (anyNA(user_ipos)) stop("informats refers to unknown columns: ", paste(names(informats)[is.na(user_ipos)], collapse = ", "))
+  user_informats <- vector("list", length(informats))
+  for (i in seq_along(informats)) {
+    if (identical(informats[[i]], "")) {
+      user_informats[[i]] <- list(name = "", width = 0L, decimals = 0L)
+      next
+    }
+    parsed <- parse_format(informats[[i]])
+    if (is.null(parsed) || nchar(parsed$name, "bytes") > 32 || parsed$width > 32767 || parsed$decimals > 31)
+      stop("invalid informat: ", informats[[i]])
+    parsed$name <- toupper(parsed$name)
+    if (startsWith(parsed$name, "$") != is.character(dat[[user_ipos[i]]]))
+      stop("character columns need an informat starting with $, other columns an informat without: ", informats[[i]])
+    user_informats[[i]] <- parsed
+  }
+
   # SAS cannot read a file with a format it does not know, unless a format catalog provides it
   unknown <- nzchar(user_name) & !user_name %in% c(sas_formats, names(value_labels))
   if (any(unknown))
@@ -515,6 +540,13 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     informat_name[i] <- parsed$name
     informat_width[i] <- parsed$width
     informat_decim[i] <- parsed$decimals
+  }
+
+  # informats given take precedence
+  for (i in seq_along(user_informats)) {
+    informat_name[user_ipos[i]] <- user_informats[[i]]$name
+    informat_width[user_ipos[i]] <- user_informats[[i]]$width
+    informat_decim[user_ipos[i]] <- user_informats[[i]]$decimals
   }
 
   user_name <- to_sas_encoding(user_name, to)
