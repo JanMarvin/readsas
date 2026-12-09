@@ -1575,7 +1575,7 @@ A continuation has the length - 4 - 2 il at <code>il</code> (16 bit),
 the free bytes at <code>il</code> + 2 (16 bit), 4 zero bytes, the
 entries from <code>il</code> + 8 and 8 bytes at the end. Joined, every
 column occurs once. The writer leaves out a list that does not fit one
-subheader.</p>
+subheader, with a warning.</p>
 <p>The hash is the XOR of the upper case name read as 4 byte words in
 the byte order of the file, the last one filled with zeros. Upper case
 means <code>a</code>-<code>z</code> to <code>A</code>-<code>Z</code>,

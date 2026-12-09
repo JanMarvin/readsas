@@ -1530,3 +1530,14 @@ test_that("informats are written", {
   expect_error(write.sas(d, fl, informats = c(a = "8")), "invalid informat")
   expect_error(write.sas(d, fl, informats = "8."), "named character vector")
 })
+
+test_that("a column list that does not fit one subheader is left out with a warning", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- as.data.frame(matrix("a", 1, 600))
+  expect_warning(
+    write_sas(dat, fl, bit32 = TRUE, size = c(1024, 1024)),
+    "column list of 600 columns is not written"
+  )
+  expect_equal(read_sas(fl), dat, ignore_attr = TRUE)
+})

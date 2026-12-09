@@ -624,6 +624,9 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   size_t const list_len = (bit32 ? 38 : 50) + 2 * static_cast<size_t>(slots);
   // length of the entries, repeated in the row size subheader
   uint32_t list_used = 0;
+  // SAS continues a longer list in further subheaders, the writer does not
+  if (k > 1 && list_len > max_subheader)
+    Rcpp::warning("the column list of %d columns is not written, it does not fit one subheader", k);
   if (k > 1 && list_len <= max_subheader) {
     std::string block(list_len, '\0');
     uint16_t const cols = static_cast<uint16_t>(k);

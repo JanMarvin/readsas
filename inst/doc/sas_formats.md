@@ -546,7 +546,7 @@ A list longer than a subheader continues in further list subheaders. The first o
 has the layout above and (length - 2 il - 30) / 2 entries. A continuation has the
 length - 4 - 2 il at `il` (16 bit), the free bytes at `il` + 2 (16 bit), 4 zero bytes,
 the entries from `il` + 8 and 8 bytes at the end. Joined, every column occurs once.
-The writer leaves out a list that does not fit one subheader.
+The writer leaves out a list that does not fit one subheader, with a warning.
 
 The hash is the XOR of the upper case name read as 4 byte words in the byte order of
 the file, the last one filled with zeros. Upper case means `a`-`z` to `A`-`Z`, and in
