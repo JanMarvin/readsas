@@ -60,8 +60,11 @@
 write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32"), overwrite = TRUE, in_place = FALSE,
                            encoding = "UTF-8", sequential = endsWith(tolower(filepath), ".sas7scat")) {
 
+  check_string(filepath, "filepath")
+  check_flag(overwrite, "overwrite")
+  check_flag(in_place, "in_place")
   platform <- match.arg(platform)
-  if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
+  check_flag(sequential, "sequential")
   if (sequential && platform != "linux") stop("sequential catalogs are only written for linux")
   to <- sas_write_encoding(encoding)$name
   filepath <- path.expand(filepath)
@@ -213,6 +216,8 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
 
       flags <- flags + (!is_missing & lo == -Inf) * 1L + (!is_missing & hi == Inf) * 2L
       fuzz <- if (is.null(attr(df, "fuzz"))) fuzz_default else attr(df, "fuzz")
+      if (!is.numeric(fuzz) || length(fuzz) != 1 || !is.finite(fuzz) || fuzz < 0)
+        stop(name, ": the attribute fuzz must be a number >= 0")
 
       # missing values come first
       ord <- order(!is_missing, ifelse(is_missing, lo_tag, lo))

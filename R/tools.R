@@ -18,6 +18,18 @@ get.filepath <- function(path = "") {
   filepath
 }
 
+# stops unless x is a single string
+check_string <- function(x, what) {
+  if (!is.character(x) || length(x) != 1 || is.na(x))
+    stop(what, " must be a single string")
+}
+
+# stops unless x is TRUE or FALSE
+check_flag <- function(x, what) {
+  if (!isTRUE(x) && !isFALSE(x))
+    stop(what, " must be TRUE or FALSE")
+}
+
 # formats known to SAS 9.4, from dictionary.formats. "" is the w.d format
 sas_formats <- c(
   "", "$", "$ASCII", "$BASE64X", "$BIDI", "$BINARY", "$BYVAL", "$CHAR", "$CPTDW", "$CPTWD", "$CSTR", "$EBCDIC",

@@ -126,12 +126,18 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
 
+  check_string(filepath, "filepath")
+  check_flag(overwrite, "overwrite")
+  check_flag(in_place, "in_place")
+  check_flag(catalog, "catalog")
+  check_flag(bit32, "bit32")
+
   filepath <- path.expand(filepath)
   platform <- match.arg(platform)
   endian_given <- !missing(endian)
   endian <- match.arg(endian)
   bit32_given <- !missing(bit32)
-  if (!isTRUE(sequential) && !isFALSE(sequential)) stop("sequential must be TRUE or FALSE")
+  check_flag(sequential, "sequential")
   has_ext <- endsWith(tolower(filepath), if (sequential) ".sas7sdat" else ".sas7bdat")
   stem <- if (has_ext) substr(filepath, 1, nchar(filepath) - 9) else filepath
   catalog_path <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
@@ -206,7 +212,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   # an existing catalog might contain other formats
   if (!in_place && catalog && file.exists(catalog_path))
     stop("catalog already exists, use in_place = TRUE to replace it: ", catalog_path)
-  if (!compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
+  if (length(compress) != 1 || !compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
   if (sequential && compress != 0) stop("sequential files are not compressed")
   if (sequential && catalog && platform != "linux") stop("sequential catalogs are only written for linux")
   if (endian == "big" && windows) stop("files of Windows are little endian")
@@ -254,8 +260,10 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     }
 
     size <- c(hsize, psize)
-  } else if (length(size) != 2) {
-    size <- c(size[1], size[1])
+  } else {
+    if (!is.numeric(size) || !length(size) %in% 1:2 || anyNA(size) || any(size > .Machine$integer.max))
+      stop("size must be one or two numbers")
+    if (length(size) == 1) size <- c(size, size)
   }
 
   enc <- sas_write_encoding(encoding)
@@ -423,6 +431,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
             paste0(unique(user_name[unknown]), collapse = ", "))
 
   if (missing(dataset_name)) dataset_name <- toupper(basename(stem))
+  check_string(dataset_name, "dataset_name")
+  check_string(dataset_label, "dataset_label")
   # unknown characters in the data set name and label are replaced
   ch <- strsplit(enc2utf8(dataset_name), "")[[1]]
   ch[is.na(to_sas_encoding(ch, to))] <- "_"

@@ -1480,3 +1480,30 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   expect_false(attr(got, "sequential"))
   expect_true(file.exists(file.path(dir, "idx.sas7bndx")))
 })
+
+test_that("arguments are checked", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  tmp <- tempfile(fileext = ".sas7bdat")
+
+  expect_error(read.sas(c(fl, fl)), "file must be a single string")
+  expect_error(read.sas(NA_character_), "file must be a single string")
+  expect_error(read.cat(NA_character_), "file must be a single string")
+  expect_error(sas_index(c(fl, fl)), "file must be a single string")
+  expect_error(sas_index_rows(NA_character_, list(a = 1)), "file must be a single string")
+
+  expect_error(write.sas(mtcars, c(tmp, tmp)), "filepath must be a single string")
+  expect_error(write.sas(mtcars, tmp, compress = c(0, 1)), "compress must be")
+  expect_error(write.sas(mtcars, tmp, catalog = NA), "catalog must be TRUE or FALSE")
+  expect_error(write.sas(mtcars, tmp, overwrite = "yes"), "overwrite must be TRUE or FALSE")
+  expect_error(write.sas(mtcars, tmp, size = "a"), "size must be")
+  expect_error(write.sas(mtcars, tmp, size = 1e12), "size must be")
+  expect_error(write.sas(mtcars, tmp, dataset_name = c("a", "b")), "dataset_name must be")
+  expect_error(write.sas(mtcars, tmp, dataset_label = NA), "dataset_label must be")
+  expect_false(file.exists(tmp))
+
+  x <- data.frame(start = 1, label = "x")
+  attr(x, "fuzz") <- "a"
+  expect_error(write.cat(list(a = x), tempfile(fileext = ".sas7bcat")), "fuzz must be")
+  expect_error(write.cat(list(), c(tmp, tmp)), "filepath must be a single string")
+})

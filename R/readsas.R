@@ -109,6 +109,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      catalog = NULL, password = NULL, where = NULL,
                      missing.type = FALSE) {
 
+  check_string(file, "file")
+
   # Check if path is a url
   if (length(grep("^(http|ftp|https)://", file))) {
     tmp <- tempfile()
@@ -123,8 +125,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     stop("File not found.")
 
   if (!is.null(password)) {
-    if (!is.character(password) || length(password) != 1 || is.na(password))
-      stop("password must be a single string")
+    check_string(password, "password")
     stored <- file_passwords(filepath)
     pw <- toupper(password)
     ch <- strsplit(pw, "")[[1]]

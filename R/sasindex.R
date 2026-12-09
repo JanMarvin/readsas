@@ -42,6 +42,7 @@
 #' @export
 sas_index <- function(file, password = NULL) {
 
+  check_string(file, "file")
   filepath <- path.expand(file)
   if (!file.exists(filepath) || !endsWith(tolower(filepath), ".sas7bdat"))
     stop("file must be an existing sas7bdat file")
@@ -72,6 +73,7 @@ sas_index <- function(file, password = NULL) {
 #' @export
 sas_index_rows <- function(file, keys, password = NULL) {
 
+  check_string(file, "file")
   filepath <- path.expand(file)
   if (!file.exists(filepath) || !endsWith(tolower(filepath), ".sas7bdat"))
     stop("file must be an existing sas7bdat file")

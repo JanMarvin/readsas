@@ -66,6 +66,8 @@
 #' @export
 read_cat <- function(file, encoding = NULL) {
 
+  check_string(file, "file")
+
   if (length(grep("^(http|ftp|https)://", file))) {
     filepath <- tempfile()
     on.exit(unlink(filepath))
