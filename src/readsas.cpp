@@ -668,6 +668,9 @@ Rcpp::List readsas(const char * filePath,
   thrdts = readbin(thrdts, sas, swapit);
   if (debug) Rcpp::Rcout << "3. TS " << thrdts << std::endl;
 
+  if (static_cast<int64_t>(headersize) < static_cast<int64_t>(sas.tellg()))
+    Rcpp::stop("the header is too small");
+
   // rest is filled with zeros. read it anyway.
   uint64_t num_zeros = static_cast<uint64_t>(static_cast<int64_t>(headersize) - static_cast<int64_t>(sas.tellg()));
 
@@ -2533,6 +2536,15 @@ Rcpp::List readsas(const char * filePath,
   if (k < 0 || static_cast<size_t>(k) > cnpois.size() || cnpois.size() > vartyps.size())
     Rcpp::stop("inconsistent column metadata");
 
+  // every row takes at least a byte of the file, row names are 32 bit integers
+  if (n < 0 || static_cast<uint64_t>(n) > filesize)
+    Rcpp::stop("the number of rows does not match the file size");
+  if (n > INT32_MAX)
+    Rcpp::stop("data sets with more than %d rows are not supported", INT32_MAX);
+  // a row is stored on a single page, also before it is compressed
+  if (!sequential && rowlength > pagesize)
+    Rcpp::stop("the row length exceeds the page size");
+
   std::vector<int64_t> cvec, select;
 
   int64_t selected = 0;
@@ -2925,7 +2937,8 @@ Rcpp::List readsas(const char * filePath,
         // end handle delmarker
       }
 
-      if (page >= npages)
+      // further rows would be read from the free space of the last page
+      if (page >= npages || (pagecount > 0 && iii >= totalrows))
         Rcpp::stop("file has fewer rows than expected");
 
       uint64_t pp = data_pos[page];

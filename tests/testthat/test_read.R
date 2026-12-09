@@ -563,3 +563,30 @@ test_that("sequential files are read", {
   expect_equal(attr(dat, "formats")[301], "LONGFORMATNAME.")
   expect_equal(attr(dat, "informats")[301], "LONGINFORMATNAME.")
 })
+
+test_that("a row count beyond the stored rows is an error", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write.sas(data.frame(a = as.numeric(1:10), b = letters[1:10]), fl)
+  raw <- readBin(fl, "raw", file.size(fl))
+
+  # the row count is the sixth integer of the row size subheader on the first page
+  at <- grepRaw(as.raw(c(0xf7, 0xf7, 0xf7, 0xf7)), raw, offset = 65537) + 6 * 8
+  expect_identical(raw[at], as.raw(10))
+
+  raw[at] <- as.raw(13)
+  writeBin(raw, fl)
+  expect_error(read.sas(fl), "fewer rows than expected")
+
+  raw[at + 0:7] <- as.raw(c(0, 0, 0, 0, 0, 0, 1, 0))
+  writeBin(raw, fl)
+  expect_error(read.sas(fl), "number of rows does not match the file size")
+
+  # the row length is the fifth integer, compressed rows would be expanded to it
+  write.sas(data.frame(a = as.numeric(1:10), b = strrep("b", 30)), fl, compress = 1)
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(as.raw(c(0xf7, 0xf7, 0xf7, 0xf7)), raw, offset = 65537) + 5 * 8
+  raw[at + 0:3] <- as.raw(c(0xff, 0xff, 0xff, 0xff))
+  writeBin(raw, fl)
+  expect_error(read.sas(fl), "row length exceeds the page size")
+})

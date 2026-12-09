@@ -538,7 +538,8 @@ means the default width of the format.
 
 A row holds every column at the offset of its attribute entry. The writer, like
 SAS in nearly all files, stores numeric columns first and pads the row to 8 bytes
-if there is one.
+if there is one. A row does not span pages, the reader rejects a row length above
+the page size. It also rejects a number of rows larger than the file size in bytes.
 
 - Numbers are IEEE doubles. Widths below 8 (3 to 7) keep the most significant bytes.
 - Missing values are NaNs. A NaN whose two most significant bytes are `FFFF` is a
