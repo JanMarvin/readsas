@@ -29,7 +29,7 @@ matches.
 \description{
 \code{sas_index()} lists the indexes of a data set.
 \code{sas_index_rows()} looks up values in such an index and returns the numbers
-of the matching rows, to be passed to \code{select.rows} of \code{\link[=read_sas]{read_sas()}}. The data
+of the matching rows, to be passed to \code{select_rows} of \code{\link[=read_sas]{read_sas()}}. The data
 set does not have to be read to find them. The index is taken from the file
 with the name of the data set and the extension \code{.sas7bndx}. Only indexes of
 64 bit Linux or Unix files are supported, as written by SAS or \code{\link[=write_sas]{write_sas()}}.
@@ -51,7 +51,7 @@ write_sas(dat, tmp, indexes = list("id", ig = c("grp", "id")))
 sas_index(tmp)
 rows <- sas_index_rows(tmp, list(id = 3))
 rows
-read_sas(tmp, select.rows = rows)
+read_sas(tmp, select_rows = rows)
 
 # the same, with where
 read_sas(tmp, where = list(grp = "a", id = 8))

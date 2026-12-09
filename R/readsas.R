@@ -35,12 +35,12 @@
 #' are converted, see details
 #' @param recode if `TRUE` strings are converted to UTF-8, using the encoding
 #' stored in the file
-#' @param select.rows integer vector of the rows to read. The rows are returned
+#' @param select_rows integer vector of the rows to read. The rows are returned
 #' sorted and once, even if they are selected twice. If `0` is included, no rows
 #' are returned (only the structure of the data set). Rows are counted as stored
 #' in the file. In uncompressed files this includes rows marked as deleted, in
 #' compressed files it does not.
-#' @param select.cols character vector of names or integer vector of positions
+#' @param select_cols character vector of names or integer vector of positions
 #' of the variables to read. They are returned in the order of the file. Names
 #' which are not found give a warning.
 #' @param remove_deleted if `TRUE` rows marked as deleted in the file are
@@ -50,7 +50,7 @@
 #' strings are returned as `NA`.
 #' @param convert if `TRUE` the special missing values `.I` and `.M` are
 #' returned as `Inf` and `-Inf`. All other missing values are `NA`.
-#' @param missing.type if `TRUE` the attribute `missing` is added. SAS knows 28
+#' @param missing_type if `TRUE` the attribute `missing` is added. SAS knows 28
 #' kinds of missing values: `.`, `.A` to `.Z` and `._`. In R all of them are
 #' `NA`. The attribute is a list with a vector for each numeric variable (`NULL`
 #' for strings). The vectors are `NA` for values which are not missing and
@@ -71,7 +71,7 @@
 #' set has an index (a sas7bndx file next to it) containing these variables, the
 #' index is used to find the rows, see [sas_index_rows()] for the checks which
 #' are made. Otherwise the variables are read and compared. Cannot be used
-#' together with `select.rows`.
+#' together with `select_rows`.
 #' @return A data frame.
 #' @seealso [write_sas()], [read_cat()], [sas_index()]
 #' @useDynLib readsas, .registration=TRUE
@@ -88,10 +88,10 @@
 #'
 #' # only some variables and rows
 #' fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
-#' read_sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+#' read_sas(fl, select_cols = c("mpg", "hp"), select_rows = 1:5)
 #'
 #' # rows with certain values
-#' read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+#' read_sas(fl, where = list(cyl = 6), select_cols = c("mpg", "cyl"))
 #'
 #' # value labels from a format catalog are returned as factors
 #' tmp <- tempfile(fileext = ".sas7bdat")
@@ -108,10 +108,10 @@
 #'
 #' @export
 read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
-                     select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
+                     select_rows = NULL, select_cols = NULL, remove_deleted = TRUE,
                      rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
                      catalog = NULL, password = NULL, where = NULL,
-                     missing.type = FALSE) {
+                     missing_type = FALSE) {
 
   check_flag(debug, "debug")
 
@@ -131,55 +131,55 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
 
   if (!is.null(where)) {
-    if (!is.null(select.rows)) stop("use either select.rows or where")
-    select.rows <- lookup_rows(filepath, where, NULL, scan = TRUE, debug = debug)
-    if (!length(select.rows)) select.rows <- 0
+    if (!is.null(select_rows)) stop("use either select_rows or where")
+    select_rows <- lookup_rows(filepath, where, NULL, scan = TRUE, debug = debug)
+    if (!length(select_rows)) select_rows <- 0
   }
 
   # some select.row checks
-  if (!is.null(select.rows)) {
+  if (!is.null(select_rows)) {
 
     # check that it is a numeric
-    if (!is.numeric(select.rows)) {
-      stop("select.rows must be of type numeric")
+    if (!is.numeric(select_rows)) {
+      stop("select_rows must be of type numeric")
     } else {
-      if (anyNA(select.rows)) stop("select.rows must not be missing")
-      if (any(select.rows < 0)) stop("select.rows must be >= 0")
+      if (anyNA(select_rows)) stop("select_rows must not be missing")
+      if (any(select_rows < 0)) stop("select_rows must be >= 0")
 
       # rows are passed as integers, larger ones do not exist
-      select.rows <- sort(pmin(trunc(select.rows), .Machine$integer.max) - 1)
+      select_rows <- sort(pmin(trunc(select_rows), .Machine$integer.max) - 1)
       # a row is returned once. Two zeros read the whole header, see sas_index()
-      select.rows <- select.rows[!duplicated(select.rows) | select.rows < 0]
+      select_rows <- select_rows[!duplicated(select_rows) | select_rows < 0]
     }
 
   }
 
-  if (!is.null(select.cols)) {
-    if (!is.numeric(select.cols) && !is.character(select.cols))
-      stop("select.cols must be of type character or numeric")
+  if (!is.null(select_cols)) {
+    if (!is.numeric(select_cols) && !is.character(select_cols))
+      stop("select_cols must be of type character or numeric")
 
     # no rows are read, only the names of the variables as stored in the file
     header <- readsas(filepath, FALSE, -1L, NULL, FALSE, FALSE, numeric(0))
     variables <- names(header)
 
-    if (is.numeric(select.cols)) {
-      select.cols <- variables[select.cols]
-      if (anyNA(select.cols)) stop("select.cols is out of range")
+    if (is.numeric(select_cols)) {
+      select_cols <- variables[select_cols]
+      if (anyNA(select_cols)) stop("select_cols is out of range")
     } else {
       # names are given as returned, converted to UTF-8
       shown <- variables
       header_encoding <- attr(header, "encoding")
       if (recode && length(variables) && nzchar(header_encoding))
         shown <- tryCatch(to_utf8(variables, header_encoding), error = function(e) variables)
-      pos <- match(enc2utf8(select.cols), enc2utf8(shown))
+      pos <- match(enc2utf8(select_cols), enc2utf8(shown))
       if (anyNA(pos))
-        warning("unknown variables in select.cols: ", paste(select.cols[is.na(pos)], collapse = ", "))
-      select.cols <- variables[pos[!is.na(pos)]]
+        warning("unknown variables in select_cols: ", paste(select_cols[is.na(pos)], collapse = ", "))
+      select_cols <- variables[pos[!is.na(pos)]]
     }
   }
 
-  data <- readsas(filepath, debug, select.rows, select.cols, empty_to_na,
-                  convert, numeric(0), recode, missing.type)
+  data <- readsas(filepath, debug, select_rows, select_cols, empty_to_na,
+                  convert, numeric(0), recode, missing_type)
 
   missing_types <- attr(data, "mtype")
   attr(data, "mtype") <- NULL
@@ -191,7 +191,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   # only if a row was returned
   # row.names<- checks for duplicates, this takes long for large data
-  if (is.null(select.rows)) {
+  if (is.null(select_rows)) {
     attr(data, "row.names") <- .set_row_names(length(row_names))
   } else if (nrow(data)) {
     row.names(data) <- row_names
@@ -352,7 +352,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     sel <- row_names
     # a selection contains only some of the deleted rows
-    all_rows <- is.null(select.rows)
+    all_rows <- is.null(select_rows)
     del_rows <- attr(data, "deleted_rows")
 
     val <- attr(data, "valid")[sel]
@@ -390,7 +390,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       warning("file indicated no deleted rows, but some were found")
   }
 
-  if (missing.type) {
+  if (missing_type) {
     names(missing_types) <- names(data)
     attr(data, "missing") <- missing_types
   }
@@ -477,10 +477,22 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
 #' @rdname read_sas
 #' @aliases read.sas
-#' @description `read.sas()` is the same function as `read_sas()`.
+#' @description `read.sas()` is the older name of `read_sas()`. It takes the
+#' arguments `select.rows`, `select.cols` and `missing.type` in their older
+#' spelling.
 #' @usage NULL
 #' @export
-read.sas <- read_sas
+read.sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
+                     select.rows = NULL, select.cols = NULL, remove_deleted = TRUE,
+                     rownames = FALSE, empty_to_na = FALSE, convert = FALSE,
+                     catalog = NULL, password = NULL, where = NULL,
+                     missing.type = FALSE) {
+  read_sas(file, debug = debug, convert_dates = convert_dates, recode = recode,
+           select_rows = select.rows, select_cols = select.cols,
+           remove_deleted = remove_deleted, rownames = rownames,
+           empty_to_na = empty_to_na, convert = convert, catalog = catalog,
+           password = password, where = where, missing_type = missing.type)
+}
 
 #' Convert SAS dates and times
 #'

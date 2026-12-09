@@ -1148,7 +1148,7 @@ test_that("sequential files are written", {
   raw_file <- readBin(tmp, "raw", file.size(tmp))
   writeBin(c(raw_file, raw(131072)), tmp)
   expect_equal(read_sas(tmp), got)
-  expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+  expect_equal(read_sas(tmp, select_rows = n), big[n, ], ignore_attr = TRUE)
   # a file cut within the rows, with a page count of 0 as SAS writes it into a stream
   cut <- raw_file[seq_len(131072 * 3 + 1000)]
   cut[209:216] <- as.raw(0)
@@ -1204,7 +1204,7 @@ test_that("missing values keep their kind on Linux and Windows", {
         expect_true(any(found))
       }
 
-      got <- read_sas(fl, convert = TRUE, missing.type = TRUE)
+      got <- read_sas(fl, convert = TRUE, missing_type = TRUE)
       expect_equal(got$x, c(1, NA, Inf, -Inf, NA, NA))
       expect_equal(attr(got, "missing")$x, c(NA, 0L, NA, NA, 1L, 27L))
     }
@@ -1217,7 +1217,7 @@ test_that("missing values keep their kind on Linux and Windows", {
   fil <- tempfile(fileext = ".sas7bdat")
   on.exit(unlink(fil), add = TRUE)
   write_sas(short, fil)
-  got <- read_sas(fil, missing.type = TRUE)
+  got <- read_sas(fil, missing_type = TRUE)
   expect_equal(attr(got, "missing")$x, c(NA, 0L, 9L, 13L, 1L, 27L))
 })
 
@@ -1242,7 +1242,7 @@ test_that("data sets of Windows are written", {
       expect_equal(attr(got, "compression"), c("", "SASYZCRL", "SASYZCR2")[compress + 1])
       expect_equal(attr(got, "labels"), labels)
       expect_equal(got, dat, ignore_attr = TRUE)
-      expect_equal(read_sas(tmp, select.rows = n), dat[n, ], ignore_attr = TRUE)
+      expect_equal(read_sas(tmp, select_rows = n), dat[n, ], ignore_attr = TRUE)
     }
   }
 
@@ -1278,7 +1278,7 @@ test_that("big endian files are written", {
       expect_equal(attr(got, "labels"), labels)
       expect_equal(attr(got, "dataset_label"), "big endian")
       expect_equal(got, dat, ignore_attr = TRUE)
-      expect_equal(read_sas(files[i], select.rows = n), dat[n, ], ignore_attr = TRUE)
+      expect_equal(read_sas(files[i], select_rows = n), dat[n, ], ignore_attr = TRUE)
       # the number of rows in the row size subheader has 8 bytes, also in 32 bit files
       if (i < 4) {
         raw_file <- readBin(files[i], "raw", file.size(files[i]))
@@ -1324,7 +1324,7 @@ test_that("big endian files are written", {
     found <- vapply(seq_len(length(raw_file) - 7L), function(i) identical(raw_file[i:(i + 7L)], value), NA)
     expect_true(any(found))
   }
-  got <- read_sas(tmp, convert = TRUE, missing.type = TRUE)
+  got <- read_sas(tmp, convert = TRUE, missing_type = TRUE)
   expect_equal(got$x, c(NA, Inf, -Inf, NA))
   expect_equal(attr(got, "missing")$x, c(0L, NA, NA, 1L))
 
@@ -1388,7 +1388,7 @@ test_that("sequential files of 32 bit SAS and of Windows are written", {
     got <- read_sas(tmp)
     expect_equal(got, big, ignore_attr = TRUE)
     expect_equal(attr(got, "dataset_label"), "several blocks")
-    expect_equal(read_sas(tmp, select.rows = n), big[n, ], ignore_attr = TRUE)
+    expect_equal(read_sas(tmp, select_rows = n), big[n, ], ignore_attr = TRUE)
   }
 })
 

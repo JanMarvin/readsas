@@ -2529,7 +2529,7 @@ Rcpp::List readsas(const char * filePath,
 
     // all rows must be available, the selection is sorted
     if (selectrows.size() > 0 && selectrows[selectrows.size() - 1] >= n)
-      Rcpp::warning("row > %d selected. Reducing select.rows", n);
+      Rcpp::warning("row > %d selected. Reducing select_rows", n);
 
     if (!any_keepr(selectrows, -1)) {
       int32_t const nrows = static_cast<int32_t>(n);

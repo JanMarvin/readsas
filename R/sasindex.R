@@ -2,7 +2,7 @@
 #'
 #' @description `sas_index()` lists the indexes of a data set.
 #' `sas_index_rows()` looks up values in such an index and returns the numbers
-#' of the matching rows, to be passed to `select.rows` of [read_sas()]. The data
+#' of the matching rows, to be passed to `select_rows` of [read_sas()]. The data
 #' set does not have to be read to find them. The index is taken from the file
 #' with the name of the data set and the extension `.sas7bndx`. Only indexes of
 #' 64 bit Linux or Unix files are supported, as written by SAS or [write_sas()].
@@ -35,7 +35,7 @@
 #' sas_index(tmp)
 #' rows <- sas_index_rows(tmp, list(id = 3))
 #' rows
-#' read_sas(tmp, select.rows = rows)
+#' read_sas(tmp, select_rows = rows)
 #'
 #' # the same, with where
 #' read_sas(tmp, where = list(grp = "a", id = 8))
@@ -53,7 +53,7 @@ sas_index <- function(file, password = NULL, debug = FALSE) {
     stop("there is no index file ", indexpath)
 
   # no rows are read, the index declarations are still returned
-  header <- read_sas(filepath, select.rows = c(0, 0), password = password)
+  header <- read_sas(filepath, select_rows = c(0, 0), password = password)
   variables <- names(header)
   declared <- attr(header, "indexes")
   indexes <- readsasndx(indexpath, debug)
@@ -92,7 +92,7 @@ lookup_rows <- function(filepath, keys, password, scan, debug = FALSE) {
   if (!named || length(unique(lengths(keys))) != 1)
     stop("keys must be a named list or data frame with values of equal length")
 
-  header <- read_sas(filepath, select.rows = 0, password = password)
+  header <- read_sas(filepath, select_rows = 0, password = password)
   variables <- names(header)
   encoding <- attr(header, "encoding")
 
@@ -163,7 +163,7 @@ lookup_rows <- function(filepath, keys, password, scan, debug = FALSE) {
     rids <- readsasndx_rids(indexpath, index$tree, sum(index$widths), offsets, widths, types, encoded,
                             debug)
 
-    # the first value of select.rows reads no rows, only the rows of the records are located.
+    # the first value of select_rows reads no rows, only the rows of the records are located.
     # Without records a single -1 would read only up to the column descriptions, but the
     # checks below need the declaration of the index, which can be on a later page
     no_rows <- if (length(rids)) -1L else c(-1L, -1L)
@@ -200,7 +200,7 @@ lookup_rows <- function(filepath, keys, password, scan, debug = FALSE) {
   if (!is.null(rows))
     return(rows)
 
-  data <- read_sas(filepath, select.cols = names(keys), convert_dates = FALSE)
+  data <- read_sas(filepath, select_cols = names(keys), convert_dates = FALSE)
 
   # number the distinct values per variable and combine the numbers of all
   # variables to one code per row, missing values stay missing

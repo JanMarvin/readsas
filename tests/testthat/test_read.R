@@ -524,10 +524,17 @@ test_that("where scans do not mix up neighboring combinations", {
 })
 
 test_that("dotted names are the same functions", {
-  expect_identical(read.sas, read_sas)
   expect_identical(read.cat, read_cat)
   expect_identical(write.sas, write_sas)
   expect_identical(write.cat, write_cat)
+})
+
+test_that("read.sas takes the older argument names", {
+
+  fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
+  exp <- read_sas(fl, select_rows = 2:4, select_cols = c("mpg", "hp"), missing_type = TRUE)
+  got <- read.sas(fl, select.rows = 2:4, select.cols = c("mpg", "hp"), missing.type = TRUE)
+  expect_identical(got, exp)
 })
 
 test_that("sequential files are read", {
@@ -543,9 +550,9 @@ test_that("sequential files are read", {
   names(indexes) <- ""
   expect_identical(attr(dat, "indexes"), indexes)
 
-  sel <- read_sas(fl, select.rows = c(1, 19), select.cols = c("Name", "Weight"))
+  sel <- read_sas(fl, select_rows = c(1, 19), select_cols = c("Name", "Weight"))
   expect_equal(sel, dat[c(1, 19), c("Name", "Weight")], ignore_attr = TRUE)
-  expect_equal(nrow(read_sas(fl, select.rows = 0)), 0)
+  expect_equal(nrow(read_sas(fl, select_rows = 0)), 0)
 
   got <- read_sas(fl, where = list(Age = 12, Sex = "M"))
   expect_equal(got$Name, c("James", "John", "Robert"))

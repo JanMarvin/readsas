@@ -10,8 +10,8 @@ read_sas(
   debug = FALSE,
   convert_dates = TRUE,
   recode = TRUE,
-  select.rows = NULL,
-  select.cols = NULL,
+  select_rows = NULL,
+  select_cols = NULL,
   remove_deleted = TRUE,
   rownames = FALSE,
   empty_to_na = FALSE,
@@ -19,7 +19,7 @@ read_sas(
   catalog = NULL,
   password = NULL,
   where = NULL,
-  missing.type = FALSE
+  missing_type = FALSE
 )
 }
 \arguments{
@@ -36,13 +36,13 @@ are converted, see details}
 \item{recode}{if \code{TRUE} strings are converted to UTF-8, using the encoding
 stored in the file}
 
-\item{select.rows}{integer vector of the rows to read. The rows are returned
+\item{select_rows}{integer vector of the rows to read. The rows are returned
 sorted and once, even if they are selected twice. If \code{0} is included, no rows
 are returned (only the structure of the data set). Rows are counted as stored
 in the file. In uncompressed files this includes rows marked as deleted, in
 compressed files it does not.}
 
-\item{select.cols}{character vector of names or integer vector of positions
+\item{select_cols}{character vector of names or integer vector of positions
 of the variables to read. They are returned in the order of the file. Names
 which are not found give a warning.}
 
@@ -73,9 +73,9 @@ combination of values, \code{NA} finds all kinds of missing values. If the data
 set has an index (a sas7bndx file next to it) containing these variables, the
 index is used to find the rows, see \code{\link[=sas_index_rows]{sas_index_rows()}} for the checks which
 are made. Otherwise the variables are read and compared. Cannot be used
-together with \code{select.rows}.}
+together with \code{select_rows}.}
 
-\item{missing.type}{if \code{TRUE} the attribute \code{missing} is added. SAS knows 28
+\item{missing_type}{if \code{TRUE} the attribute \code{missing} is added. SAS knows 28
 kinds of missing values: \code{.}, \code{.A} to \code{.Z} and \code{._}. In R all of them are
 \code{NA}. The attribute is a list with a vector for each numeric variable (\code{NULL}
 for strings). The vectors are \code{NA} for values which are not missing and
@@ -93,7 +93,9 @@ supported, with and without compression. \code{file} can be the path to a file o
 a URL. Files of the sequential (tape) engines are read as well, such as the
 members of a \code{V9TAPE} library (\code{.sas7sdat}).
 
-\code{read.sas()} is the same function as \code{read_sas()}.
+\code{read.sas()} is the older name of \code{read_sas()}. It takes the
+arguments \code{select.rows}, \code{select.cols} and \code{missing.type} in their older
+spelling.
 }
 \details{
 Variables with a date, datetime or time format are converted to
@@ -127,10 +129,10 @@ attr(cars, "formats")
 
 # only some variables and rows
 fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
-read_sas(fl, select.cols = c("mpg", "hp"), select.rows = 1:5)
+read_sas(fl, select_cols = c("mpg", "hp"), select_rows = 1:5)
 
 # rows with certain values
-read_sas(fl, where = list(cyl = 6), select.cols = c("mpg", "cyl"))
+read_sas(fl, where = list(cyl = 6), select_cols = c("mpg", "cyl"))
 
 # value labels from a format catalog are returned as factors
 tmp <- tempfile(fileext = ".sas7bdat")
