@@ -32,16 +32,16 @@ readsas <- function(filePath, debug, selectrows_, selectcols_, empty_to_na, conv
     .Call(`_readsas_readsas`, filePath, debug, selectrows_, selectcols_, empty_to_na, convert, rids, recode, keep_missing)
 }
 
-readsas7bcat <- function(filePath) {
-    .Call(`_readsas_readsas7bcat`, filePath)
+readsas7bcat <- function(filePath, debug) {
+    .Call(`_readsas_readsas7bcat`, filePath, debug)
 }
 
-readsasndx <- function(filePath) {
-    .Call(`_readsas_readsasndx`, filePath)
+readsasndx <- function(filePath, debug) {
+    .Call(`_readsas_readsasndx`, filePath, debug)
 }
 
-readsasndx_rids <- function(filePath, tree, keylen, offsets, widths, types, values) {
-    .Call(`_readsas_readsasndx_rids`, filePath, tree, keylen, offsets, widths, types, values)
+readsasndx_rids <- function(filePath, tree, keylen, offsets, widths, types, values, debug) {
+    .Call(`_readsas_readsasndx_rids`, filePath, tree, keylen, offsets, widths, types, values, debug)
 }
 
 #' @keywords internal

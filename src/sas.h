@@ -11,6 +11,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
@@ -110,6 +111,54 @@ inline std::string int_to_hex (T val) {
   stream << std::hex << val;
   std::string res( stream.str() );
   return (res);
+}
+
+// For the debug output: a SAS datetime, seconds since 1960-01-01, as text. The date
+// follows from the days with the civil calendar algorithm described by Howard Hinnant
+inline std::string sas_datetime(double secs) {
+  if (!std::isfinite(secs) || std::fabs(secs) > 1e14)
+    return tfm::format("%g", secs);
+  double const day = std::floor(secs / 86400.0);
+  int64_t const sod = static_cast<int64_t>(secs - day * 86400.0);
+  // days since 0000-03-01, 1960-01-01 is day 715815
+  int64_t const days = static_cast<int64_t>(day) + 715815;
+  int64_t const era = (days >= 0 ? days : days - 146096) / 146097;
+  int64_t const doe = days - era * 146097;
+  int64_t const yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  int64_t const doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  int64_t const mp = (5 * doy + 2) / 153;
+  int64_t const d = doy - (153 * mp + 2) / 5 + 1;
+  int64_t const m = mp < 10 ? mp + 3 : mp - 9;
+  int64_t const y = yoe + era * 400 + (m <= 2 ? 1 : 0);
+  return tfm::format("%04d-%02d-%02d %02d:%02d:%02d", y, m, d, sod / 3600, sod / 60 % 60, sod % 60);
+}
+
+// For the debug output: bytes as hex, e.g. "c2 ea 81 60"
+inline std::string hex_bytes(const std::string& bytes) {
+  std::string out;
+  for (size_t i = 0; i < bytes.size(); ++i)
+    out += tfm::format(i ? " %02x" : "%02x", static_cast<unsigned int>(static_cast<unsigned char>(bytes[i])));
+  return out;
+}
+
+// For the debug output: a string with control bytes, e.g. nul, written as \xNN
+inline std::string printable(const std::string& x) {
+  std::string out;
+  for (size_t i = 0; i < x.size(); ++i) {
+    unsigned char const c = static_cast<unsigned char>(x[i]);
+    if (c < 0x20 || c == 0x7f)
+      out += tfm::format("\\x%02x", static_cast<unsigned int>(c));
+    else
+      out += x[i];
+  }
+  return out;
+}
+
+// For the debug output: a format as written in SAS, e.g. BEST12. or DATETIME22.3
+inline std::string format_text(const std::string& name, int64_t width, int64_t decimals) {
+  if (name.empty() && width == 0 && decimals == 0) return std::string();
+  return printable(name) + (width > 0 ? std::to_string(width) : "") + "." +
+    (decimals > 0 ? std::to_string(decimals) : "");
 }
 
 // column list: the upper case name in blocks of 4 bytes combined with xor. SAS

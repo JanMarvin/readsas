@@ -25,7 +25,10 @@ read_sas(
 \arguments{
 \item{file}{path to a sas7bdat file or a URL}
 
-\item{debug}{print debug information}
+\item{debug}{if \code{TRUE} what is found in the file is printed: the header, the
+pages and their subheaders, the columns and the number of rows. This helps to
+find out why a file cannot be read. It is printed as it is read, the last
+lines show where reading stopped.}
 
 \item{convert_dates}{if \code{TRUE} variables with a date, datetime or time format
 are converted, see details}

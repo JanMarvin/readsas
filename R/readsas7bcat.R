@@ -45,6 +45,7 @@
 #' @param file path to a sas7bcat file or a URL
 #' @param encoding encoding of the strings, used if the catalog does not record
 #' one. By default such strings are returned as stored.
+#' @param debug print what is found in the file, see [read_sas()]
 #' @param x a catalog returned by `read_cat()`
 #' @param ... not used
 #' @return A list of class `sas7bcat`, see details.
@@ -64,14 +65,16 @@
 #' attr(fmts, "informats")$NINF
 #'
 #' @export
-read_cat <- function(file, encoding = NULL) {
+read_cat <- function(file, encoding = NULL, debug = FALSE) {
+
+  check_flag(debug, "debug")
 
   # a URL is downloaded
   input <- get.filepath(file)
   filepath <- input$path
   if (input$temporary) on.exit(unlink(filepath))
 
-  parsed <- readsas7bcat(filepath)
+  parsed <- readsas7bcat(filepath, debug)
 
   file_encoding <- sas_encoding(attr(parsed, "encoding"))
   if (file_encoding != "")

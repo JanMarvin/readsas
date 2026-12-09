@@ -27,7 +27,10 @@
 #' Pass it as `catalog` to get factors, see [read_cat()].
 #'
 #' @param file path to a sas7bdat file or a URL
-#' @param debug print debug information
+#' @param debug if `TRUE` what is found in the file is printed: the header, the
+#' pages and their subheaders, the columns and the number of rows. This helps to
+#' find out why a file cannot be read. It is printed as it is read, the last
+#' lines show where reading stopped.
 #' @param convert_dates if `TRUE` variables with a date, datetime or time format
 #' are converted, see details
 #' @param recode if `TRUE` strings are converted to UTF-8, using the encoding
@@ -110,6 +113,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
                      catalog = NULL, password = NULL, where = NULL,
                      missing.type = FALSE) {
 
+  check_flag(debug, "debug")
+
   # a URL is downloaded
   input <- get.filepath(file)
   filepath <- input$path
@@ -127,7 +132,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (!is.null(where)) {
     if (!is.null(select.rows)) stop("use either select.rows or where")
-    select.rows <- lookup_rows(filepath, where, NULL, scan = TRUE)
+    select.rows <- lookup_rows(filepath, where, NULL, scan = TRUE, debug = debug)
     if (!length(select.rows)) select.rows <- 0
   }
 
@@ -405,7 +410,7 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     # catalogs without an encoding use the one of the data file
     if (is.character(catalog))
-      catalog <- read_cat(catalog, encoding = if (recode) encoding)
+      catalog <- read_cat(catalog, encoding = if (recode) encoding, debug = debug)
 
     catalog_formats <- toupper(attr(data, "formats"))
 

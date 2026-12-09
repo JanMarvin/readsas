@@ -5,14 +5,16 @@
 \alias{sas_index_rows}
 \title{Use the index of a data set}
 \usage{
-sas_index(file, password = NULL)
+sas_index(file, password = NULL, debug = FALSE)
 
-sas_index_rows(file, keys, password = NULL)
+sas_index_rows(file, keys, password = NULL, debug = FALSE)
 }
 \arguments{
 \item{file}{the sas7bdat file}
 
 \item{password}{the password of a protected data set, see \code{\link[=read_sas]{read_sas()}}}
+
+\item{debug}{print what is found in the index file, see \code{\link[=read_sas]{read_sas()}}}
 
 \item{keys}{a named list or data frame of the values to look up. The names
 are variables of one index. Each position or row is one combination of

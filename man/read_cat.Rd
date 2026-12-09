@@ -6,7 +6,7 @@
 \alias{print.sas7bcat}
 \title{Read a SAS format catalog}
 \usage{
-read_cat(file, encoding = NULL)
+read_cat(file, encoding = NULL, debug = FALSE)
 
 \method{print}{sas7bcat}(x, ...)
 }
@@ -15,6 +15,8 @@ read_cat(file, encoding = NULL)
 
 \item{encoding}{encoding of the strings, used if the catalog does not record
 one. By default such strings are returned as stored.}
+
+\item{debug}{print what is found in the file, see \code{\link[=read_sas]{read_sas()}}}
 
 \item{x}{a catalog returned by \code{read_cat()}}
 
