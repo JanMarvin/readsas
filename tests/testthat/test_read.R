@@ -624,3 +624,17 @@ test_that("variables are selected by their names in UTF-8", {
   expect_warning(got <- read.sas(fl, select.cols = c("b", "nope")), "unknown variables in select.cols: nope")
   expect_identical(names(got), "b")
 })
+
+test_that("selected rows are returned once", {
+
+  fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")
+  ds <- read.sas(fl)
+
+  got <- read.sas(fl, select.rows = c(3, 1, 3))
+  expect_equal(got, ds[c(1, 3), ], ignore_attr = TRUE)
+  expect_identical(rownames(got), c("1", "3"))
+
+  expect_error(read.sas(fl, select.rows = c(1, NA)), "must not be missing")
+  expect_warning(got <- read.sas(fl, select.rows = c(1, 1e10)), "Reducing select.rows")
+  expect_identical(nrow(got), 1L)
+})

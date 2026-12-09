@@ -34,9 +34,10 @@ are converted, see details}
 stored in the file}
 
 \item{select.rows}{integer vector of the rows to read. The rows are returned
-sorted. If \code{0} is included, no rows are returned (only the structure of the
-data set). Rows are counted as stored in the file. In uncompressed files this
-includes rows marked as deleted, in compressed files it does not.}
+sorted and once, even if they are selected twice. If \code{0} is included, no rows
+are returned (only the structure of the data set). Rows are counted as stored
+in the file. In uncompressed files this includes rows marked as deleted, in
+compressed files it does not.}
 
 \item{select.cols}{character vector of names or integer vector of positions
 of the variables to read. They are returned in the order of the file. Names

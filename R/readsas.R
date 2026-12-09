@@ -33,9 +33,10 @@
 #' @param recode if `TRUE` strings are converted to UTF-8, using the encoding
 #' stored in the file
 #' @param select.rows integer vector of the rows to read. The rows are returned
-#' sorted. If `0` is included, no rows are returned (only the structure of the
-#' data set). Rows are counted as stored in the file. In uncompressed files this
-#' includes rows marked as deleted, in compressed files it does not.
+#' sorted and once, even if they are selected twice. If `0` is included, no rows
+#' are returned (only the structure of the data set). Rows are counted as stored
+#' in the file. In uncompressed files this includes rows marked as deleted, in
+#' compressed files it does not.
 #' @param select.cols character vector of names or integer vector of positions
 #' of the variables to read. They are returned in the order of the file. Names
 #' which are not found give a warning.
@@ -147,9 +148,13 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     if (!is.numeric(select.rows)) {
       stop("select.rows must be of type numeric")
     } else {
+      if (anyNA(select.rows)) stop("select.rows must not be missing")
       if (any(select.rows < 0)) stop("select.rows must be >= 0")
 
-      select.rows <- sort(select.rows - 1)
+      # rows are passed as integers, larger ones do not exist
+      select.rows <- sort(pmin(trunc(select.rows), .Machine$integer.max) - 1)
+      # a row is returned once. Two zeros read the whole header, see sas_index()
+      select.rows <- select.rows[!duplicated(select.rows) | select.rows < 0]
     }
 
   }
