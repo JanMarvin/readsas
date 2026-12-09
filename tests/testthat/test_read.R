@@ -296,7 +296,7 @@ test_that("rows and columns of compressed files can be selected", {
 
 test_that("big endian files with truncated numerics", {
 
-  skip_on_cran()
+  skip_online_checks()
 
   url <- "https://github.com/epam/parso/raw/master/src/test/resources/bugs/54-class.sas7bdat"
   fl <- tempfile(fileext = ".sas7bdat")
@@ -324,7 +324,7 @@ test_that("big endian files with truncated numerics", {
 
 test_that("updated and deleted rows in compressed files", {
 
-  skip_on_cran()
+  skip_online_checks()
 
   for (fl in c("0x02", "0x06", "0x09", "0x0d")) {
     url <- sprintf("https://github.com/WizardMac/ReadStat/raw/dev/resources/compression_type_%s.sas7bdat", fl)
