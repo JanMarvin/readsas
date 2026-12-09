@@ -372,7 +372,7 @@ Windows, <code>'!'</code> 31 bit z/OS</td>
 <tr>
 <td>47</td>
 <td>1</td>
-<td>unknown, see below</td>
+<td>a class of multibyte encoding, see below</td>
 </tr>
 <tr>
 <td>50</td>
@@ -449,7 +449,7 @@ href="#bdat_encodings">Encodings</a></td>
 <tr>
 <td>204 + a + il</td>
 <td>4</td>
-<td>unknown, 1 in files SAS writes with <code>OUTREP=</code>, else
+<td>1 if written through CEDA (other representation or encoding), else
 0</td>
 </tr>
 <tr>
@@ -483,9 +483,19 @@ href="#bdat_encodings">Encodings</a></td>
 <td>passwords, see <a href="#bdat_password">Passwords</a></td>
 </tr>
 <tr>
+<td>r + 92</td>
+<td>4</td>
+<td>1 in files written by SAS Explorer, else 0</td>
+</tr>
+<tr>
 <td>r + 104</td>
 <td>4</td>
 <td>page mask, see <a href="#bdat_page">Pages</a></td>
+</tr>
+<tr>
+<td>r + 108</td>
+<td>4</td>
+<td>1 in files with integrity constraints, else 0</td>
 </tr>
 <tr>
 <td>r + 112</td>
@@ -516,12 +526,23 @@ catalog. These are 0.3 to 1.9 microseconds apart, as if the numbers were
 created one after another. The 16 bytes are the same in big and little
 endian files. Bytes 0 to 11 are 0, bytes 28 to 31 are
 <code>18 1f 10 11</code>.</p>
-<p>Byte 47 has the same value as byte 71 in all files seen. It is 20
-(<code>0x14</code>) in files of UTF-8 and of many single byte encodings,
-and 0 in about 90 files of various encodings. The values 16, 12, 10 and
-7 occur only with multibyte encodings: 16 with Big5, GBK and the EUC
-encodings, 12 with ISO-2022, 10 with x-EUC-TW and EUC-KR, 7 with
-IBM1381. Its meaning is unknown, the reader ignores it.</p>
+<p>Byte 47 has the same value as byte 71 in all files seen, and is
+non-zero only in files of SAS 9.4 and later. Its values group the
+multibyte encodings: 7 IBM1381 and IBM949, 10 EUC-TW and EUC-JP, 12
+ISO-2022, 16 the PC and Windows encodings of Chinese, Japanese and
+Korean, EUC-CN and EUC-KR, 20 UTF-8 and GB18030. Single byte encodings
+have 0, or 20 in files written through CEDA, presumably from a UTF-8
+session. Whether it describes the session or the data is not known, the
+reader ignores it.</p>
+<p>Bytes 32 to 51 read as a description of the writing machine, with
+sizes and alignments as log2 in nibbles (2 for 4 bytes, 3 for 8 bytes).
+This is consistent with all files seen, but not confirmed: byte 32 the
+size of a C <code>long</code> (4 bytes on 64 bit Windows, which is why
+its files have <code>il</code> = 4), 33 the sizes of <code>int</code>
+and <code>float</code>, 35 the alignment, 36 the size of a pointer, 50
+the alignment of a <code>double</code> in a struct (2 for 32 bit x86
+Linux, 3 for 32 bit Windows, 0 for VAX), 51 the size of a
+<code>short</code>.</p>
 <p>Bytes 32 to 83 as the writer writes them, the second value for
 <code>il</code> = 4:</p>
 <table>
@@ -717,9 +738,11 @@ encrypted.</p>
 <p>The other bytes of the page header are 0. The page mask is the value
 at r + 104 of the header. Readers do not need it. The writer uses
 <code>0x7F85EBA0</code> in every data set.</p>
-<p>As free bytes the writer writes the page size less the page header,
-the pointers, the rows, ceil(rows / 8) bytes for the bitmap and the
-subheaders of the page.</p>
+<p>The free bytes of a page are the page size less the page header, the
+pointers, the padding before the rows of a mix page, the rows,
+ceil(capacity / 8) bytes for the bitmap and the subheaders of the page.
+The capacity is the number of rows a data page holds (row size L - 42),
+on a mix page the one of the mix page (row size index 15).</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -733,12 +756,16 @@ subheaders of the page.</p>
 </thead>
 <tbody>
 <tr>
-<td>0, 16384</td>
+<td>0</td>
 <td>metadata</td>
 </tr>
 <tr>
+<td>16384</td>
+<td>metadata, seen in files with reuse of free space</td>
+</tr>
+<tr>
 <td>128</td>
-<td>compressed metadata</td>
+<td>compressed metadata with deleted rows</td>
 </tr>
 <tr>
 <td>256</td>
@@ -767,6 +794,8 @@ index</a></td>
 </tr>
 </tbody>
 </table>
+<p>128 is added to the type of a page with deleted rows (128, 384,
+640).</p>
 <p>Pointers are stored from the front, the subheaders from the end of
 the page backwards: the subheader of the first pointer ends at the end
 of the page, the next one ends where it starts, and so on.</p>
@@ -782,10 +811,10 @@ length + 1))) rows; one bit per row is kept free for the bitmap of
 deleted rows. The mix page of the writer holds as many rows as fit the
 same way between the padded end of the pointers and the start of the
 subheaders, at most 65535 - pointers.</p>
-<p>On pages of type 384, 640 and 1024 the bitmap of deleted rows has
-ceil(rows / 8) bytes, one bit per row, the first row in the most
-significant bit of the first byte. A set bit marks a deleted row. The
-bitmap starts at</p>
+<p>On pages of type 384 and 640 the bitmap of deleted rows has ceil(rows
+/ 8) bytes, one bit per row, the first row in the most significant bit
+of the first byte. A set bit marks a deleted row. The bitmap starts
+at</p>
 <pre><code>page start + (40 | 24) + value at 24 | 12 + pad + pointers * 3 il + rows * row length</code></pre>
 <p>with pad = ((40 | 24) + 8 + pointers * 3 il) mod 8.</p>
 <p>Pages of other types hold no rows or metadata for a reader and are
@@ -946,6 +975,10 @@ Subheaders with other signatures are skipped.</p>
 <td><code>FFFFFFFA</code></td>
 <td><a href="#bdat_indexdecl">Index declaration</a></td>
 </tr>
+<tr>
+<td><code>FFFFFFFB</code></td>
+<td>integrity constraints, not read</td>
+</tr>
 </tbody>
 </table>
 <p>With <code>il</code> = 8 the signatures starting with
@@ -1027,11 +1060,12 @@ fails)</td>
 </tr>
 <tr>
 <td>16, 17</td>
-<td>-1</td>
+<td>-1, other values in one file with reuse of free space</td>
 </tr>
 </tbody>
 </table>
-<p>Indexes 3 and 14 are 0 in files of the writer.</p>
+<p>Index 3 is 0. Index 14 is 0, in sorted data sets the update
+cycle.</p>
 <p>Feature level: 205 and 230 (older releases and SAS 8), 240
 uncompressed, 305 compressed, 410 format or informat name longer than 8
 characters, 651 extended observation counter, 685 extended attributes.
@@ -1082,7 +1116,7 @@ without.</p>
 </tr>
 <tr>
 <td>20</td>
-<td>rare, unknown</td>
+<td>seen once, in a file written by PROC MIGRATE</td>
 </tr>
 <tr>
 <td>21</td>
@@ -1189,9 +1223,10 @@ follow its pointers). In uncompressed files the writer writes as last
 row the last page and its block count.</p>
 <p>The text references point into the first text block (see <a
 href="#bdat_text">Column text</a>), with s = 8 if compressed, else 0:
-{0, 8, 4}, the label {0, 36 + s, length} or zeros without a label, {0,
-20 + s, 8}, {0, 12, 8} if compressed else zeros, {0, 12 + s, 8} and {0,
-28 + s, 8}.</p>
+{0, 8, 4}, the label {0, 28 + s + p, length} or zeros without a label,
+{0, 20 + s, 8}, {0, 12, 8} if compressed else zeros, {0, 12 + s, 8} and
+the procedure {0, 28 + s, n}, p being its length n rounded up to 4 (8
+for <code>DATASTEP</code>). Files of SAS 7 differ.</p>
 <p>The last fields are relative to the end of the subheader (length
 L):</p>
 <table>
@@ -1224,16 +1259,26 @@ L):</p>
 <td>longest label in bytes</td>
 </tr>
 <tr>
+<td>L - 52</td>
+<td>6</td>
+<td>sort information: kind (5 or 2), offset (2 or 130), number of
+columns, 16 bit each; 0 if not sorted</td>
+</tr>
+<tr>
 <td>L - 42</td>
 <td>2</td>
-<td>rows per data page, 0 if compressed. Other values without data
-pages</td>
+<td>rows per data page, unsigned, 0 if compressed. Other values without
+data pages</td>
+</tr>
+<tr>
+<td>L - 24</td>
+<td>8</td>
+<td>number of deleted rows, a second copy</td>
 </tr>
 <tr>
 <td>L - 14</td>
 <td>1</td>
-<td>0, 8 in some files of 64 bit Windows servers (SAS 9.4M7),
-unknown</td>
+<td>8 if the data set has integrity constraints, else 0</td>
 </tr>
 <tr>
 <td>L - 13</td>
@@ -1267,13 +1312,13 @@ why).</p>
 <tbody>
 <tr>
 <td>il</td>
-<td>4</td>
-<td>largest length field (at <code>il</code>) of the text
+<td>il</td>
+<td>usually the largest length field (at <code>il</code>) of the text
 subheaders</td>
 </tr>
 <tr>
 <td>2 il</td>
-<td>4</td>
+<td>il</td>
 <td>number of text, name, attribute and list subheaders, plus the
 subheaders of an amended page</td>
 </tr>
@@ -1289,12 +1334,12 @@ subheaders of an amended page</td>
 </tr>
 <tr>
 <td>6 il</td>
-<td>4</td>
+<td>il</td>
 <td>page of the last amended page</td>
 </tr>
 <tr>
 <td>10 il</td>
-<td>4</td>
+<td>il</td>
 <td>free bytes of that page</td>
 </tr>
 <tr>
@@ -1456,8 +1501,10 @@ holds for attributes.</p>
 </tr>
 </tbody>
 </table>
-<p>Flags: 1 simple index, 2 part of a composite index, 8 unique index,
-1024 name of up to 8 bytes, 2048 longer name.</p>
+<p>Flags: 1 simple index, 2 part of a composite index, 4 in files of SAS
+7, 8 unique index, 16 part of an integrity constraint, 512 unknown
+(numeric columns of width 8 only), 1024 name of up to 8 bytes, 2048
+longer name.</p>
 <h2 id="bdat_list">Column list</h2>
 <p>A hash table of the column names. It is absent with a single column.
 SAS uses it to look up variables, a wrong table hides columns.</p>
@@ -1499,7 +1546,8 @@ SAS uses it to look up variables, a wrong table hides columns.</p>
 <tr>
 <td>2 il + 10</td>
 <td>2</td>
-<td>slots, the first prime &gt;= max(columns * 13 / 10, 2)</td>
+<td>slots, usually the first prime &gt;= max(columns * 13 / 10, 2); 3
+and 5 also for 2 and 3 columns</td>
 </tr>
 <tr>
 <td>2 il + 12</td>
@@ -1519,8 +1567,15 @@ SAS uses it to look up variables, a wrong table hides columns.</p>
 </tbody>
 </table>
 <p>The length of the subheader is 50 + 2 slots with <code>il</code> = 8
-and 38 + 2 slots, rounded up to a multiple of 4, with <code>il</code> =
-4 (columns * 13 / 10 in integer division).</p>
+and 38 + 2 slots with <code>il</code> = 4 (columns * 13 / 10 in integer
+division).</p>
+<p>A list longer than a subheader continues in further list subheaders.
+The first one has the layout above and (length - 2 il - 30) / 2 entries.
+A continuation has the length - 4 - 2 il at <code>il</code> (16 bit),
+the free bytes at <code>il</code> + 2 (16 bit), 4 zero bytes, the
+entries from <code>il</code> + 8 and 8 bytes at the end. Joined, every
+column occurs once. The writer leaves out a list that does not fit one
+subheader.</p>
 <p>The hash is the XOR of the upper case name read as 4 byte words in
 the byte order of the file, the last one filled with zeros. Upper case
 means <code>a</code>-<code>z</code> to <code>A</code>-<code>Z</code>,
@@ -1840,7 +1895,7 @@ index first, 3 <code>il</code> + 18 + 2 columns bytes long.</p>
 <tr>
 <td>2 il + 6</td>
 <td>2</td>
-<td>flags: 0x10, 0x12 unique</td>
+<td>flags: 0x10, 0x12 unique, 0x4002 primary key</td>
 </tr>
 <tr>
 <td>2 il + 10</td>
@@ -1880,11 +1935,21 @@ page and position 1 as the last text subheader if there is a text block,
 and the declarations in the slot with signature -6.</p>
 <h2 id="bdat_unknown">Unknown</h2>
 <p>Constant in all files checked, so the meaning could not be derived:
-header bytes 33, 51 and 66 (only 32 bit VAX differs, at 33 and 66), row
-size 744 | 416 and 746 | 418, column list 2 il + 12. Row size flags 12,
-13, 20 and 21 and integer 2 are only partly understood. SAS leaves stray
-memory in unused bytes, e.g. in text subheaders, so two files with equal
-content differ.</p>
+header bytes 66 and 73, row size 744 | 416 and 746 | 418, column list 2
+il + 12, row size flags 12 and 13. Column attribute flag 512 is set only
+on numeric columns of width 8, for reasons not found. Further bytes of
+the row size subheader with <code>il</code> = 8 (472 - 511, 592 - 670,
+784) are set in a few files with varying values.</p>
+<p>Bytes that are 0 in most files may hold leftover memory: SAS leaves
+stray memory in unused bytes, e.g. in text subheaders, page headers and
+the bytes after the type of a pointer, so two files with equal content
+differ.</p>
+<p>Some files come from other programs. A group of them (host
+<code>WIN</code>, release <code>9.0000M0</code> or
+<code>8.0000M0</code>, page mask <code>0x2d57496a</code>, unusual page
+sizes) differs from files of SAS in several fields, e.g. the mix pages
+have no padding. The findings above are from files of SAS; the reader
+reads these files as well.</p>
 <h2 id="bdat_encodings">Encodings</h2>
 <p>Byte 70 of the header and the fourth byte of the first text block
 hold the encoding of names, labels and character data. Codes not listed
@@ -2385,7 +2450,7 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <td>56</td>
 <td>44</td>
 <td>word</td>
-<td>361 or 329, unknown</td>
+<td>position of the directory in the stream, from 1: 361 or 329</td>
 </tr>
 <tr>
 <td>64</td>
@@ -2795,7 +2860,7 @@ bytes, nul padded), at 42 <code>CATALOG</code>, 272 blanks from 52 and
 <tr>
 <td>32</td>
 <td>4</td>
-<td>4096, unknown</td>
+<td>4096, presumably the page size of catalogs on disk</td>
 </tr>
 <tr>
 <td>36</td>
