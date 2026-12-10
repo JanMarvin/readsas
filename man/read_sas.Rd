@@ -143,6 +143,14 @@ option \verb{SORTEDBY=}), \code{nodupkey} and \code{noduprecs} for the options o
 same name, and \code{sortseq} the collating sequence, e.g. \code{"EBCDIC"}, or \code{""} for
 the default.
 
+Integrity constraints of 64 bit little endian files are in the attribute
+\code{constraints}, a list with one list per constraint: \code{name}, \code{type} (\code{"primary key"}, \code{"unique"}, \code{"not null"}, \code{"check"}, \code{"foreign key"}, or \code{"referential"}
+for a foreign key of another data set referring to the primary key),
+\code{columns} and \code{message}. Foreign keys have \code{key}, the name of the primary key
+they refer to, and both have \code{references} (library and member of the other
+data set), \code{path} (of its library), \code{on_delete} and \code{on_update}. The condition
+of a check is not read.
+
 Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as \code{catalog} to get factors, see \code{\link[=read_cat]{read_cat()}}.
 }

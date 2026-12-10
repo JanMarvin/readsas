@@ -31,6 +31,15 @@
 #' same name, and `sortseq` the collating sequence, e.g. `"EBCDIC"`, or `""` for
 #' the default.
 #'
+#' Integrity constraints of 64 bit little endian files are in the attribute
+#' `constraints`, a list with one list per constraint: `name`, `type` (`"primary
+#' key"`, `"unique"`, `"not null"`, `"check"`, `"foreign key"`, or `"referential"`
+#' for a foreign key of another data set referring to the primary key),
+#' `columns` and `message`. Foreign keys have `key`, the name of the primary key
+#' they refer to, and both have `references` (library and member of the other
+#' data set), `path` (of its library), `on_delete` and `on_update`. The condition
+#' of a check is not read.
+#'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
 #'
@@ -221,6 +230,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   sort_sequence <- attr(data, "sort_sequence")
   attr(data, "sortedby") <- attr(data, "sort_flags") <- attr(data, "sort_descending") <- NULL
   attr(data, "sort_sequence") <- NULL
+  constraints <- attr(data, "constraints")
+  attr(data, "constraints") <- NULL
 
   if (rownames) {
     rownames(data) <- data[[1]]
@@ -341,6 +352,12 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
     sortedby <- to_utf8(sortedby, encoding)
 
+    constraints <- lapply(constraints, function(con) {
+      for (field in c("name", "columns", "message", "key", "references", "path"))
+        if (!is.null(con[[field]])) con[[field]] <- to_utf8(con[[field]], encoding)
+      con
+    })
+
   }
 
   if (length(sortedby)) {
@@ -353,6 +370,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       sortseq = sort_sequence
     )
   }
+
+  if (length(constraints)) attr(data, "constraints") <- constraints
 
   indexes <- Filter(function(x) all(x %in% names(data)), indexes)
   if (length(indexes)) attr(data, "indexes") <- indexes

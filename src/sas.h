@@ -104,6 +104,15 @@ struct idxofflen {
   int16_t LEN = 0;
 };
 
+// an integrity constraint, or a foreign key of another data set referring to the
+// primary key (referential)
+struct integrity {
+  std::string type;
+  idxofflen name, message, key, lib, member, path;
+  std::vector<uint16_t> cols;
+  uint16_t on_delete = 0, on_update = 0;
+};
+
 
 template <typename T>
 inline std::string int_to_hex (T val) {

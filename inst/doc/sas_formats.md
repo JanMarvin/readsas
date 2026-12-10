@@ -317,7 +317,7 @@ are skipped.
 | `FFFFFFFE`         | [Column list](#bdat_list)                   |
 | `FFFFFBFE`         | [Format and label](#bdat_format)                 |
 | `FFFFFFFA`         | [Index declaration](#bdat_indexdecl)              |
-| `FFFFFFFB`         | integrity constraints, not read                   |
+| `FFFFFFFB`         | [Integrity constraint](#bdat_ic)                       |
 
 With `il` = 8 the signatures starting with `FFFF` are 64 bit integers with the high
 half `FFFFFFFF`. Row size and column size are the bytes `f7 f7 f7 f7` and
@@ -738,8 +738,9 @@ columns bytes long.
 A simple index has one column and its name is the name of the column. Names of
 composite indexes are in a further text block, in which SAS manages the space:
 {length, free bytes, used bytes, 0} (16 bit each), the names padded to 4 bytes and
-the free area {1, 0, free bytes} (16 bit each). The writer makes it 916 bytes long, or
-just long enough if the amended page would not hold that. It is a text subheader
+the free area {1, free bytes} (32 bit each, as a big endian file of SAS shows). The
+writer makes it 916 bytes long, or just long enough if the amended page would not
+hold that. It is a text subheader
 (signature `FFFFFFFD`) of `il` + length + (12 \| 8) bytes with this block at `il`; its
 block number is the one after the regular text blocks, the offsets of the names count
 from `il` like in other text blocks.
@@ -752,6 +753,37 @@ has the free bytes at 24 \| 12 and block count = number of pointers. The column
 counts subheader refers to it (see [Column counts](#bdat_counts)): page and position
 1 as the last text subheader if there is a text block, and the declarations in the
 slot with signature -6.
+
+
+## Integrity constraint {#bdat_ic}
+
+
+One per constraint, seen in 64 bit little endian files of SAS 9.4 only. The text
+references point to a further text block, like the names of
+[composite indexes](#bdat_indexdecl).
+
+| Offset | Size | Content                                                               |
+|--------|------|-----------------------------------------------------------------------|
+| 8      | 8    | number of columns of the index, 0 for not null and check              |
+| 16     | 6    | text reference of the name                                            |
+| 22     | 6    | text reference of the message, zeros without one                      |
+| 28     | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key |
+| 30     | 2    | length of the data at 40 (not the size of the data of a foreign key)  |
+| 40     |      | data                                                                  |
+
+The data of a primary key or unique constraint are its columns (16 bit, from 1),
+the number of foreign keys of other data sets referring to it (16 bit) and one
+entry of 36 + 2 n bytes for each: on delete, on update, n (16 bit each), text
+references of the name, library, member and path of the library of the other
+data set, 6 bytes (`00 01 00 00 00 00`), n columns. Not null has its column, check a compiled
+`WHERE` clause (232 bytes for `y > 0`) not decoded. A foreign key has on delete and
+on update at 40, text references of the primary key, library, member and path of
+the library of the data set referred to at 44, then 6 zeros and the columns at 74.
+The actions are 1 restrict and 4 set null.
+
+The row size has 8 at L - 14, the columns flag 16 in the
+[column attributes](#bdat_attributes); every constraint but check and not null
+also has an index in the index file.
 
 
 ## Unknown {#bdat_unknown}

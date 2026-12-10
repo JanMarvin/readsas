@@ -305,6 +305,9 @@ Rcpp::List readsas(const char * filePath,
   // columns with both bytes of the sort position set, a layout not seen so far
   int64_t sort_odd = 0;
   std::string sort_sequence;
+  std::vector<integrity> constraints;
+  // integrity constraint subheaders of 32 bit or big endian files, not read
+  int64_t constraints_skipped = 0;
   int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
     addtextoff = 0,
     fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
@@ -1521,6 +1524,9 @@ Rcpp::List readsas(const char * filePath,
         if (sas_hex.compare("fffffffa") == 0 ||
             sas_hex.compare("fffffffffffffffa") == 0)
           sas_offset_table = 11;
+        if (sas_hex.compare("fffffffb") == 0 ||
+            sas_hex.compare("fffffffffffffffb") == 0)
+          sas_offset_table = 12;
 
         // there can be uncompressed rows in the data. metadata of the same length has a known signature
         if (sas_offset_table == 0 && potabs[sc].COMPRESSION == 0 && potabs[sc].SH_TYPE == 1 &&
@@ -1555,6 +1561,7 @@ Rcpp::List readsas(const char * filePath,
               sas_offset_table == 4 ? "column size" : sas_offset_table == 5 ? "column text" :
               sas_offset_table == 6 ? "column names" : sas_offset_table == 7 ? "column attributes" :
               sas_offset_table == 8 ? "column list" : sas_offset_table == 11 ? "index declaration" :
+              sas_offset_table == 12 ? "integrity constraint" :
               "unknown subheader, signature 0x" + sas_hex;
             show_page();
             Rcpp::Rcout << tfm::format("  pointer %d at %d, %d bytes, flags %d/%d: %s\n", sc + 1, pagepos,
@@ -2352,6 +2359,118 @@ Rcpp::List readsas(const char * filePath,
             break;
           }
 
+        case 12:
+          {
+            /* integrity constraint, seen in 64 bit little endian files only: 8
+             * number of columns, 16 text reference of the name, 22 of the message, 28
+             * type, 30 length of the data at 40.
+             *   primary key (8), unique (1): the columns, the number of foreign keys of
+             *     other data sets referring to it, each 36 bytes and its columns: on
+             *     delete, on update, number of columns, text references of the name,
+             *     library, member and path of the library, 6 unknown bytes
+             *   not null (4): the column
+             *   check (2): a compiled where clause, not read
+             *   foreign key (0x110): on delete, on update, text references of the
+             *     primary key, library, member and path of the library of the data set
+             *     referred to, 6 unknown bytes, the columns
+             */
+            if (u64 != 4 || swapit) {
+              ++constraints_skipped;
+              break;
+            }
+            uint64_t const shlen = potabs[sc].SH_LEN;
+            if (shlen < 40)
+              break;
+
+            integrity ic;
+            int64_t ncols = 0;
+            uint16_t type = 0;
+            sas.seekg(static_cast<std::streamoff>(pagepos + 8), sas.beg);
+            ncols = readbin(ncols, sas, swapit);
+            ic.name.IDX = readbin(ic.name.IDX, sas, swapit);
+            ic.name.OFF = readbin(ic.name.OFF, sas, swapit);
+            ic.name.LEN = readbin(ic.name.LEN, sas, swapit);
+            ic.message.IDX = readbin(ic.message.IDX, sas, swapit);
+            ic.message.OFF = readbin(ic.message.OFF, sas, swapit);
+            ic.message.LEN = readbin(ic.message.LEN, sas, swapit);
+            type = readbin(type, sas, swapit);
+            if (ncols < 0 || ncols > 32767)
+              break;
+
+            uint64_t at = 40;
+            if (type == 0x110) {
+              ic.type = "foreign key";
+              at = 74;
+            } else if (type == 8) {
+              ic.type = "primary key";
+            } else if (type == 1) {
+              ic.type = "unique";
+            } else if (type == 4) {
+              ic.type = "not null";
+              ncols = 1;
+            } else if (type == 2) {
+              ic.type = "check";
+              ncols = 0;
+            } else {
+              Rcpp::warning("unknown type %d of an integrity constraint, it is ignored", static_cast<int>(type));
+              break;
+            }
+            if (shlen < at + 2 * static_cast<uint64_t>(ncols))
+              break;
+
+            if (type == 0x110) {
+              sas.seekg(static_cast<std::streamoff>(pagepos + 40), sas.beg);
+              ic.on_delete = readbin(ic.on_delete, sas, swapit);
+              ic.on_update = readbin(ic.on_update, sas, swapit);
+              idxofflen *refs[4] = {&ic.key, &ic.lib, &ic.member, &ic.path};
+              for (idxofflen *ref : refs) {
+                ref->IDX = readbin(ref->IDX, sas, swapit);
+                ref->OFF = readbin(ref->OFF, sas, swapit);
+                ref->LEN = readbin(ref->LEN, sas, swapit);
+              }
+            }
+
+            sas.seekg(static_cast<std::streamoff>(pagepos + at), sas.beg);
+            for (int64_t c = 0; c < ncols; ++c) {
+              uint16_t col = 0;
+              col = readbin(col, sas, swapit);
+              ic.cols.push_back(col);
+            }
+            at += 2 * static_cast<uint64_t>(ncols);
+            constraints.push_back(ic);
+
+            if (type != 8 && type != 1)
+              break;
+
+            uint16_t nref = 0;
+            if (shlen < at + 2)
+              break;
+            nref = readbin(nref, sas, swapit);
+            at += 2;
+            for (uint16_t r = 0; r < nref; ++r) {
+              if (shlen < at + 36)
+                break;
+              integrity fk;
+              fk.type = "referential";
+              uint16_t refcols = 0;
+              fk.on_delete = readbin(fk.on_delete, sas, swapit);
+              fk.on_update = readbin(fk.on_update, sas, swapit);
+              refcols = readbin(refcols, sas, swapit);
+              idxofflen *refs[4] = {&fk.name, &fk.lib, &fk.member, &fk.path};
+              for (idxofflen *ref : refs) {
+                ref->IDX = readbin(ref->IDX, sas, swapit);
+                ref->OFF = readbin(ref->OFF, sas, swapit);
+                ref->LEN = readbin(ref->LEN, sas, swapit);
+              }
+              // the columns are those of the other data set
+              at += 36 + 2 * static_cast<uint64_t>(refcols);
+              sas.seekg(static_cast<std::streamoff>(pagepos + at), sas.beg);
+              constraints.push_back(fk);
+            }
+
+            break;
+          }
+
           // not implemented ----------------------------------------------
         default:
           {
@@ -2482,6 +2601,7 @@ Rcpp::List readsas(const char * filePath,
   std::vector<int> key_pos;
   std::vector<std::string> key_names;
   std::vector<bool> key_desc;
+  std::vector<std::string> file_names;
   // look up every name in the hash table the way it is searched: a negative entry
   // was passed by another name. NA without a table or with names it cannot check
   int name_hash_ok = hash_table.empty() ? NA_LOGICAL : 1;
@@ -2542,6 +2662,8 @@ Rcpp::List readsas(const char * filePath,
 
     if (keepc && (int16_t)varname.size() == cnpois[i].CN_LEN)
       varnames.push_back(varname);
+
+    file_names.push_back(varname);
 
     // key columns of the sort order, whether selected or not
     if ((cnpois[i].sort & 0x7F) != 0) {
@@ -2753,6 +2875,64 @@ Rcpp::List readsas(const char * filePath,
   }
   for (size_t i = 0; i < seq_indexnames.size(); ++i)
     indexnames[static_cast<R_xlen_t>(i)] = seq_indexnames[i];
+
+  // integrity constraints, with the names of their columns, whether selected or not
+  if (constraints_skipped > 0)
+    Rcpp::warning("the integrity constraints are only read from 64 bit little endian files");
+  std::vector<std::string> const actions = {"", "restrict", "", "", "set null"};
+  Rcpp::List integrity_constraints(static_cast<R_xlen_t>(constraints.size()));
+  for (size_t i = 0; i < constraints.size(); ++i) {
+    integrity const &ic = constraints[i];
+    std::string text[6];
+    idxofflen const *refs[6] = {&ic.name, &ic.message, &ic.key, &ic.lib, &ic.member, &ic.path};
+    for (size_t r = 0; r < 6; ++r) {
+      idxofflen const &ref = *refs[r];
+      if (ref.LEN <= 0 || ref.OFF < 0 || ref.IDX < 0 || static_cast<size_t>(ref.IDX) >= varname_pos.size())
+        continue;
+      text[r].resize(static_cast<size_t>(ref.LEN), '\0');
+      sas.seekg(static_cast<std::streamoff>(varname_pos[static_cast<size_t>(ref.IDX)] + static_cast<uint64_t>(ref.OFF)), sas.beg);
+      text[r] = readstring(text[r], sas);
+      text[r].erase(text[r].find_last_not_of(std::string(" \0", 2)) + 1);
+    }
+
+    Rcpp::CharacterVector columns(static_cast<R_xlen_t>(ic.cols.size()));
+    for (size_t c = 0; c < ic.cols.size(); ++c) {
+      if (ic.cols[c] < 1 || ic.cols[c] > file_names.size())
+        Rcpp::stop("invalid column in an integrity constraint");
+      columns[static_cast<R_xlen_t>(c)] = file_names[ic.cols[c] - 1U];
+    }
+
+    Rcpp::List con = Rcpp::List::create(Rcpp::Named("name") = text[0],
+                                        Rcpp::Named("type") = ic.type,
+                                        Rcpp::Named("columns") = columns,
+                                        Rcpp::Named("message") = text[1]);
+    if (ic.type == "foreign key" || ic.type == "referential") {
+      std::string action[2];
+      uint16_t const codes[2] = {ic.on_delete, ic.on_update};
+      for (size_t a = 0; a < 2; ++a) {
+        if (codes[a] < actions.size() && !actions[codes[a]].empty())
+          action[a] = actions[codes[a]];
+        else
+          Rcpp::warning("unknown action %d of the integrity constraint %s", static_cast<int>(codes[a]), text[0]);
+      }
+      if (ic.type == "foreign key")
+        con["key"] = text[2];
+      con["references"] = text[3] + "." + text[4];
+      con["path"] = text[5];
+      con["on_delete"] = action[0].empty() ? Rcpp::CharacterVector::create(NA_STRING) : Rcpp::CharacterVector::create(action[0]);
+      con["on_update"] = action[1].empty() ? Rcpp::CharacterVector::create(NA_STRING) : Rcpp::CharacterVector::create(action[1]);
+    }
+    integrity_constraints[static_cast<R_xlen_t>(i)] = con;
+
+    // #nocov start
+    if (debug) {
+      std::string cols;
+      for (R_xlen_t c = 0; c < columns.size(); ++c)
+        cols += tfm::format("%s%s", c ? ", " : "", printable(Rcpp::as<std::string>(columns[c])));
+      Rcpp::Rcout << tfm::format("integrity constraint %s: %s (%s)\n", printable(text[0]), ic.type, cols);
+    }
+    // #nocov end
+  }
 
   // 2. fill it with data
 
@@ -3139,6 +3319,7 @@ Rcpp::List readsas(const char * filePath,
   df.attr("sort_descending") = sort_descending;
   df.attr("sort_flags") = static_cast<int>(sort_flags);
   df.attr("sort_sequence") = sort_sequence;
+  df.attr("constraints") = integrity_constraints;
   df.attr("obs") = static_cast<double>(n);
   df.attr("update_cycle") = static_cast<double>(update_cycle);
   df.attr("deleted") = deleted;

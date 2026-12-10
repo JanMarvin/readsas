@@ -222,6 +222,7 @@ rows</a></li>
 index</a></li>
 <li><a href="#bdat_indexdecl" id="toc-bdat_indexdecl">Index
 declaration</a></li>
+<li><a href="#bdat_ic" id="toc-bdat_ic">Integrity constraint</a></li>
 <li><a href="#bdat_unknown" id="toc-bdat_unknown">Unknown</a></li>
 <li><a href="#bdat_encodings" id="toc-bdat_encodings">Encodings</a></li>
 </ul></li>
@@ -979,7 +980,7 @@ Subheaders with other signatures are skipped.</p>
 </tr>
 <tr>
 <td><code>FFFFFFFB</code></td>
-<td>integrity constraints, not read</td>
+<td><a href="#bdat_ic">Integrity constraint</a></td>
 </tr>
 </tbody>
 </table>
@@ -1939,13 +1940,13 @@ index first, 3 <code>il</code> + 18 + 2 columns bytes long.</p>
 <p>A simple index has one column and its name is the name of the column.
 Names of composite indexes are in a further text block, in which SAS
 manages the space: {length, free bytes, used bytes, 0} (16 bit each),
-the names padded to 4 bytes and the free area {1, 0, free bytes} (16 bit
-each). The writer makes it 916 bytes long, or just long enough if the
-amended page would not hold that. It is a text subheader (signature
-<code>FFFFFFFD</code>) of <code>il</code> + length + (12 | 8) bytes with
-this block at <code>il</code>; its block number is the one after the
-regular text blocks, the offsets of the names count from <code>il</code>
-like in other text blocks.</p>
+the names padded to 4 bytes and the free area {1, free bytes} (32 bit
+each, as a big endian file of SAS shows). The writer makes it 916 bytes
+long, or just long enough if the amended page would not hold that. It is
+a text subheader (signature <code>FFFFFFFD</code>) of <code>il</code> +
+length + (12 | 8) bytes with this block at <code>il</code>; its block
+number is the one after the regular text blocks, the offsets of the
+names count from <code>il</code> like in other text blocks.</p>
 <p>The writer puts the text block and the declarations on an amended
 page (type 1024) at the end of the file: text block first, then the
 declarations, then a closing pointer whose offset is the end of the
@@ -1955,6 +1956,72 @@ bytes at 24 | 12 and block count = number of pointers. The column counts
 subheader refers to it (see <a href="#bdat_counts">Column counts</a>):
 page and position 1 as the last text subheader if there is a text block,
 and the declarations in the slot with signature -6.</p>
+<h2 id="bdat_ic">Integrity constraint</h2>
+<p>One per constraint, seen in 64 bit little endian files of SAS 9.4
+only. The text references point to a further text block, like the names
+of <a href="#bdat_indexdecl">composite indexes</a>.</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 83%" />
+</colgroup>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8</td>
+<td>8</td>
+<td>number of columns of the index, 0 for not null and check</td>
+</tr>
+<tr>
+<td>16</td>
+<td>6</td>
+<td>text reference of the name</td>
+</tr>
+<tr>
+<td>22</td>
+<td>6</td>
+<td>text reference of the message, zeros without one</td>
+</tr>
+<tr>
+<td>28</td>
+<td>2</td>
+<td>type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign
+key</td>
+</tr>
+<tr>
+<td>30</td>
+<td>2</td>
+<td>length of the data at 40 (not the size of the data of a foreign
+key)</td>
+</tr>
+<tr>
+<td>40</td>
+<td></td>
+<td>data</td>
+</tr>
+</tbody>
+</table>
+<p>The data of a primary key or unique constraint are its columns (16
+bit, from 1), the number of foreign keys of other data sets referring to
+it (16 bit) and one entry of 36 + 2 n bytes for each: on delete, on
+update, n (16 bit each), text references of the name, library, member
+and path of the library of the other data set, 6 bytes
+(<code>00 01 00 00 00 00</code>), n columns. Not null has its column,
+check a compiled <code>WHERE</code> clause (232 bytes for
+<code>y &gt; 0</code>) not decoded. A foreign key has on delete and on
+update at 40, text references of the primary key, library, member and
+path of the library of the data set referred to at 44, then 6 zeros and
+the columns at 74. The actions are 1 restrict and 4 set null.</p>
+<p>The row size has 8 at L - 14, the columns flag 16 in the <a
+href="#bdat_attributes">column attributes</a>; every constraint but
+check and not null also has an index in the index file.</p>
 <h2 id="bdat_unknown">Unknown</h2>
 <p>Constant in all files checked, so the meaning could not be derived:
 header bytes 66 and 73, row size 744 | 416 and 746 | 418, column list 2

@@ -758,7 +758,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
   // indexes are declared on a page of their own at the end of the file. The
   // names of composite indexes are in a further text block, which is a heap:
-  // {length, free bytes, used bytes, 0}, the names, {1, 0, free bytes}
+  // {length, free bytes, used bytes, 0} (16 bit each), the names, {1, free bytes} (32
+  // bit each, as in big endian files of SAS)
   std::vector<std::string> amd;
   std::vector<uint16_t> index_ref(3 * index_columns.size(), 0);
   std::string index_text(8, '\0');
@@ -785,8 +786,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     put<uint16_t>(index_text, 0, static_cast<uint16_t>(length));
     put<uint16_t>(index_text, 2, static_cast<uint16_t>(length - used_text));
     put<uint16_t>(index_text, 4, static_cast<uint16_t>(used_text));
-    put<uint16_t>(index_text, used_text, 1);
-    put<uint16_t>(index_text, used_text + 4, static_cast<uint16_t>(length - used_text));
+    put<uint32_t>(index_text, used_text, 1);
+    put<uint32_t>(index_text, used_text + 4, static_cast<uint32_t>(length - used_text));
     std::string block(il + length + trail, '\0');
     put_il(block, 0, bit32 ? 0xFFFFFFFDU : UINT64_C(0xFFFFFFFFFFFFFFFD));
     block.replace(il, length, index_text);
@@ -1645,7 +1646,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   if (!amd.empty()) {
     std::string page(page_size, '\0');
     put<uint32_t>(page, 0, page_mask ^ static_cast<uint32_t>(amd_page));
-    put<uint32_t>(page, bit32 ? 12 : 24, static_cast<uint32_t>(page_size - amd_used));
+    put_il(page, 3 * il, page_size - amd_used);
     uint16_t const pointers = static_cast<uint16_t>(amd.size() + 1);
     put<uint16_t>(page, page_header - 8, 1024);
     put<uint16_t>(page, page_header - 6, pointers);

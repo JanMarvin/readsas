@@ -743,3 +743,59 @@ test_that("unknown sort information is reported", {
 
   unlink(c(fl, tmp))
 })
+
+test_that("integrity constraints are read", {
+
+  # data sets of SAS with columns x a b c y, compressed with gzip
+  unpack <- function(name) {
+    gz <- file.path(fixtures, paste0(name, ".sas7bdat.gz"))
+    raw <- memDecompress(readBin(gz, "raw", file.size(gz)), type = "gzip")
+    fl <- tempfile(fileext = ".sas7bdat")
+    writeBin(raw, fl)
+    fl
+  }
+
+  fl <- unpack("ic_multi")
+  got <- attr(read_sas(fl), "constraints")
+  expect_identical(vapply(got, `[[`, "", "name"), c("pk", "uq", "nn", "ck"))
+  expect_identical(vapply(got, `[[`, "", "type"), c("primary key", "unique", "not null", "check"))
+  expect_identical(lapply(got, `[[`, "columns"), list("a", "c", "x", character()))
+  # also of columns not selected
+  expect_identical(attr(read_sas(fl, select_cols = "y"), "constraints"), got)
+
+  # an unknown type is ignored, the type of the check at 28 of its subheader
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0x14)), raw, fixed = TRUE)
+  raw[at + 28] <- as.raw(0x40)
+  writeBin(raw, fl)
+  expect_warning(got <- attr(read_sas(fl), "constraints"), "unknown type 64 of an integrity constraint")
+  expect_identical(vapply(got, `[[`, "", "name"), c("pk", "uq", "nn"))
+
+  fl2 <- unpack("ic_msg")
+  got <- attr(read_sas(fl2), "constraints")
+  expect_identical(got, list(list(name = "pk", type = "primary key", columns = "a", message = "a must be unique")))
+
+  # the primary key with the foreign keys of two data sets referring to it
+  fl3 <- unpack("ic_parent")
+  got <- attr(read_sas(fl3), "constraints")
+  expect_identical(vapply(got, `[[`, "", "type"), c("primary key", "referential", "referential"))
+  expect_identical(vapply(got[2:3], `[[`, "", "references"), c("IC.C_CHILD", "IC.C_SETNULL"))
+  expect_identical(vapply(got[2:3], `[[`, "", "on_delete"), c("restrict", "set null"))
+  expect_identical(vapply(got[2:3], `[[`, "", "on_update"), c("restrict", "restrict"))
+
+  fl4 <- unpack("ic_setnull")
+  got <- attr(read_sas(fl4), "constraints")[[1]]
+  expect_identical(got[c("name", "type", "columns", "key", "references", "on_delete", "on_update")],
+                   list(name = "fk", type = "foreign key", columns = "a", key = "pk",
+                        references = "IC.C_PARENT", on_delete = "set null", on_update = "restrict"))
+
+  # an unknown action, on delete at 40 of the subheader of the foreign key
+  raw <- readBin(fl4, "raw", file.size(fl4))
+  at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8)), raw, fixed = TRUE)
+  raw[at + 40] <- as.raw(9)
+  writeBin(raw, fl4)
+  expect_warning(got <- attr(read_sas(fl4), "constraints")[[1]], "unknown action 9 of the integrity constraint fk")
+  expect_identical(got$on_delete, NA_character_)
+
+  unlink(c(fl, fl2, fl3, fl4))
+})
