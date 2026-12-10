@@ -682,3 +682,33 @@ test_that("record references of a damaged index beyond any page are not found", 
   expect_error(sas_index_rows(fl, list(id = 5)), "does not match the data set")
   expect_identical(read.sas(fl, where = list(id = 5))$id, 5)
 })
+
+test_that("the sort order is read", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
+
+  # columns x a b c y, sorted with PROC SORT and the data set option SORTEDBY=
+  got <- read_sas(file.path(fixtures, "sort_ba.sas7bdat"))
+  exp <- list(by = c("b", "a"), descending = c(FALSE, FALSE), validated = TRUE,
+              nodupkey = FALSE, noduprecs = FALSE)
+  expect_identical(attr(got, "sortedby"), exp)
+
+  # the keys are also returned if they are not selected
+  got <- read_sas(file.path(fixtures, "sort_ba.sas7bdat"), select_cols = "x")
+  expect_identical(attr(got, "sortedby")$by, c("b", "a"))
+
+  got <- read_sas(file.path(fixtures, "sort_desc.sas7bdat"))
+  expect_identical(attr(got, "sortedby")$by, "a")
+  expect_true(attr(got, "sortedby")$descending)
+  expect_identical(got$a, 5:1 + 0)
+
+  got <- read_sas(file.path(fixtures, "sort_nodupkey.sas7bdat"))
+  expect_true(attr(got, "sortedby")$nodupkey)
+  expect_false(attr(got, "sortedby")$noduprecs)
+
+  got <- read_sas(file.path(fixtures, "sort_sortedby.sas7bdat"))
+  expect_identical(attr(got, "sortedby")$by, c("a", "b"))
+  expect_false(attr(got, "sortedby")$validated)
+
+  # a data set without a sort order
+  expect_null(attr(read_sas(system.file("extdata", "cars.sas7bdat", package = "readsas")), "sortedby"))
+})

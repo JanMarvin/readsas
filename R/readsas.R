@@ -23,6 +23,13 @@
 #' the file has no such table or a variable name contains characters it cannot
 #' be checked for.
 #'
+#' If the data set is sorted, the attribute `sortedby` is a list: `by` the key
+#' variables in the order of the sort (also those not selected), `descending`
+#' for each key whether it is sorted in descending order, `validated` whether
+#' SAS sorted the data (`FALSE` if the order was only asserted with the data set
+#' option `SORTEDBY=`), and `nodupkey` and `noduprecs` for the options of the
+#' same name.
+#'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
 #'
@@ -206,6 +213,12 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   names(indexes) <- attr(data, "indexnames")[by_number]
   attr(data, "indexes") <- attr(data, "indexnames") <- NULL
 
+  # key columns of the sort order, also if they are not selected
+  sortedby <- attr(data, "sortedby")
+  sort_flags <- attr(data, "sort_flags")
+  sort_descending <- attr(data, "sort_descending")
+  attr(data, "sortedby") <- attr(data, "sort_flags") <- attr(data, "sort_descending") <- NULL
+
   if (rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
@@ -323,6 +336,18 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     indexes <- lapply(indexes, to_utf8, encoding = encoding)
     if (length(indexes)) names(indexes) <- to_utf8(names(indexes), encoding)
 
+    sortedby <- to_utf8(sortedby, encoding)
+
+  }
+
+  if (length(sortedby)) {
+    attr(data, "sortedby") <- list(
+      by = sortedby,
+      descending = sort_descending,
+      validated = bitwAnd(sort_flags, 2L) > 0,
+      nodupkey = bitwAnd(sort_flags, 128L) > 0,
+      noduprecs = bitwAnd(sort_flags, 64L) > 0
+    )
   }
 
   indexes <- Filter(function(x) all(x %in% names(data)), indexes)

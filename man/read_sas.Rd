@@ -135,6 +135,13 @@ are found in the hash table of the names stored in the file. It is \code{NA} if
 the file has no such table or a variable name contains characters it cannot
 be checked for.
 
+If the data set is sorted, the attribute \code{sortedby} is a list: \code{by} the key
+variables in the order of the sort (also those not selected), \code{descending}
+for each key whether it is sorted in descending order, \code{validated} whether
+SAS sorted the data (\code{FALSE} if the order was only asserted with the data set
+option \verb{SORTEDBY=}), and \code{nodupkey} and \code{noduprecs} for the options of the
+same name.
+
 Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as \code{catalog} to get factors, see \code{\link[=read_cat]{read_cat()}}.
 }

@@ -300,6 +300,8 @@ Rcpp::List readsas(const char * filePath,
   int8_t u64 = 0;
   uint8_t encoding = 0;
   uint8_t mixpad = 0;
+  // sort information of the row size subheader: kind, flags and number of key columns
+  uint16_t sort_kind = 0, sort_flags = 0, sort_keys = 0;
   int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
     addtextoff = 0,
     fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
@@ -1705,9 +1707,13 @@ Rcpp::List readsas(const char * filePath,
               cn_maxlen = readbin(cn_maxlen, sas, swapit);
               l_maxlen = readbin(l_maxlen, sas, swapit);
 
-              unk32 = readbin(unk32, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
+              // L - 52: sort information, 0 if not sorted
+              unk16 = readbin(unk16, sas, swapit);
+              sort_kind = readbin(sort_kind, sas, swapit);
+              sort_flags = readbin(sort_flags, sas, swapit);
+              sort_keys = readbin(sort_keys, sas, swapit);
+              unk16 = readbin(unk16, sas, swapit);
+              unk16 = readbin(unk16, sas, swapit);
 
               // 766 / 438: rows per data page, 0 if compressed
               rowsonpg = readbin(rowsonpg, sas, swapit);
@@ -1723,7 +1729,7 @@ Rcpp::List readsas(const char * filePath,
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: 0, 8 in some files of 64 bit Windows servers. 795 / 467: 1 + n,
+              // 794 / 466: 8 with integrity constraints, else 0. 795 / 467: 1 + n,
               // n padding bytes in front of the rows of the mix page
               unk8 = readbin(unk8, sas, swapit);
               mixpad = readbin(mixpad, sas, swapit);
@@ -1860,9 +1866,13 @@ Rcpp::List readsas(const char * filePath,
               cn_maxlen = readbin(cn_maxlen, sas, swapit);
               l_maxlen = readbin(l_maxlen, sas, swapit);
 
-              for (int z = 0; z < 3; ++z) {
-                unk32 = readbin(unk32, sas, swapit);
-              }
+              // L - 52: sort information, 0 if not sorted
+              unk16 = readbin(unk16, sas, swapit);
+              sort_kind = readbin(sort_kind, sas, swapit);
+              sort_flags = readbin(sort_flags, sas, swapit);
+              sort_keys = readbin(sort_keys, sas, swapit);
+              unk16 = readbin(unk16, sas, swapit);
+              unk16 = readbin(unk16, sas, swapit);
 
               // 766 / 438: rows per data page, 0 if compressed
               rowsonpg = readbin(rowsonpg, sas, swapit);
@@ -1878,7 +1888,7 @@ Rcpp::List readsas(const char * filePath,
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: 0, 8 in some files of 64 bit Windows servers. 795 / 467: 1 + n,
+              // 794 / 466: 8 with integrity constraints, else 0. 795 / 467: 1 + n,
               // n padding bytes in front of the rows of the mix page
               unk8 = readbin(unk8, sas, swapit);
               mixpad = readbin(mixpad, sas, swapit);
@@ -1898,6 +1908,8 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::Rcout << tfm::format("    %-28s %d on the first, %d on the second page\n",
                                          "format subheaders", colf_p1, colf_p2);
               Rcpp::Rcout << tfm::format("    %-28s %d\n", "row capacity of mix page", rcmix);
+              Rcpp::Rcout << tfm::format("    %-28s kind %d, flags %d, %d key columns\n", "sort information",
+                                         sort_kind, sort_flags, sort_keys);
               Rcpp::Rcout << tfm::format("    %-28s %d, longest name %d, longest label %d\n",
                                          "column text blocks", sh_num, cn_maxlen, l_maxlen);
               Rcpp::Rcout << tfm::format("    %-28s %d bytes (byte %d = %d, byte %d = %d)\n", "padding of mix page rows",
@@ -2147,7 +2159,7 @@ Rcpp::List readsas(const char * filePath,
 
         case 6:
           {
-            /* Column Name: a text reference and two zero bytes per column */
+            /* Column Name: a text reference and the position in the sort order per column */
 
 
             int16_t lenremain = 0;
@@ -2171,7 +2183,12 @@ Rcpp::List readsas(const char * filePath,
               cnpoi.CN_IDX    = readbin(cnpoi.CN_IDX, sas, swapit);
               cnpoi.CN_OFF    = readbin(cnpoi.CN_OFF, sas, swapit);
               cnpoi.CN_LEN    = readbin(cnpoi.CN_LEN, sas, swapit);
-              cnpoi.zeros     = readbin(cnpoi.zeros,  sas, swapit);
+              // the position of a key column in the sort order, + 128 if descending,
+              // 0 for other columns. It was seen in the first of the two bytes
+              uint8_t sort0 = 0, sort1 = 0;
+              sort0 = readbin(sort0, sas, swapit);
+              sort1 = readbin(sort1, sas, swapit);
+              cnpoi.sort = sort0 != 0 ? sort0 : sort1;
 
               cnpois.push_back( cnpoi );
 
@@ -2445,6 +2462,9 @@ Rcpp::List readsas(const char * filePath,
   std::vector<int64_t> cvec, select;
 
   int64_t selected = 0;
+  std::vector<int> key_pos;
+  std::vector<std::string> key_names;
+  std::vector<bool> key_desc;
   // look up every name in the hash table the way it is searched: a negative entry
   // was passed by another name. NA without a table or with names it cannot check
   int name_hash_ok = hash_table.empty() ? NA_LOGICAL : 1;
@@ -2506,8 +2526,36 @@ Rcpp::List readsas(const char * filePath,
     if (keepc && (int16_t)varname.size() == cnpois[i].CN_LEN)
       varnames.push_back(varname);
 
+    // key columns of the sort order, whether selected or not
+    if ((cnpois[i].sort & 0x7F) != 0) {
+      key_pos.push_back(cnpois[i].sort & 0x7F);
+      key_names.push_back(varname);
+      key_desc.push_back((cnpois[i].sort & 0x80) != 0);
+    }
 
   }
+
+  // the key columns in the order of the sort
+  std::vector<size_t> key_order(key_pos.size());
+  for (size_t i = 0; i < key_order.size(); ++i) key_order[i] = i;
+  std::stable_sort(key_order.begin(), key_order.end(),
+                   [&key_pos](size_t x, size_t y) { return key_pos[x] < key_pos[y]; });
+  Rcpp::CharacterVector sortedby(key_order.size());
+  Rcpp::LogicalVector sort_descending(key_order.size());
+  for (size_t i = 0; i < key_order.size(); ++i) {
+    sortedby[static_cast<R_xlen_t>(i)] = key_names[key_order[i]];
+    sort_descending[static_cast<R_xlen_t>(i)] = key_desc[key_order[i]];
+  }
+
+  // #nocov start
+  if (debug && !key_order.empty()) {
+    std::string keys;
+    for (size_t i = 0; i < key_order.size(); ++i)
+      keys += tfm::format("%s%s%s", i ? ", " : "", key_desc[key_order[i]] ? "DESCENDING " : "",
+                          printable(key_names[key_order[i]]));
+    Rcpp::Rcout << tfm::format("sorted by %s (flags %d)\n", keys, sort_flags);
+  }
+  // #nocov end
 
   // --- begin select rows or cols -----------------------------------
 
@@ -3053,6 +3101,9 @@ Rcpp::List readsas(const char * filePath,
   df.attr("ridrows") = ridrows;
   df.attr("indexes") = indexes;
   df.attr("indexnames") = indexnames;
+  df.attr("sortedby") = sortedby;
+  df.attr("sort_descending") = sort_descending;
+  df.attr("sort_flags") = static_cast<int>(sort_flags);
   df.attr("obs") = static_cast<double>(n);
   df.attr("update_cycle") = static_cast<double>(update_cycle);
   df.attr("deleted") = deleted;

@@ -78,7 +78,7 @@ struct CN_Poi {
   int16_t CN_IDX = 0;
   int16_t CN_OFF = 0;
   int16_t CN_LEN = 0;
-  int16_t zeros  = 0;
+  uint8_t sort   = 0;
 };
 
 struct CN_Att {

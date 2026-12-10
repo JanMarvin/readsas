@@ -424,11 +424,16 @@ The last fields are relative to the end of the subheader (length L):
 | L - 60 | 2    | number of text subheaders, including the one with index names             |
 | L - 58 | 2    | longest column name in bytes                                              |
 | L - 56 | 2    | longest label in bytes                                                    |
-| L - 52 | 6    | sort information: kind (5 or 2), offset (2 or 130), number of columns, 16 bit each; 0 if not sorted |
+| L - 52 | 6    | sort information, 16 bit each, 0 if not sorted: kind (2, 5 in older files), flags, number of key columns |
 | L - 42 | 2    | rows per data page, unsigned, 0 if compressed. Other values without data pages |
 | L - 24 | 8    | number of deleted rows, a second copy                                     |
 | L - 14 | 1    | 8 if the data set has integrity constraints, else 0                       |
 | L - 13 | 1    | 1 + n, n bytes of padding before the rows of the mix page (5 in a compressed 32 bit file of SAS) |
+
+The sort flags are 2 if SAS sorted the data (`PROC SORT`, `ORDER BY` of `PROC SQL`)
+and 1 if the order was only asserted with the data set option `SORTEDBY=`, + 128 with
+`NODUPKEY`, + 64 with `NODUPRECS`. The key columns are marked in the
+[column names](#bdat_names).
 
 Rows per data page are min(65535, 8 (page size - (40 \| 24)) / (8 row length + 1)).
 All other bytes are 0 in files of the writer.
@@ -495,9 +500,11 @@ new text subheader.
 | Offset  | Size  | Content                                                |
 |---------|-------|--------------------------------------------------------|
 | il      | 2     | 8 n + 8                                                |
-| il + 8  | 8 n   | per column a text reference and 2 zero bytes           |
+| il + 8  | 8 n   | per column a text reference, the position in the sort order and a zero byte |
 
-Columns are numbered in the order of the name subheaders and their entries. A
+The position in the sort order is 1 for the first key column, + 128 if it is sorted
+in descending order, and 0 for columns which are not keys. Columns are numbered in
+the order of the name subheaders and their entries. A
 subheader holds as many columns as fit the maximum length; further columns are in
 the next subheader of the same kind. The same holds for attributes.
 
