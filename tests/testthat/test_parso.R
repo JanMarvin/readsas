@@ -1,6 +1,6 @@
 test_that("parso external char tests", {
 
-  skip_online_checks()
+  skip_if_not(dir.exists(parso), "parso is not available")
 
   parso_files <- c(#"charset_aara",
     #"charset_acro",
@@ -32,8 +32,8 @@ test_that("parso external char tests", {
   for (fl in parso_files) {
 
     # message(fl)
-    sas7bdat <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/sas7bdat/%s.sas7bdat", fl)
-    csv      <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/csv/%s.csv", fl)
+    sas7bdat <- file.path(parso, "sas7bdat", paste0(fl, ".sas7bdat"))
+    csv      <- file.path(parso, "csv", paste0(fl, ".csv"))
 
     got <- read.sas(sas7bdat, debug = FALSE)
     exp <- read.csv(csv, na.strings = "NA")
@@ -79,11 +79,11 @@ test_that("stateful encodings are read without warnings", {
 
   # these are converted by stringi
   skip_if_not_installed("stringi")
-  skip_online_checks()
+  skip_if_not(dir.exists(parso), "parso is not available")
 
   for (fl in c("charset_jiso", "charset_kiso", "charset_j932")) {
-    sas7bdat <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/sas7bdat/%s.sas7bdat", fl)
-    csv      <- sprintf("https://github.com/epam/parso/raw/master/src/test/resources/csv/%s.csv", fl)
+    sas7bdat <- file.path(parso, "sas7bdat", paste0(fl, ".sas7bdat"))
+    csv      <- file.path(parso, "csv", paste0(fl, ".csv"))
 
     expect_no_warning(got <- read.sas(sas7bdat))
     expect_equal(got, read.csv(csv, na.strings = "NA"), ignore_attr = TRUE)

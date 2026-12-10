@@ -14,3 +14,6 @@ skip_online_checks <- function() {
     testthat::skip("Offline: DNS lookup failed")
   }
 }
+
+# test files of https://github.com/epam/parso, checked out next to readsas
+parso <- test_path("..", "..", "..", "parso", "src", "test", "resources")

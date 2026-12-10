@@ -300,11 +300,10 @@ test_that("rows and columns of compressed files can be selected", {
 
 test_that("big endian files with truncated numerics", {
 
-  skip_online_checks()
+  skip_if_not(dir.exists(parso), "parso is not available")
 
-  url <- "https://github.com/epam/parso/raw/master/src/test/resources/bugs/54-class.sas7bdat"
   fl <- tempfile(fileext = ".sas7bdat")
-  download.file(url, fl, quiet = TRUE, mode = "wb")
+  file.copy(file.path(parso, "bugs", "54-class.sas7bdat"), fl)
 
   exp <- read.sas(fl)
   # the names are hashed as big endian words
