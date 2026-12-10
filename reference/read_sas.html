@@ -24,7 +24,7 @@ spelling."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/m
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.4</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.5</span>
       </span>
     </div>
 
@@ -219,6 +219,20 @@ one that was read. The attribute <code>name_hash</code> tells whether all variab
 are found in the hash table of the names stored in the file. It is <code>NA</code> if
 the file has no such table or a variable name contains characters it cannot
 be checked for.</p>
+<p>If the data set is sorted, the attribute <code>sortedby</code> is a list: <code>by</code> the key
+variables in the order of the sort (also those not selected), <code>descending</code>
+for each key whether it is sorted in descending order, <code>validated</code> whether
+SAS sorted the data (<code>FALSE</code> if the order was only asserted with the data set
+option <code>SORTEDBY=</code>), <code>nodupkey</code> and <code>noduprecs</code> for the options of the
+same name, and <code>sortseq</code> the collating sequence, e.g. <code>"EBCDIC"</code>, or <code>""</code> for
+the default.</p>
+<p>Integrity constraints of little endian files are in the attribute
+<code>constraints</code>, a list with one list per constraint: <code>name</code>, <code>type</code> (<code>"primary key"</code>, <code>"unique"</code>, <code>"not null"</code>, <code>"check"</code>, <code>"foreign key"</code>, or <code>"referential"</code>
+for a foreign key of another data set referring to the primary key),
+<code>columns</code> and <code>message</code>. Foreign keys have <code>key</code>, the name of the primary key
+they refer to, and both have <code>references</code> (library and member of the other
+data set), <code>path</code> (of its library), <code>on_delete</code> and <code>on_update</code>. The condition
+of a check is not read.</p>
 <p>Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as <code>catalog</code> to get factors, see <code><a href="read_cat.html">read_cat()</a></code>.</p>
     </div>
