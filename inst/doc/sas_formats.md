@@ -1484,8 +1484,46 @@ keys of the child, the whole key for a long list and 0xFF bytes for the last
 child. The entry of an inner page in the level above is its last separator.
 
 
+## 32 bit files {#ndx_32bit}
+
+
+Written by SAS on 64 bit Windows (seen in 7 files): byte 32 of the header is not
+`'3'`, the header has 1024 bytes, a page 4096. Most integers of 8 bytes have 4 and
+the offsets differ. Keys, centiles, lists and separators are as above.
+
+| Directory offset | Size | Content                                |
+|------------------|------|----------------------------------------|
+| 4                | 4    | 1                                      |
+| 12, 16           | 4    | free bytes, used bytes                 |
+| 28, 48           | 4    | number of descriptors, of indexes      |
+| 36, 40, 56       | 4    | page size                              |
+| 44               | 4    | update cycle of the data set           |
+| 88               | 8    | {number of indexes (2), 1 (2), 230 (4)} |
+
+From 96 a descriptor per index, 72 + 8 columns + the bytes of the centiles long:
+
+| Offset | Size         | Content                                              |
+|--------|--------------|------------------------------------------------------|
+| 0, 4   | 4            | distinct keys, rows with all columns missing         |
+| 16     | 8            | 16 bit integers 0, 0x50, 0x28, 0x10                  |
+| 24     | 4            | bytes of the centiles, 21 keys rounded up to 4       |
+| 32     | 4            | depth of the tree                                    |
+| 36     | 4            | number of the index                                  |
+| 40     | 4            | root page                                            |
+| 52     | 14           | 16 bit integers 5 (0 for the two compressed data sets), type, 2 if unique, key length, 8, columns, 21 |
+| 72     | 8 per column | column from 1 (2), width (2), type (4)               |
+| then   |              | centiles                                             |
+
+Tree pages have the next page at 8, the number of the index at 12, flags at 16, 2 at
+18, entries at 20, free bytes at 22, the level at 24 and the offsets from 28. A record
+reference has 8 bytes: page of the data set (4, big endian), record (2, big endian),
+2 bytes of flags, 1 for the two compressed data sets. A child page has 4 bytes.
+
+Centiles at a half are rounded up in these files (50 rows).
+
+
 ## Not covered {#ndx_unknown}
 
 
-Directories larger than a page (keys of several thousand bytes), layouts of
-Windows and 32 bit files.
+Directories larger than a page (keys of several thousand bytes), 64 bit files of
+Windows, 32 bit files of other systems.

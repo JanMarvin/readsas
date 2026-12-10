@@ -253,6 +253,7 @@ format</a></li>
 1)</a></li>
 <li><a href="#ndx_keys" id="toc-ndx_keys">Keys</a></li>
 <li><a href="#ndx_pages" id="toc-ndx_pages">Tree pages</a></li>
+<li><a href="#ndx_32bit" id="toc-ndx_32bit">32 bit files</a></li>
 <li><a href="#ndx_unknown" id="toc-ndx_unknown">Not covered</a></li>
 </ul></li>
 </ul>
@@ -3896,8 +3897,124 @@ separator is the shortest start of the first key of the following page
 which is larger than the keys of the child, the whole key for a long
 list and 0xFF bytes for the last child. The entry of an inner page in
 the level above is its last separator.</p>
+<h2 id="ndx_32bit">32 bit files</h2>
+<p>Written by SAS on 64 bit Windows (seen in 7 files): byte 32 of the
+header is not <code>'3'</code>, the header has 1024 bytes, a page 4096.
+Most integers of 8 bytes have 4 and the offsets differ. Keys, centiles,
+lists and separators are as above.</p>
+<table>
+<thead>
+<tr>
+<th>Directory offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td>4</td>
+<td>1</td>
+</tr>
+<tr>
+<td>12, 16</td>
+<td>4</td>
+<td>free bytes, used bytes</td>
+</tr>
+<tr>
+<td>28, 48</td>
+<td>4</td>
+<td>number of descriptors, of indexes</td>
+</tr>
+<tr>
+<td>36, 40, 56</td>
+<td>4</td>
+<td>page size</td>
+</tr>
+<tr>
+<td>44</td>
+<td>4</td>
+<td>update cycle of the data set</td>
+</tr>
+<tr>
+<td>88</td>
+<td>8</td>
+<td>{number of indexes (2), 1 (2), 230 (4)}</td>
+</tr>
+</tbody>
+</table>
+<p>From 96 a descriptor per index, 72 + 8 columns + the bytes of the
+centiles long:</p>
+<table>
+<colgroup>
+<col style="width: 10%" />
+<col style="width: 18%" />
+<col style="width: 71%" />
+</colgroup>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, 4</td>
+<td>4</td>
+<td>distinct keys, rows with all columns missing</td>
+</tr>
+<tr>
+<td>16</td>
+<td>8</td>
+<td>16 bit integers 0, 0x50, 0x28, 0x10</td>
+</tr>
+<tr>
+<td>24</td>
+<td>4</td>
+<td>bytes of the centiles, 21 keys rounded up to 4</td>
+</tr>
+<tr>
+<td>32</td>
+<td>4</td>
+<td>depth of the tree</td>
+</tr>
+<tr>
+<td>36</td>
+<td>4</td>
+<td>number of the index</td>
+</tr>
+<tr>
+<td>40</td>
+<td>4</td>
+<td>root page</td>
+</tr>
+<tr>
+<td>52</td>
+<td>14</td>
+<td>16 bit integers 5 (0 for the two compressed data sets), type, 2 if
+unique, key length, 8, columns, 21</td>
+</tr>
+<tr>
+<td>72</td>
+<td>8 per column</td>
+<td>column from 1 (2), width (2), type (4)</td>
+</tr>
+<tr>
+<td>then</td>
+<td></td>
+<td>centiles</td>
+</tr>
+</tbody>
+</table>
+<p>Tree pages have the next page at 8, the number of the index at 12,
+flags at 16, 2 at 18, entries at 20, free bytes at 22, the level at 24
+and the offsets from 28. A record reference has 8 bytes: page of the
+data set (4, big endian), record (2, big endian), 2 bytes of flags, 1
+for the two compressed data sets. A child page has 4 bytes.</p>
+<p>Centiles at a half are rounded up in these files (50 rows).</p>
 <h2 id="ndx_unknown">Not covered</h2>
-<p>Directories larger than a page (keys of several thousand bytes),
-layouts of Windows and 32 bit files.</p>
+<p>Directories larger than a page (keys of several thousand bytes), 64
+bit files of Windows, 32 bit files of other systems.</p>
 </body>
 </html>
