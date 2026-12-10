@@ -1283,7 +1283,8 @@ data pages</td>
 <tr>
 <td>L - 14</td>
 <td>1</td>
-<td>8 if the data set has integrity constraints, else 0</td>
+<td><a href="#bdat_ic">integrity constraints</a> of the data set, bits,
+0 without</td>
 </tr>
 <tr>
 <td>L - 13</td>
@@ -1525,7 +1526,7 @@ holds for attributes.</p>
 </tbody>
 </table>
 <p>Flags: 1 simple index, 2 part of a composite index, 4 in files of SAS
-7, 8 unique index, 16 part of an integrity constraint, 512 unknown
+7, 8 unique index, 16 not null or part of the primary key, 512 unknown
 (numeric columns of width 8 only), 1024 name of up to 8 bytes, 2048
 longer name.</p>
 <h2 id="bdat_list">Column list</h2>
@@ -1957,14 +1958,15 @@ subheader refers to it (see <a href="#bdat_counts">Column counts</a>):
 page and position 1 as the last text subheader if there is a text block,
 and the declarations in the slot with signature -6.</p>
 <h2 id="bdat_ic">Integrity constraint</h2>
-<p>One per constraint, seen in 64 bit little endian files of SAS 9.4
-only. The text references point to a further text block, like the names
-of <a href="#bdat_indexdecl">composite indexes</a>.</p>
+<p>One per constraint, seen in little endian files of SAS 9.4 only: 64
+bit, and a primary key in three files of 64 bit Windows with
+<code>il</code> = 4. The text references point to a further text block,
+like the names of <a href="#bdat_indexdecl">composite indexes</a>.</p>
 <table>
 <colgroup>
-<col style="width: 9%" />
-<col style="width: 7%" />
-<col style="width: 83%" />
+<col style="width: 12%" />
+<col style="width: 6%" />
+<col style="width: 80%" />
 </colgroup>
 <thead>
 <tr>
@@ -1975,39 +1977,40 @@ of <a href="#bdat_indexdecl">composite indexes</a>.</p>
 </thead>
 <tbody>
 <tr>
-<td>8</td>
-<td>8</td>
+<td>il</td>
+<td>il</td>
 <td>number of columns of the index, 0 for not null and check</td>
 </tr>
 <tr>
-<td>16</td>
+<td>2 il</td>
 <td>6</td>
 <td>text reference of the name</td>
 </tr>
 <tr>
-<td>22</td>
+<td>2 il + 6</td>
 <td>6</td>
 <td>text reference of the message, zeros without one</td>
 </tr>
 <tr>
-<td>28</td>
+<td>2 il + 12</td>
 <td>2</td>
 <td>type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign
 key</td>
 </tr>
 <tr>
-<td>30</td>
+<td>2 il + 14</td>
 <td>2</td>
-<td>length of the data at 40 (not the size of the data of a foreign
-key)</td>
+<td>length of the data (not the size of the data of a foreign key)</td>
 </tr>
 <tr>
-<td>40</td>
+<td>3 il + 16</td>
 <td></td>
 <td>data</td>
 </tr>
 </tbody>
 </table>
+<p>Offsets inside the data of a foreign key are given for
+<code>il</code> = 8.</p>
 <p>The data of a primary key or unique constraint are its columns (16
 bit, from 1), the number of foreign keys of other data sets referring to
 it (16 bit) and one entry of 36 + 2 n bytes for each: on delete, on
@@ -2019,9 +2022,13 @@ check a compiled <code>WHERE</code> clause (232 bytes for
 update at 40, text references of the primary key, library, member and
 path of the library of the data set referred to at 44, then 6 zeros and
 the columns at 74. The actions are 1 restrict and 4 set null.</p>
-<p>The row size has 8 at L - 14, the columns flag 16 in the <a
-href="#bdat_attributes">column attributes</a>; every constraint but
-check and not null also has an index in the index file.</p>
+<p>The byte at L - 14 of the row size has a bit per kind of constraint
+present: 1 unique, 2 check, 4 not null, 8 primary key, 16 foreign key,
+and 32 if a foreign key is involved, in the data set referring and in
+the one referred to. The columns of the primary key and of not null have
+flag 16 in the <a href="#bdat_attributes">column attributes</a>. Every
+constraint but check and not null also has an index in the index
+file.</p>
 <h2 id="bdat_unknown">Unknown</h2>
 <p>Constant in all files checked, so the meaning could not be derived:
 header bytes 66 and 73, row size 744 | 416 and 746 | 418, column list 2
@@ -4122,7 +4129,7 @@ data set (4, big endian), record (2, big endian), 2 bytes of flags, 1
 for the two compressed data sets. A child page has 4 bytes.</p>
 <p>Centiles at a half are rounded up in these files (50 rows).</p>
 <h2 id="ndx_unknown">Not covered</h2>
-<p>Directories larger than a page (keys of several thousand bytes), 32
-bit files.</p>
+<p>Directories larger than a page (keys of several thousand bytes),
+files of 32 bit SAS.</p>
 </body>
 </html>

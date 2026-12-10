@@ -427,7 +427,7 @@ The last fields are relative to the end of the subheader (length L):
 | L - 52 | 6    | sort information, 16 bit each, 0 if not sorted: kind (2, 5 in older files), flags, number of key columns |
 | L - 42 | 2    | rows per data page, unsigned, 0 if compressed. Other values without data pages |
 | L - 24 | 8    | number of deleted rows, a second copy                                     |
-| L - 14 | 1    | 8 if the data set has integrity constraints, else 0                       |
+| L - 14 | 1    | [integrity constraints](#bdat_ic) of the data set, bits, 0 without        |
 | L - 13 | 1    | 1 + n, n bytes of padding before the rows of the mix page (5 in a compressed 32 bit file of SAS) |
 
 The sort flags are 2 if SAS sorted the data (`PROC SORT`, `ORDER BY` of `PROC SQL`)
@@ -533,7 +533,7 @@ the next subheader of the same kind. The same holds for attributes.
 | il + 6       | 1    | type, 1 numeric, 2 character                               |
 
 Flags: 1 simple index, 2 part of a composite index, 4 in files of SAS 7, 8 unique
-index, 16 part of an integrity constraint, 512 unknown (numeric columns of width 8
+index, 16 not null or part of the primary key, 512 unknown (numeric columns of width 8
 only), 1024 name of up to 8 bytes, 2048 longer name.
 
 
@@ -758,18 +758,20 @@ slot with signature -6.
 ## Integrity constraint {#bdat_ic}
 
 
-One per constraint, seen in 64 bit little endian files of SAS 9.4 only. The text
-references point to a further text block, like the names of
-[composite indexes](#bdat_indexdecl).
+One per constraint, seen in little endian files of SAS 9.4 only: 64 bit, and a primary
+key in three files of 64 bit Windows with `il` = 4. The text references point to a
+further text block, like the names of [composite indexes](#bdat_indexdecl).
 
-| Offset | Size | Content                                                               |
-|--------|------|-----------------------------------------------------------------------|
-| 8      | 8    | number of columns of the index, 0 for not null and check              |
-| 16     | 6    | text reference of the name                                            |
-| 22     | 6    | text reference of the message, zeros without one                      |
-| 28     | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key |
-| 30     | 2    | length of the data at 40 (not the size of the data of a foreign key)  |
-| 40     |      | data                                                                  |
+| Offset    | Size | Content                                                               |
+|-----------|------|-----------------------------------------------------------------------|
+| il        | il   | number of columns of the index, 0 for not null and check              |
+| 2 il      | 6    | text reference of the name                                            |
+| 2 il + 6  | 6    | text reference of the message, zeros without one                      |
+| 2 il + 12 | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key |
+| 2 il + 14 | 2    | length of the data (not the size of the data of a foreign key)        |
+| 3 il + 16 |      | data                                                                  |
+
+Offsets inside the data of a foreign key are given for `il` = 8.
 
 The data of a primary key or unique constraint are its columns (16 bit, from 1),
 the number of foreign keys of other data sets referring to it (16 bit) and one
@@ -781,9 +783,12 @@ on update at 40, text references of the primary key, library, member and path of
 the library of the data set referred to at 44, then 6 zeros and the columns at 74.
 The actions are 1 restrict and 4 set null.
 
-The row size has 8 at L - 14, the columns flag 16 in the
-[column attributes](#bdat_attributes); every constraint but check and not null
-also has an index in the index file.
+The byte at L - 14 of the row size has a bit per kind of constraint present: 1
+unique, 2 check, 4 not null, 8 primary key, 16 foreign key, and 32 if a foreign key
+is involved, in the data set referring and in the one referred to. The columns of the
+primary key and of not null have flag 16 in the
+[column attributes](#bdat_attributes). Every constraint but check and not null also
+has an index in the index file.
 
 
 ## Unknown {#bdat_unknown}
@@ -1573,4 +1578,4 @@ Centiles at a half are rounded up in these files (50 rows).
 ## Not covered {#ndx_unknown}
 
 
-Directories larger than a page (keys of several thousand bytes), 32 bit files.
+Directories larger than a page (keys of several thousand bytes), files of 32 bit SAS.
