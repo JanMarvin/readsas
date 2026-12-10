@@ -637,6 +637,29 @@ test_that("variables are selected by their names in UTF-8", {
   expect_identical(names(got), "b")
 })
 
+test_that("ranges of variables can be selected", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  d <- data.frame(a = 1:2, b = c("x", "y"), c = 3:4, d = 5:6, e = 7:8)
+  write_sas(d, fl)
+
+  cols <- function(x) names(read_sas(fl, select_cols = x))
+  expect_identical(cols("b:d"), c("b", "c", "d"))
+  expect_identical(cols(c("e", "a:b")), c("a", "b", "e"))
+  expect_identical(cols(c("a:c", "b:d", "c")), c("a", "b", "c", "d"))
+  expect_identical(cols("c:c"), "c")
+  expect_identical(cols("d:b"), c("b", "c", "d"))
+  expect_identical(names(read.sas(fl, select.cols = "d:e")), c("d", "e"))
+
+  for (bad in c("a:z", "z:a", "a:", ":b", "a:b:c"))
+    expect_warning(expect_identical(cols(c(bad, "e")), "e"), paste("unknown variables in select_cols:", bad))
+
+  # a name containing a colon is not a range
+  names(d)[4] <- "a:c"
+  write_sas(d, fl)
+  expect_identical(cols("a:c"), "a:c")
+})
+
 test_that("selected rows are returned once", {
 
   fl <- system.file("extdata", "cars.sas7bdat", package = "readsas")

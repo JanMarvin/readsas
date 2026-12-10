@@ -58,8 +58,9 @@
 #' in the file. In uncompressed files this includes rows marked as deleted, in
 #' compressed files it does not.
 #' @param select_cols character vector of names or integer vector of positions
-#' of the variables to read. They are returned in the order of the file. Names
-#' which are not found give a warning.
+#' of the variables to read. A name like `"a:c"` selects all variables from `a`
+#' to `c`, in the order of the file. The variables are returned in the order of
+#' the file. Names which are not found give a warning.
 #' @param remove_deleted if `TRUE` rows marked as deleted in the file are
 #' removed
 #' @param rownames if `TRUE` the first column is used as row names and removed
@@ -106,6 +107,7 @@
 #' # only some variables and rows
 #' fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 #' read_sas(fl, select_cols = c("mpg", "hp"), select_rows = 1:5)
+#' read_sas(fl, select_cols = c("mpg:disp", "wt"), select_rows = 1:5)
 #'
 #' # rows with certain values
 #' read_sas(fl, where = list(cyl = 6), select_cols = c("mpg", "cyl"))
@@ -188,10 +190,18 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       header_encoding <- attr(header, "encoding")
       if (recode && length(variables) && nzchar(header_encoding))
         shown <- tryCatch(to_utf8(variables, header_encoding), error = function(e) variables)
-      pos <- match(enc2utf8(select_cols), enc2utf8(shown))
-      if (anyNA(pos))
-        warning("unknown variables in select_cols: ", paste(select_cols[is.na(pos)], collapse = ", "))
-      select_cols <- variables[pos[!is.na(pos)]]
+      shown <- enc2utf8(shown)
+      wanted <- enc2utf8(select_cols)
+      pos <- as.list(match(wanted, shown))
+      # "from:to" selects all variables from one to the other
+      for (i in which(vapply(pos, anyNA, NA) & grepl(":", wanted, fixed = TRUE))) {
+        ends <- match(strsplit(wanted[i], ":", fixed = TRUE)[[1]], shown)
+        if (length(ends) == 2 && !anyNA(ends)) pos[[i]] <- seq(ends[1], ends[2])
+      }
+      unknown <- vapply(pos, anyNA, NA)
+      if (any(unknown))
+        warning("unknown variables in select_cols: ", paste(select_cols[unknown], collapse = ", "))
+      select_cols <- variables[unlist(pos[!unknown])]
     }
   }
 

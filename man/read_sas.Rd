@@ -60,8 +60,9 @@ in the file. In uncompressed files this includes rows marked as deleted, in
 compressed files it does not.}
 
 \item{select_cols}{character vector of names or integer vector of positions
-of the variables to read. They are returned in the order of the file. Names
-which are not found give a warning.}
+of the variables to read. A name like \code{"a:c"} selects all variables from \code{a}
+to \code{c}, in the order of the file. The variables are returned in the order of
+the file. Names which are not found give a warning.}
 
 \item{remove_deleted}{if \code{TRUE} rows marked as deleted in the file are
 removed}
@@ -166,6 +167,7 @@ attr(cars, "formats")
 # only some variables and rows
 fl <- system.file("extdata", "mtcars.sas7bdat", package = "readsas")
 read_sas(fl, select_cols = c("mpg", "hp"), select_rows = 1:5)
+read_sas(fl, select_cols = c("mpg:disp", "wt"), select_rows = 1:5)
 
 # rows with certain values
 read_sas(fl, where = list(cyl = 6), select_cols = c("mpg", "cyl"))
