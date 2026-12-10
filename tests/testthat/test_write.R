@@ -88,10 +88,11 @@ test_that("metadata can span multiple pages", {
 
   for (bit32 in c(FALSE, TRUE)) {
     tmp <- tempfile(fileext = ".sas7bdat")
-    # with bit32 TRUE.
-    # the column list of 5000 columns is not written, it does not fit one subheader
-    suppressWarnings(write.sas(dd, tmp, bit32 = bit32, varlabels = labs))
+    write.sas(dd, tmp, bit32 = bit32, varlabels = labs)
     got <- read.sas(tmp)
+    # the column list spans several subheaders. 32 bit files leave it out, like the
+    # files SAS writes for 32 bit hosts with OUTREP=
+    expect_identical(attr(got, "name_hash"), if (bit32) NA else TRUE)
 
     expect_equal(got, dd, ignore_attr = TRUE)
     expect_identical(names(got), names(dd))
@@ -1558,15 +1559,34 @@ test_that("informats are written", {
   expect_error(write.sas(d, fl, informats = "8."), "named character vector")
 })
 
-test_that("a column list that does not fit one subheader is left out with a warning", {
+test_that("a column list that does not fit one subheader continues in further ones", {
 
   fl <- tempfile(fileext = ".sas7bdat")
   dat <- as.data.frame(matrix("a", 1, 600))
-  expect_warning(
-    write_sas(dat, fl, bit32 = TRUE, size = c(1024, 1024)),
-    "column list of 600 columns is not written"
-  )
-  expect_equal(read_sas(fl), dat, ignore_attr = TRUE)
+
+  # 787 slots of 2 bytes on pages of 1024 bytes
+  write_sas(dat, fl, size = c(1024, 1024))
+  got <- read_sas(fl)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_true(attr(got, "name_hash"))
+
+  # more slots than the subheaders hold: the first one has 600 columns at 2 il + 8 and
+  # the slots at 2 il + 10
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raw, fixed = TRUE, all = TRUE)
+  at <- at[vapply(at, function(a) identical(raw[a + 24:25], as.raw(c(0x58, 0x02))), NA)]
+  raw[at + 26:27] <- as.raw(c(0xff, 0x03))
+  writeBin(raw, fl)
+  expect_warning(got <- read_sas(fl), "has 787 entries for 1023 slots", fixed = TRUE)
+  expect_true(is.na(attr(got, "name_hash")))
+
+  # 32 bit files leave it out
+  write_sas(dat, fl, bit32 = TRUE, size = c(1024, 1024))
+  got <- read_sas(fl)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_true(is.na(attr(got, "name_hash")))
+
+  unlink(fl)
 })
 
 test_that("the sort order is written", {

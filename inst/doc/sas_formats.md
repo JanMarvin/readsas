@@ -557,11 +557,15 @@ to look up variables, a wrong table hides columns.
 The length of the subheader is 50 + 2 slots with `il` = 8 and 38 + 2 slots with
 `il` = 4 (columns * 13 / 10 in integer division).
 
-A list longer than a subheader continues in further list subheaders. The first one
-has the layout above and (length - 2 il - 30) / 2 entries. A continuation has the
-length - 4 - 2 il at `il` (16 bit), the free bytes at `il` + 2 (16 bit), 4 zero bytes,
-the entries from `il` + 8 and 8 bytes at the end. Joined, every column occurs once.
-The writer leaves out a list that does not fit one subheader, with a warning.
+A list longer than a subheader continues in further list subheaders, seen in 64 bit
+little endian files. The first one has the layout above and (length - 3 il - 26) / 2
+entries. A continuation has the length - 4 - 2 il at `il` (16 bit), the free bytes at
+`il` + 2 (16 bit), 4 zero bytes, the entries from `il` + 8 and `il` + 4 zero bytes at
+the end. Joined, they are the slots of the first one. The free bytes of each are
+counted as for the first one, the length in the first one and in the row size is that
+of the whole list. Files SAS writes for other hosts with `OUTREP=` have no column list.
+The writer continues a list in 64 bit little endian files and leaves it out of others
+if it does not fit one subheader.
 
 The hash is the XOR of the upper case name read as 4 byte words in the byte order of
 the file, the last one filled with zeros. Upper case means `a`-`z` to `A`-`Z`, and in

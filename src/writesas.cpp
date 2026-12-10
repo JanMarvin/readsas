@@ -617,7 +617,10 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
   // column list: a hash table of the names to look up variables, only used with more
   // than one column. Its size is a prime, a negative entry was passed by another name.
-  // It is left out if it cannot be built for a name, a wrong one would hide columns
+  // It is left out if it cannot be built for a name, a wrong one would hide columns.
+  // A list longer than a subheader continues in further subheaders, as SAS writes
+  // them in 64 bit little endian files. Other files leave such a list out, like the
+  // files SAS writes for other hosts with OUTREP=
   size_t const first_list = sh.size();
   uint32_t slots = std::max(k * 13 / 10, 2U);
   for (uint32_t d = 2; d * d <= slots; ++d) {
@@ -626,23 +629,15 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       d = 1;
     }
   }
-  size_t const list_len = (bit32 ? 38 : 50) + 2 * static_cast<size_t>(slots);
+  // the first subheader has 2 il + 22 bytes before the entries, a continuation il + 8,
+  // both have il + 4 bytes after them
+  size_t const list_head = 2 * il + 22, cont_head = il + 8, list_tail = il + 4;
+  size_t const list_len = list_head + 2 * static_cast<size_t>(slots) + list_tail;
+  bool const list_split = list_len > max_subheader;
   // length of the entries, repeated in the row size subheader
   uint32_t list_used = 0;
-  // SAS continues a longer list in further subheaders, the writer does not
-  if (k > 1 && list_len > max_subheader)
-    Rcpp::warning("the column list of %d columns is not written, it does not fit one subheader", k);
-  if (k > 1 && list_len <= max_subheader) {
-    std::string block(list_len, '\0');
+  if (k > 1 && (!list_split || (!bit32 && !big_endian))) {
     uint16_t const cols = static_cast<uint16_t>(k);
-    put_il(block, 0, bit32 ? 0xFFFFFFFEU : UINT64_C(0xFFFFFFFFFFFFFFFE));
-    put<uint16_t>(block, il, static_cast<uint16_t>(list_len - 4 - 2 * il));
-    put_il(block, il + 8, list_len - 12 - 2 * il);
-    size_t const head = 2 * il + 8;
-    put<uint16_t>(block, head, cols);
-    put<uint16_t>(block, head + 2, static_cast<uint16_t>(slots));
-    put<uint16_t>(block, head + 4, 1);
-    put<uint16_t>(block, head + 6, cols);
     std::vector<int16_t> table(slots, 0);
     bool hashed = true;
     for (uint16_t i = 0; i < cols && hashed; ++i) {
@@ -657,15 +652,34 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       }
       table[pos] = static_cast<int16_t>(i + 1);
     }
-    size_t const entries = 2 * il + 22;
-    for (uint32_t i = 0; i < slots; ++i)
-      put<int16_t>(block, entries + 2 * static_cast<size_t>(i), table[i]);
-    if (hashed) {
-      list_used = 2 * slots + (bit32 ? 18 : 22);
+
+    for (uint32_t done = 0; hashed && done < slots;) {
+      size_t const head = done == 0 ? list_head : cont_head;
+      uint32_t const count = std::min<uint32_t>(slots - done,
+                                                static_cast<uint32_t>((max_subheader - head - list_tail) / 2));
+      std::string block(head + 2 * static_cast<size_t>(count) + list_tail, '\0');
+      put_il(block, 0, bit32 ? 0xFFFFFFFEU : UINT64_C(0xFFFFFFFFFFFFFFFE));
+      put<uint16_t>(block, il, static_cast<uint16_t>(block.size() - 4 - 2 * il));
+      if (done == 0) {
+        put_il(block, il + 8, list_len - 12 - 2 * il);
+        put<uint16_t>(block, 2 * il + 8, cols);
+        put<uint16_t>(block, 2 * il + 10, static_cast<uint16_t>(slots));
+        put<uint16_t>(block, 2 * il + 12, 1);
+        put<uint16_t>(block, 2 * il + 14, cols);
+      }
+      for (uint32_t i = 0; i < count; ++i)
+        put<int16_t>(block, head + 2 * static_cast<size_t>(i), table[done + i]);
       sh.push_back(block);
       sh_type.push_back(1);
+      done += count;
     }
+    if (hashed)
+      list_used = 2 * slots + (bit32 ? 18 : 22);
   }
+  size_t const lists = list_used > 0 ? sh.size() - first_list : 0;
+  if (lists == 0)
+    sh.resize(first_list);
+  sh_type.resize(sh.size());
 
   // format and label: widths, decimals and text references
   size_t const first_format = sh.size();
@@ -718,13 +732,14 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     sh_pos[i] = static_cast<uint32_t>(i - page_first.back() + 1);
   }
 
-  // column list: free space of its page before it is added, capped, less a fixed part
-  if (list_used > 0) {
-    uint64_t room = page_size - page_header - sh_pos[first_list] * pointer_size;
-    for (size_t i = first_list + 1 - sh_pos[first_list]; i < first_list; ++i)
+  // column list: free space of its page before each part is added, capped, less a
+  // fixed part
+  for (size_t l = first_list; l < first_list + lists; ++l) {
+    uint64_t room = page_size - page_header - sh_pos[l] * pointer_size;
+    for (size_t i = l + 1 - sh_pos[l]; i < l; ++i)
       room -= sh[i].size();
     room = std::min<uint64_t>(room, 32764) - (bit32 ? 32 : 52);
-    put<uint16_t>(sh[first_list], il + 2, static_cast<uint16_t>(room));
+    put<uint16_t>(sh[l], il + 2, static_cast<uint16_t>(room));
   }
 
   // the first word of every page is mask ^ page number
