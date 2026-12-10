@@ -108,7 +108,9 @@ differs by the kind of file: `0x60` data set, `0x63` catalog, `0x65` index, `0x7
 sequential data set, `0x73` sequential catalog. These are 0.3 to 1.9 microseconds
 apart, as if the numbers were created one after another. The 16 bytes are the same
 in big and little endian files. Bytes 0 to 11 are 0, bytes 28 to 31 are
-`18 1f 10 11`.
+`18 1f 10 11`. Some files have zeros instead of bytes 12 to 27, so the reader does not
+require them. Some other writers leave byte 38 0, only 1 and 4 stand for another
+floating point format.
 
 Byte 47 has the same value as byte 71 in all files seen, and is non-zero only in
 files of SAS 9.4 and later. Its values group the multibyte encodings: 7 IBM1381 and
