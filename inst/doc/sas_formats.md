@@ -557,13 +557,14 @@ to look up variables, a wrong table hides columns.
 The length of the subheader is 50 + 2 slots with `il` = 8 and 38 + 2 slots with
 `il` = 4 (columns * 13 / 10 in integer division).
 
-A list longer than a subheader continues in further list subheaders, seen in 64 bit
-files of Linux and 32 bit files of Windows. The first one has the layout above and (length - 3 il - 26) / 2
-entries. A continuation has the length - 4 - 2 il at `il` (16 bit), the free bytes at
-`il` + 2 (16 bit), 4 zero bytes, the entries from `il` + 8 and `il` + 4 zero bytes at
-the end. Joined, they are the slots of the first one. The free bytes of each are
-counted as for the first one, the length in the first one and in the row size is that
-of the whole list. Files SAS writes for other hosts with `OUTREP=` have no column list.
+A list longer than a subheader continues in further list subheaders, seen in files of
+64 bit Linux and of 64 bit Windows, which have `il` = 4. The first one has the layout
+above and (length - 3 il - 26) / 2 entries. A continuation has the length - 4 - 2 il at
+`il` (16 bit), the free bytes at `il` + 2 (16 bit), 4 zero bytes, the entries from
+`il` + 8 and `il` + 4 zero bytes at the end. Joined, they are the slots of the first
+one. The free bytes of each are counted as for the first one, the length in the first
+one and in the row size is that of the whole list. Files SAS writes for other hosts with
+`OUTREP=` have no column list.
 The writer continues a list in little endian files and leaves it out of big endian
 files if it does not fit one subheader.
 
