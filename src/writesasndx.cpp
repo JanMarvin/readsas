@@ -5,9 +5,12 @@
 #include "sas.h"
 
 // sas7bndx. The pages are built bottom up from the
-// sorted keys: leaves, then the levels above them
+// sorted keys: leaves, then the levels above them.
+// Linux files have integers of 8 bytes, Windows files of 4
 
-static const size_t ndx_headersize = 8192, ndx_pagesize = 31744, ndx_entries = 48;
+struct NdxLayout {
+  size_t il, headersize, pagesize, entries, descriptors, descriptor;
+};
 
 template <typename T>
 static void store(std::string &buf, size_t at, T value) {
@@ -21,13 +24,16 @@ static void store_be(std::string &buf, uint64_t value, size_t len) {
 
 // entries are stored back to front, their offsets follow the page header
 struct NdxPage {
+  NdxLayout layout;
   std::vector<std::string> entries;
   std::vector<uint8_t> list;
-  size_t used = ndx_entries;
+  size_t used;
   uint16_t flags = 0;
 
+  explicit NdxPage(NdxLayout const &ndx) : layout(ndx), used(ndx.entries) {}
+
   bool fits(size_t len) const {
-    return used + len + 2 <= ndx_pagesize;
+    return used + len + 2 <= layout.pagesize;
   }
 
   void add(std::string const &entry, bool is_list) {
@@ -37,20 +43,29 @@ struct NdxPage {
   }
 
   std::string bytes(uint32_t mask, uint64_t number, uint64_t next, uint64_t index, uint64_t level) const {
-    std::string buf(ndx_pagesize, '\0');
+    std::string buf(layout.pagesize, '\0');
     store<uint32_t>(buf, 0, mask ^ static_cast<uint32_t>(number));
-    store<uint64_t>(buf, 16, next);
-    store<uint64_t>(buf, 24, index);
-    store<uint16_t>(buf, 32, flags);
-    store<uint16_t>(buf, 34, 2);
-    store<uint16_t>(buf, 36, static_cast<uint16_t>(entries.size()));
-    store<uint16_t>(buf, 38, static_cast<uint16_t>(ndx_pagesize - used));
-    store<uint64_t>(buf, 40, level);
-    size_t at = ndx_pagesize;
+    // next page and number of the index, the level follows the free bytes
+    bool const wide = layout.il == 8;
+    size_t const at_flags = wide ? 32 : 16;
+    if (wide) {
+      store<uint64_t>(buf, 16, next);
+      store<uint64_t>(buf, 24, index);
+      store<uint64_t>(buf, 40, level);
+    } else {
+      store<uint32_t>(buf, 8, static_cast<uint32_t>(next));
+      store<uint32_t>(buf, 12, static_cast<uint32_t>(index));
+      store<uint32_t>(buf, 24, static_cast<uint32_t>(level));
+    }
+    store<uint16_t>(buf, at_flags, flags);
+    store<uint16_t>(buf, at_flags + 2, 2);
+    store<uint16_t>(buf, at_flags + 4, static_cast<uint16_t>(entries.size()));
+    store<uint16_t>(buf, at_flags + 6, static_cast<uint16_t>(layout.pagesize - used));
+    size_t at = layout.pagesize;
     for (size_t e = 0; e < entries.size(); ++e) {
       at -= entries[e].size();
       buf.replace(at, entries[e].size(), entries[e]);
-      store<uint16_t>(buf, ndx_entries + 2 * e, static_cast<uint16_t>(at | (list[e] ? 0x8000U : 0U)));
+      store<uint16_t>(buf, layout.entries + 2 * e, static_cast<uint16_t>(at | (list[e] ? 0x8000U : 0U)));
     }
     return buf;
   }
@@ -60,10 +75,10 @@ struct NdxPage {
  * Returns the pages of one index, numbered from first, and fills in its tree
  * depth, root page, number of distinct keys and centiles.
  */
-static std::vector<std::string> index_tree(std::string const &keys, size_t keylen, std::vector<uint32_t> const &page,
-                                           std::vector<uint32_t> const &record, uint32_t mask, uint64_t index,
-                                           uint64_t first, uint64_t &depth, uint64_t &root, uint64_t &distinct,
-                                           std::string &centiles) {
+static std::vector<std::string> index_tree(NdxLayout const &layout, std::string const &keys, size_t keylen,
+                                           std::vector<uint32_t> const &page, std::vector<uint32_t> const &record,
+                                           uint32_t mask, uint64_t index, uint64_t first, uint64_t &depth,
+                                           uint64_t &root, uint64_t &distinct, std::string &centiles) {
   size_t const n = page.size();
   std::vector<uint32_t> order(n);
   std::iota(order.begin(), order.end(), 0U);
@@ -76,7 +91,9 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
   };
 
   for (uint32_t c = 0; c <= 20; ++c) {
-    int64_t const pos = static_cast<int64_t>(std::nearbyint(static_cast<double>(c) * static_cast<double>(n) / 20.0)) - 1;
+    // halves are rounded to even on Linux, up on Windows
+    double const at = static_cast<double>(c) * static_cast<double>(n) / 20.0;
+    int64_t const pos = static_cast<int64_t>(layout.il == 8 ? std::nearbyint(at) : std::floor(at + 0.5)) - 1;
     centiles += key_of(static_cast<size_t>(std::max<int64_t>(pos, 0)));
   }
 
@@ -86,9 +103,11 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
     std::string first_key, last_key;
     bool long_list;
   };
-  std::vector<NdxPage> leaves(1);
+  std::vector<NdxPage> leaves(1, NdxPage(layout));
   std::vector<Child> children;
-  size_t const max_refs = (ndx_pagesize - ndx_entries - 2 - keylen - 2) / 12;
+  // page of the data set, record and 2 bytes of flags
+  size_t const ref_len = layout.il + 4;
+  size_t const max_refs = (layout.pagesize - layout.entries - 2 - keylen - 2) / ref_len;
   distinct = 0;
 
   for (size_t from = 0, to = 0; from < n; from = to) {
@@ -107,14 +126,14 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
         store<uint16_t>(entry, keylen, count);
       }
       for (size_t r = chunk; r < chunk + refs; ++r) {
-        store_be(entry, page[order[r]], 8);
+        store_be(entry, page[order[r]], layout.il);
         store_be(entry, record[order[r]], 2);
         entry.append(2, '\0');
       }
 
       // a long list has pages of its own
       if (!leaves.back().entries.empty() && (long_list || !leaves.back().fits(entry.size())))
-        leaves.emplace_back();
+        leaves.emplace_back(layout);
       if (leaves.back().entries.empty() && chunk == from)
         children.push_back({leaves.size() - 1, value, value, long_list});
       leaves.back().add(entry, refs > 1);
@@ -123,7 +142,7 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
         leaves.back().flags = chunk + refs < to ? 0x4000 : 0x2000;
     }
     if (long_list && to < n)
-      leaves.emplace_back();
+      leaves.emplace_back(layout);
   }
 
   // separator of a child: the shortest start of the next key which is larger
@@ -158,14 +177,15 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
       break;
 
     std::vector<Node> above;
-    pages.assign(1, NdxPage());
+    pages.assign(1, NdxPage(layout));
     for (size_t c = 0; c < level.size(); ++c) {
       std::string entry = level[c].separator;
-      entry.append(8, '\0');
-      store<uint64_t>(entry, entry.size() - 8, level[c].number);
+      // little endian, the lower bytes of the number come first
+      uint64_t const child = level[c].number;
+      entry.append(reinterpret_cast<const char *>(&child), layout.il);
       if (!pages.back().fits(entry.size())) {
         above.push_back({number + pages.size() - 1, level[c - 1].separator});
-        pages.emplace_back();
+        pages.emplace_back(layout);
       }
       pages.back().add(entry, false);
     }
@@ -183,11 +203,24 @@ static std::vector<std::string> index_tree(std::string const &keys, size_t keyle
 void writesasndx(const char *filePath, std::string header, std::string const &rows, size_t rowlength,
                  std::vector<std::vector<uint32_t>> const &columns, std::vector<uint64_t> const &offsets,
                  Rcpp::IntegerVector widths, Rcpp::IntegerVector types, std::vector<uint32_t> const &page,
-                 std::vector<uint32_t> const &record, uint32_t mask, uint64_t update_cycle) {
+                 std::vector<uint32_t> const &record, uint32_t mask, uint64_t update_cycle, bool windows) {
 
   size_t const n = page.size(), count = columns.size();
-  std::string directory(ndx_pagesize, '\0');
-  size_t at = 184;
+  NdxLayout layout = {8, 8192, 31744, 48, 184, 120};
+  if (windows) {
+    layout = {4, 1024, 4096, 28, 96, 72};
+    // Windows files have pages of 4096 bytes, more if the directory needs them
+    size_t needed = layout.descriptors;
+    for (std::vector<uint32_t> const &cols : columns) {
+      size_t keylen = 0;
+      for (uint32_t col : cols)
+        keylen += static_cast<size_t>(widths[static_cast<R_xlen_t>(col)]);
+      needed += layout.descriptor + 8 * cols.size() + (21 * keylen + 3) / 4 * 4;
+    }
+    layout.pagesize = std::min<size_t>((needed + 4095) / 4096, 7) * 4096;
+  }
+  std::string directory(layout.pagesize, '\0');
+  size_t at = layout.descriptors;
   std::vector<std::string> pages;
 
   for (size_t i = 0; i < count; ++i) {
@@ -195,8 +228,9 @@ void writesasndx(const char *filePath, std::string header, std::string const &ro
     for (uint32_t col : columns[i])
       keylen += static_cast<size_t>(widths[static_cast<R_xlen_t>(col)]);
     // at least two entries have to fit on a page of the tree
-    size_t const length = 120 + 8 * columns[i].size() + 21 * keylen;
-    if (at + length > ndx_pagesize)
+    size_t const centile_len = windows ? (21 * keylen + 3) / 4 * 4 : 21 * keylen;
+    size_t const length = layout.descriptor + 8 * columns[i].size() + centile_len;
+    if (at + length > layout.pagesize)
       Rcpp::stop("too many indexes or their keys are too long");
 
     std::string keys;
@@ -234,53 +268,86 @@ void writesasndx(const char *filePath, std::string header, std::string const &ro
 
     uint64_t depth = 0, root = 0, distinct = 0;
     std::string centiles;
-    std::vector<std::string> const tree = index_tree(keys, keylen, page, record, mask, i + 1, pages.size() + 2,
+    std::vector<std::string> const tree = index_tree(layout, keys, keylen, page, record, mask, i + 1, pages.size() + 2,
                                                      depth, root, distinct, centiles);
     pages.insert(pages.end(), tree.begin(), tree.end());
 
-    store<uint64_t>(directory, at, distinct);
-    store<uint64_t>(directory, at + 8, missing);
-    store<uint64_t>(directory, at + 32, UINT64_C(0x0010002800500000));
-    store<uint64_t>(directory, at + 40, centiles.size());
-    store<uint64_t>(directory, at + 56, depth);
-    store<uint64_t>(directory, at + 64, i + 1);
-    store<uint64_t>(directory, at + 72, root);
+    centiles.resize(centile_len, '\0');
+
+    if (windows) {
+      store<uint32_t>(directory, at, static_cast<uint32_t>(distinct));
+      store<uint32_t>(directory, at + 4, static_cast<uint32_t>(missing));
+      store<uint64_t>(directory, at + 16, UINT64_C(0x0010002800500000));
+      store<uint32_t>(directory, at + 24, static_cast<uint32_t>(centile_len));
+      store<uint32_t>(directory, at + 32, static_cast<uint32_t>(depth));
+      store<uint32_t>(directory, at + 36, static_cast<uint32_t>(i + 1));
+      store<uint32_t>(directory, at + 40, static_cast<uint32_t>(root));
+    } else {
+      store<uint64_t>(directory, at, distinct);
+      store<uint64_t>(directory, at + 8, missing);
+      store<uint64_t>(directory, at + 32, UINT64_C(0x0010002800500000));
+      store<uint64_t>(directory, at + 40, centile_len);
+      store<uint64_t>(directory, at + 56, depth);
+      store<uint64_t>(directory, at + 64, i + 1);
+      store<uint64_t>(directory, at + 72, root);
+    }
     uint16_t const type = columns[i].size() > 1 ? 3 : static_cast<uint16_t>(types[static_cast<R_xlen_t>(columns[i][0])]);
     uint16_t const info[7] = {
-      5, type, 0, static_cast<uint16_t>(keylen), 12, static_cast<uint16_t>(columns[i].size()), 21
+      5, type, 0, static_cast<uint16_t>(keylen), static_cast<uint16_t>(layout.il + 4),
+      static_cast<uint16_t>(columns[i].size()), 21
     };
-    std::memcpy(&directory[at + 96], info, sizeof(info));
+    std::memcpy(&directory[at + (windows ? 52 : 96)], info, sizeof(info));
+    size_t const first_column = at + layout.descriptor;
     for (size_t v = 0; v < columns[i].size(); ++v) {
       uint32_t const col = columns[i][v];
-      store<uint16_t>(directory, at + 120 + 8 * v, static_cast<uint16_t>(col + 1));
-      store<uint16_t>(directory, at + 122 + 8 * v, static_cast<uint16_t>(widths[static_cast<R_xlen_t>(col)]));
-      store<uint32_t>(directory, at + 124 + 8 * v, static_cast<uint32_t>(types[static_cast<R_xlen_t>(col)]));
+      store<uint16_t>(directory, first_column + 8 * v, static_cast<uint16_t>(col + 1));
+      store<uint16_t>(directory, first_column + 8 * v + 2, static_cast<uint16_t>(widths[static_cast<R_xlen_t>(col)]));
+      store<uint32_t>(directory, first_column + 8 * v + 4, static_cast<uint32_t>(types[static_cast<R_xlen_t>(col)]));
     }
-    directory.replace(at + 120 + 8 * columns[i].size(), centiles.size(), centiles);
+    directory.replace(first_column + 8 * columns[i].size(), centiles.size(), centiles);
     at += length;
   }
 
+  uint32_t const pagesize = static_cast<uint32_t>(layout.pagesize);
   store<uint32_t>(directory, 0, mask ^ 1U);
-  store<uint64_t>(directory, 8, 1);
-  store<uint64_t>(directory, 24, ndx_pagesize - at);
-  store<uint64_t>(directory, 32, at);
-  store<uint64_t>(directory, 56, count);
-  store<uint64_t>(directory, 72, ndx_pagesize);
-  store<uint64_t>(directory, 80, ndx_pagesize);
-  store<uint64_t>(directory, 88, update_cycle);
-  store<uint64_t>(directory, 96, count);
-  store<uint64_t>(directory, 112, ndx_pagesize);
-  store<uint16_t>(directory, 176, static_cast<uint16_t>(count));
-  store<uint16_t>(directory, 178, 1);
-  store<uint32_t>(directory, 180, 230);
+  size_t at_count = 0;
+  if (windows) {
+    store<uint32_t>(directory, 4, 1);
+    store<uint32_t>(directory, 12, static_cast<uint32_t>(layout.pagesize - at));
+    store<uint32_t>(directory, 16, static_cast<uint32_t>(at));
+    store<uint32_t>(directory, 28, static_cast<uint32_t>(count));
+    store<uint32_t>(directory, 36, pagesize);
+    store<uint32_t>(directory, 40, pagesize);
+    store<uint32_t>(directory, 44, static_cast<uint32_t>(update_cycle));
+    store<uint32_t>(directory, 48, static_cast<uint32_t>(count));
+    store<uint32_t>(directory, 56, pagesize);
+    at_count = 88;
+  } else {
+    store<uint64_t>(directory, 8, 1);
+    store<uint64_t>(directory, 24, layout.pagesize - at);
+    store<uint64_t>(directory, 32, at);
+    store<uint64_t>(directory, 56, count);
+    store<uint64_t>(directory, 72, pagesize);
+    store<uint64_t>(directory, 80, pagesize);
+    store<uint64_t>(directory, 88, update_cycle);
+    store<uint64_t>(directory, 96, count);
+    store<uint64_t>(directory, 112, pagesize);
+    at_count = 176;
+  }
+  store<uint16_t>(directory, at_count, static_cast<uint16_t>(count));
+  store<uint16_t>(directory, at_count + 2, 1);
+  store<uint32_t>(directory, at_count + 4, 230);
 
   // the header of the data set with another file type and its own sizes
-  header.resize(ndx_headersize, '\0');
+  header.resize(layout.headersize, '\0');
   header[15] = '\x65';
   header.replace(156, 8, "INDEX   ");
-  store<uint32_t>(header, 200, static_cast<uint32_t>(ndx_headersize));
-  store<uint32_t>(header, 204, static_cast<uint32_t>(ndx_pagesize));
-  store<uint64_t>(header, 208, pages.size() + 1);
+  store<uint32_t>(header, 200, static_cast<uint32_t>(layout.headersize));
+  store<uint32_t>(header, 204, pagesize);
+  if (windows)
+    store<uint32_t>(header, 208, static_cast<uint32_t>(pages.size() + 1));
+  else
+    store<uint64_t>(header, 208, pages.size() + 1);
 
   std::ofstream ndx(filePath, std::ios::out | std::ios::binary);
   ndx.write(header.data(), static_cast<std::streamsize>(header.size()));

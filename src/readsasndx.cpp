@@ -7,7 +7,8 @@
 
 #include "sas.h"
 
-/* sas7bndx, the index file of a data set, as written by SAS on 64 bit Linux.
+/* sas7bndx, the index file of a data set, as written by SAS on 64 bit Linux. Files of
+ * 64 bit Windows have integers of 4 bytes and other offsets, see sas_formats.md.
  *
  * Header (its size at 200, the page size at 204, the number of pages at 208),
  * followed by the pages, numbered from 1. Page 1 lists the indexes: their number
@@ -51,6 +52,7 @@ static uint64_t get_be(const std::string &buf, size_t at, size_t len) {
 struct NdxFile {
   std::ifstream file;
   uint64_t headersize = 0, pagesize = 0, pages = 0;
+  size_t il = 8; // bytes of an integer, 4 in files of Windows
   double created = 0, modified = 0; // SAS datetimes
 
   NdxFile(const char *path, bool debug) : file(path, std::ios::in | std::ios::binary) {
@@ -59,9 +61,12 @@ struct NdxFile {
       Rcpp::stop("could not read the index file");
     if (header.compare(12, 4, "\xc2\xea\x81\x65") != 0 || header.compare(156, 5, "INDEX") != 0)
       Rcpp::stop("not a SAS index file");
-    // 64 bit, little endian, Unix
-    if (header[32] != '3' || header[37] != 1 || header[39] != '1')
-      Rcpp::stop("only index files written by SAS on 64 bit Linux or Unix are supported");
+    // little endian: 64 bit Unix or 64 bit Windows
+    bool const unix64 = header[32] == '3' && header[39] == '1';
+    bool const windows64 = header[32] != '3' && header[35] == '3' && header[39] == '2';
+    if (header[37] != 1 || (!unix64 && !windows64))
+      Rcpp::stop("only index files written by SAS on 64 bit Linux, Unix or Windows are supported");
+    il = unix64 ? 8 : 4;
     headersize = get_le(header, 200, 4);
     pagesize = get_le(header, 204, 4);
     pages = get_le(header, 208, 4);
@@ -105,35 +110,38 @@ Rcpp::List readsasndx(const char * filePath, const bool debug) {
 
   NdxFile ndx(filePath, debug);
   std::string const dir = ndx.page(1);
+  bool const wide = ndx.il == 8;
 
-  uint64_t const count = get_le(dir, 56, 8);
+  uint64_t const count = get_le(dir, wide ? 56 : 28, ndx.il);
 
   // #nocov start
   if (debug)
-    Rcpp::Rcout << tfm::format("directory on page 1: %d indexes, update cycle %d\n", count, get_le(dir, 88, 8));
+    Rcpp::Rcout << tfm::format("directory on page 1: %d indexes, update cycle %d\n", count, get_le(dir, wide ? 88 : 44, ndx.il));
   // #nocov end
   // descriptions of very long keys do not fit on the page
-  if (count == 0 || count > dir.size() / 128)
+  if (count == 0 || count > dir.size() / 80)
     Rcpp::stop("index file has an unsupported layout (very long keys)");
 
   Rcpp::List out(static_cast<R_xlen_t>(count));
-  size_t at = 184;
+  size_t at = wide ? 184 : 96;
+  size_t const descriptor = wide ? 120 : 72;
   for (uint64_t i = 0; i < count; ++i) {
-    uint64_t const centiles = get_le(dir, at + 40, 2);
-    uint64_t const depth = get_le(dir, at + 56, 8);
-    uint64_t const id = get_le(dir, at + 64, 8);
-    uint64_t const root = get_le(dir, at + 72, 8);
-    uint64_t const keylen = get_le(dir, at + 102, 2);
-    uint64_t const ridlen = get_le(dir, at + 104, 2);
-    uint64_t const nvars = get_le(dir, at + 106, 2);
+    uint64_t const centiles = get_le(dir, at + (wide ? 40 : 24), 2);
+    uint64_t const depth = get_le(dir, at + (wide ? 56 : 32), ndx.il);
+    uint64_t const id = get_le(dir, at + (wide ? 64 : 36), ndx.il);
+    uint64_t const root = get_le(dir, at + (wide ? 72 : 40), ndx.il);
+    size_t const info = at + (wide ? 102 : 58);
+    uint64_t const keylen = get_le(dir, info, 2);
+    uint64_t const ridlen = get_le(dir, info + 2, 2);
+    uint64_t const nvars = get_le(dir, info + 4, 2);
 
-    if (ridlen != 12 || nvars == 0 || nvars > dir.size() / 8 || depth > 64 || root > ndx.pages)
+    if (ridlen != ndx.il + 4 || nvars == 0 || nvars > dir.size() / 8 || depth > 64 || root > ndx.pages)
       Rcpp::stop("index file is damaged or has an unknown layout");
 
     Rcpp::IntegerVector variables(static_cast<R_xlen_t>(nvars)), widths(variables.size()), types(variables.size());
     uint64_t total = 0;
     for (uint64_t v = 0; v < nvars; ++v) {
-      size_t const col = at + 120 + static_cast<size_t>(v) * 8;
+      size_t const col = at + descriptor + static_cast<size_t>(v) * 8;
       R_xlen_t const j = static_cast<R_xlen_t>(v);
       variables[j] = static_cast<int32_t>(get_le(dir, col, 2));
       widths[j] = static_cast<int32_t>(get_le(dir, col + 2, 2));
@@ -161,7 +169,7 @@ Rcpp::List readsasndx(const char * filePath, const bool debug) {
       Rcpp::Named("types") = types,
       Rcpp::Named("tree") = Rcpp::NumericVector::create(static_cast<double>(root), static_cast<double>(depth), static_cast<double>(id)));
 
-    at += 120 + static_cast<size_t>(nvars) * 8 + static_cast<size_t>(centiles);
+    at += descriptor + static_cast<size_t>(nvars) * 8 + static_cast<size_t>(centiles);
   }
 
   return out;
@@ -223,6 +231,10 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
   uint64_t const root = static_cast<uint64_t>(tree[0]), depth = static_cast<uint64_t>(tree[1]);
   uint64_t const id = static_cast<uint64_t>(tree[2]);
   size_t const length = static_cast<size_t>(keylen);
+  bool const wide = ndx.il == 8;
+  // page header: flags, 2, entries, free bytes, then the entry offsets
+  size_t const at_count = wide ? 36 : 20, at_offsets = wide ? 48 : 28;
+  size_t const ridlen = ndx.il + 4;
 
   std::vector<double> rids;
   double entries = 0;
@@ -242,12 +254,12 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
       Rcpp::stop("index file is damaged or has an unknown layout");
 
     std::string const page = ndx.page(number);
-    size_t const count = static_cast<size_t>(get_le(page, 36, 2));
-    size_t const free = static_cast<size_t>(get_le(page, 38, 2));
-    if (get_le(page, 24, 8) != id)
+    size_t const count = static_cast<size_t>(get_le(page, at_count, 2));
+    size_t const free = static_cast<size_t>(get_le(page, at_count + 2, 2));
+    if (get_le(page, wide ? 24 : 12, ndx.il) != id)
       Rcpp::stop("index file is damaged or has an unknown layout");
 
-    bool const fixed = level == depth && 48 + count * (length + 12) + free == page.size();
+    bool const fixed = level == depth && at_offsets + count * (length + ridlen) + free == page.size();
 
     // #nocov start
     if (debug) {
@@ -265,16 +277,16 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
 
     if (level < depth) {
       // descend to the first leaf: the child ends where the next entry starts
-      size_t const first = static_cast<size_t>(get_le(page, 48, 2) & 0x7FFF);
+      size_t const first = static_cast<size_t>(get_le(page, at_offsets, 2) & 0x7FFF);
       size_t end = page.size();
       for (size_t e = 1; e < count; ++e) {
-        size_t const other = static_cast<size_t>(get_le(page, 48 + 2 * e, 2) & 0x7FFF);
+        size_t const other = static_cast<size_t>(get_le(page, at_offsets + 2 * e, 2) & 0x7FFF);
         if (other > first && other < end)
           end = other;
       }
-      if (count == 0 || end < first + 9)
+      if (count == 0 || end < first + ndx.il + 1)
         Rcpp::stop("index file is damaged or has an unknown layout");
-      number = get_le(page, end - 8, 8);
+      number = get_le(page, end - ndx.il, ndx.il);
       ++level;
       continue;
     }
@@ -283,9 +295,9 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
       size_t at = 0, refs = 1;
       bool list = false;
       if (fixed) {
-        at = page.size() - (e + 1) * (length + 12);
+        at = page.size() - (e + 1) * (length + ridlen);
       } else {
-        uint64_t const offset = get_le(page, 48 + 2 * e, 2);
+        uint64_t const offset = get_le(page, at_offsets + 2 * e, 2);
         at = static_cast<size_t>(offset & 0x7FFF);
         list = (offset & 0x8000) != 0;
       }
@@ -315,13 +327,13 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
       if (wanted.count(key) == 0)
         continue;
       for (size_t r = 0; r < refs; ++r) {
-        uint64_t const data_page = get_be(page, ref + 12 * r, 8);
-        uint64_t const record = get_be(page, ref + 12 * r + 8, 2);
+        uint64_t const data_page = get_be(page, ref + ridlen * r, ndx.il);
+        uint64_t const record = get_be(page, ref + ridlen * r + ndx.il, 2);
         rids.push_back(static_cast<double>(data_page) * 65536.0 + static_cast<double>(record));
       }
     }
 
-    number = get_le(page, 16, 8);
+    number = get_le(page, wide ? 16 : 8, ndx.il);
   }
 
   // #nocov start
@@ -338,6 +350,6 @@ Rcpp::NumericVector readsasndx_rids(const char * filePath, Rcpp::NumericVector t
   out.attr("entries") = entries;
   out.attr("created") = ndx.created;
   out.attr("modified") = ndx.modified;
-  out.attr("update_cycle") = static_cast<double>(get_le(ndx.page(1), 88, 8));
+  out.attr("update_cycle") = static_cast<double>(get_le(ndx.page(1), wide ? 88 : 44, ndx.il));
   return out;
 }

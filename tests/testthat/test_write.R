@@ -814,6 +814,30 @@ test_that("indexes are written and read back", {
 
 })
 
+test_that("indexes of Windows files are written and read back", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  ndx <- sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)
+  n <- 20000
+  dat <- data.frame(id = c(NA, seq_len(n - 1)), grp = c("", "b", rep("a", n - 2)), one = 1)
+  indexes <- list("id", gi = c("grp", "id"), "one")
+  names(indexes)[names(indexes) != "gi"] <- ""
+
+  for (compress in 0:1) {
+    write.sas(dat, fil, compress = compress, indexes = indexes, platform = "windows")
+    expect_equal(readBin(ndx, "raw", 40)[c(33, 40)], charToRaw("\"2"))
+    expect_equal(sas_index(fil)$variables, c("id", "grp, id", "one"))
+    expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n - 1))), c(1L, 18L, as.integer(n)))
+    expect_identical(sas_index_rows(fil, list(grp = "b", id = 1)), 2L)
+    expect_identical(sas_index_rows(fil, list(one = 1)), seq_len(n))
+  }
+
+  expect_error(write.sas(dat, fil, indexes = "id", platform = "windows32"), "64 bit")
+
+  unlink(c(fil, ndx))
+
+})
+
 test_that("index names are mapped with rownames", {
 
   fil <- tempfile(fileext = ".sas7bdat")
@@ -1174,7 +1198,7 @@ test_that("sequential files are written", {
 
   expect_error(write_sas(dat, tmp, compress = 1), "not compressed")
   expect_error(write_sas(dat, tmp, bit32 = TRUE, indexes = list("id")), "64 bit")
-  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "Linux")
+  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "without indexes")
   expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
   expect_error(write_sas(dat, tmp, sequential = NA), "TRUE or FALSE")
 })
@@ -1251,7 +1275,8 @@ test_that("data sets of Windows are written", {
   write_sas(got, tmp, platform = "windows")
   expect_equal(as.integer(readBin(tmp, "raw", 40)[c(33, 36, 37, 40)]), bytes$windows)
   expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
-  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("i")), "Linux")
+  write_sas(dat, tmp, platform = "windows", indexes = list("i"))
+  expect_equal(sas_index(tmp)$variables, "i")
 })
 
 test_that("big endian files are written", {

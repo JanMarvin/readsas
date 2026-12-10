@@ -73,11 +73,11 @@
 #' @param indexes optional indexes of the data set, a list of variable names,
 #' e.g. `list("id", gi = c("grp", "id"))`. A composite index of several
 #' variables needs a name. The indexes are written into a file next to the data
-#' set, with the extension `.sas7bndx`. SAS uses them on 64 bit Linux, other
-#' platforms do not use indexes of Linux files. Indexes are only written for 64
-#' bit Linux. All are ordinary indexes, neither unique nor `nomiss`. The indexes
-#' of a file read with [read_sas()] are written again. An existing index file of
-#' the data set is removed if the new one has no indexes.
+#' set, with the extension `.sas7bndx`. Indexes are written for 64 bit Linux and,
+#' with `platform = "windows"`, for 64 bit Windows. SAS does not use the indexes
+#' of the other platform. All are ordinary indexes, neither unique nor `nomiss`.
+#' The indexes of a file read with [read_sas()] are written again. An existing
+#' index file of the data set is removed if the new one has no indexes.
 #' @param sequential if `TRUE` a sequential file is written, as SAS writes with
 #' its tape engine (`V9TAPE`). It is the default for the extension `.sas7sdat`.
 #' Such files are read from the start to the end. They are not compressed. They
@@ -193,15 +193,16 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!index_wanted && from_file) {
     # indexes of the file, as far as their variables are still there
     indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
-    if (length(indexes) && (bit32 || windows || endian == "big" || (!sequential && (NROW(dat) == 0 || !has_ext)))) {
-      warning("indexes are only written into little endian sas7bdat files of 64 bit Linux with rows")
+    unusable <- bit32 || (sequential && windows) || endian == "big" || (!sequential && (NROW(dat) == 0 || !has_ext))
+    if (length(indexes) && unusable) {
+      warning("indexes are only written into little endian sas7bdat files of 64 bit Linux or Windows with rows")
       indexes <- NULL
     }
   }
   indexes <- as.list(indexes)
   if (length(indexes)) {
     if (bit32) stop("indexes are only supported for 64 bit files")
-    if (windows) stop("indexes are only supported for Linux")
+    if (sequential && windows) stop("sequential files of Windows are written without indexes")
     if (endian == "big") stop("indexes are only written little endian")
     if (!sequential && !has_ext) stop("indexes need a file with the extension .sas7bdat")
     if (!sequential && NROW(dat) == 0) stop("indexes need at least one row")

@@ -1699,5 +1699,5 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     Rcpp::stop("could not read the written file");
 
   writesasndx(indexpath, header, key_rows, key_rowlength, index_columns, key_offset, colwidth, vartypes,
-              row_page, row_record, page_mask, update_cycle);
+              row_page, row_record, page_mask, update_cycle, windows);
 }

@@ -120,11 +120,11 @@ sets with 4 bytes, as 32 bit platforms do.}
 \item{indexes}{optional indexes of the data set, a list of variable names,
 e.g. \code{list("id", gi = c("grp", "id"))}. A composite index of several
 variables needs a name. The indexes are written into a file next to the data
-set, with the extension \code{.sas7bndx}. SAS uses them on 64 bit Linux, other
-platforms do not use indexes of Linux files. Indexes are only written for 64
-bit Linux. All are ordinary indexes, neither unique nor \code{nomiss}. The indexes
-of a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing index file of
-the data set is removed if the new one has no indexes.}
+set, with the extension \code{.sas7bndx}. Indexes are written for 64 bit Linux and,
+with \code{platform = "windows"}, for 64 bit Windows. SAS does not use the indexes
+of the other platform. All are ordinary indexes, neither unique nor \code{nomiss}.
+The indexes of a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing
+index file of the data set is removed if the new one has no indexes.}
 
 \item{sequential}{if \code{TRUE} a sequential file is written, as SAS writes with
 its tape engine (\code{V9TAPE}). It is the default for the extension \code{.sas7sdat}.
