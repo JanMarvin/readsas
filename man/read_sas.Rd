@@ -139,8 +139,9 @@ If the data set is sorted, the attribute \code{sortedby} is a list: \code{by} th
 variables in the order of the sort (also those not selected), \code{descending}
 for each key whether it is sorted in descending order, \code{validated} whether
 SAS sorted the data (\code{FALSE} if the order was only asserted with the data set
-option \verb{SORTEDBY=}), and \code{nodupkey} and \code{noduprecs} for the options of the
-same name.
+option \verb{SORTEDBY=}), \code{nodupkey} and \code{noduprecs} for the options of the
+same name, and \code{sortseq} the collating sequence, e.g. \code{"EBCDIC"}, or \code{""} for
+the default.
 
 Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as \code{catalog} to get factors, see \code{\link[=read_cat]{read_cat()}}.

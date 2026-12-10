@@ -27,8 +27,9 @@
 #' variables in the order of the sort (also those not selected), `descending`
 #' for each key whether it is sorted in descending order, `validated` whether
 #' SAS sorted the data (`FALSE` if the order was only asserted with the data set
-#' option `SORTEDBY=`), and `nodupkey` and `noduprecs` for the options of the
-#' same name.
+#' option `SORTEDBY=`), `nodupkey` and `noduprecs` for the options of the
+#' same name, and `sortseq` the collating sequence, e.g. `"EBCDIC"`, or `""` for
+#' the default.
 #'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
@@ -217,7 +218,9 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   sortedby <- attr(data, "sortedby")
   sort_flags <- attr(data, "sort_flags")
   sort_descending <- attr(data, "sort_descending")
+  sort_sequence <- attr(data, "sort_sequence")
   attr(data, "sortedby") <- attr(data, "sort_flags") <- attr(data, "sort_descending") <- NULL
+  attr(data, "sort_sequence") <- NULL
 
   if (rownames) {
     rownames(data) <- data[[1]]
@@ -346,7 +349,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
       descending = sort_descending,
       validated = bitwAnd(sort_flags, 2L) > 0,
       nodupkey = bitwAnd(sort_flags, 128L) > 0,
-      noduprecs = bitwAnd(sort_flags, 64L) > 0
+      noduprecs = bitwAnd(sort_flags, 64L) > 0,
+      sortseq = sort_sequence
     )
   }
 

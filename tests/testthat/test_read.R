@@ -689,7 +689,7 @@ test_that("the sort order is read", {
   # columns x a b c y, sorted with PROC SORT and the data set option SORTEDBY=
   got <- read_sas(file.path(fixtures, "sort_ba.sas7bdat"))
   exp <- list(by = c("b", "a"), descending = c(FALSE, FALSE), validated = TRUE,
-              nodupkey = FALSE, noduprecs = FALSE)
+              nodupkey = FALSE, noduprecs = FALSE, sortseq = "")
   expect_identical(attr(got, "sortedby"), exp)
 
   # the keys are also returned if they are not selected

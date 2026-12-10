@@ -396,7 +396,7 @@ Then at fixed offsets:
 | 512 \| 264         | 10 il   | five pairs {page, position}, see below                       |
 | 672 \| 344         | 6       | text reference: three zeros and the encoding {0, 8, 4}       |
 | 678 \| 350         | 6       | text reference: data set label       |
-| 684 \| 356         | 6       | text reference: 8 blanks                                     |
+| 684 \| 356         | 6       | text reference: collating sequence of a sort (`EBCDIC`, `DANISH`, `_UCA_` for linguistic), 8 blanks by default |
 | 690 \| 362         | 6       | text reference: compression name, `SASYZCRL` or `SASYZCR2`   |
 | 696 \| 368         | 6       | text reference: 8 blanks                                     |
 | 702 \| 374         | 6       | text reference: creating procedure                           |
@@ -434,7 +434,13 @@ The sort flags are 2 if SAS sorted the data (`PROC SORT`, `ORDER BY` of `PROC SQ
 and 1 if the order was only asserted with the data set option `SORTEDBY=`, + 128 with
 `NODUPKEY`, + 64 with `NODUPRECS`. The key columns are marked in the
 [column names](#bdat_names). The writer writes kind 2 and flags 1, with the update
-cycle at index 14, if the rows are in the order given.
+cycle at index 14, if the rows are in the order given. Big endian files store the
+same fields.
+
+`PROC SORT` with `SORTSEQ=` stores the collating sequence in the first text block,
+`TAGSORT` and `PRESORTED` give the same sort information as a plain sort. Appending a
+row out of order with `PROC APPEND` and the data set option `SORTEDBY=_NULL_` set all
+three fields to 0, `MODIFY` with `SORTEDBY=` gives flags 1.
 
 Rows per data page are min(65535, 8 (page size - (40 \| 24)) / (8 row length + 1)).
 All other bytes are 0 in files of the writer.
@@ -484,7 +490,8 @@ page spans the free space.
 | il + 8  |      | strings, padded to 4 bytes                              |
 
 The first block starts with three zeros and the encoding, followed by the
-compression name (if compressed), 16 blanks, the procedure (`DATASTEP`) and the
+compression name (if compressed), the collating sequence of a sort (8 bytes, blank by
+default), 8 blanks, the procedure (`DATASTEP`) and the
 data set label. Names, labels, formats and informats follow. The subheader ends
 with 12 \| 8 bytes of padding, as do names, attributes and list.
 
@@ -942,8 +949,11 @@ bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 | 64     | 48           | word | version: 301 if the heap counts follow the directory, else 201 |
 | 72     | 52           | word | number of index declarations                            |
 | 80     | 56           | word | summed length of the index declarations, without length words |
+| 88     | 60           | 2    | number of key columns of the sort order                 |
+| 90     | 62           | 2    | sort flags                                              |
 | 92     | 64           | 2    | length of the data set label                            |
 | 94     | 66           |      | data set label                                          |
+| 350    | 322          | 2    | sort kind                                               |
 
 The other bytes are 0. The check value after the member header is the creation time of
 the header (the 8 bytes of the double) XORed with the 43 words of 8 bytes of the member
@@ -951,6 +961,8 @@ header from offset 8, in the byte order of the file. With 4 byte words it is the
 byte halves of the creation time XORed with the 80 words of 4 bytes from offset 4. SAS
 reports an invalid header if it does not match. With 4 byte words, the offsets from 52
 on follow from the layout; no such file with indexes or a data set label was seen.
+The sort fields are those of [data sets](#bdat_rowsize), the position of a key column
+is in its variable record.
 
 SAS writes version 301 if a format or informat name is longer
 than 8 bytes; whether other properties lead to it is not known.
@@ -1023,11 +1035,14 @@ structures are aligned to 8. Unlisted bytes are 0.
 | 68     | 48           | 8    | format name, padded with blanks, nul bytes for a longer name |
 | 76     | 56           | 8    | informat name, padded with blanks, nul bytes for a longer name |
 | 84     | 64           | 1    | type: 1 numeric, 2 character                            |
+| 85     | 65           | 1    | position in the sort order, + 128 if descending, else 0 |
 | 86     |              | 1    | 1 if the variable has a simple index, else 0            |
 | 136    | 92 or 104    | 4    | number of the variable, counting from 1; 104 if aligned to 8 |
 
 With 4 byte words, the offsets 4 and 8 follow from the layout, no long format or
-informat names were seen, and the place of the index flag is not known.
+informat names were seen, and the place of the index flag is not known. After `PROC
+SORT`, character variables have 8 (16 bit) at 138 \| 94, not after `SORTEDBY=`; its
+meaning is not known.
 
 Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
 

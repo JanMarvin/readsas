@@ -304,6 +304,7 @@ Rcpp::List readsas(const char * filePath,
   uint16_t sort_kind = 0, sort_flags = 0, sort_keys = 0;
   // columns with both bytes of the sort position set, a layout not seen so far
   int64_t sort_odd = 0;
+  std::string sort_sequence;
   int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
     addtextoff = 0,
     fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
@@ -819,6 +820,13 @@ Rcpp::List readsas(const char * filePath,
     uint16_t dslablen = 0;
     dslablen = readbin(dslablen, mh, swapit);
     sw = member.substr(dslabel, std::min(static_cast<size_t>(dslablen), member.size() - dslabel));
+    // sort information as in data sets: number of key columns, flags, and the kind
+    // before the check value. The positions of the keys are in the variable records
+    mh.seekg(wordsize == 8 ? 80 : 56);
+    sort_keys = readbin(sort_keys, mh, swapit);
+    sort_flags = readbin(sort_flags, mh, swapit);
+    mh.seekg(wordsize == 8 ? 342 : 318);
+    sort_kind = readbin(sort_kind, mh, swapit);
 
     // #nocov start
     if (debug) {
@@ -981,8 +989,10 @@ Rcpp::List readsas(const char * filePath,
       fmtname.erase(fmtname.find_last_not_of(std::string(" \0", 2)) + 1);
       ifmtname.erase(ifmtname.find_last_not_of(std::string(" \0", 2)) + 1);
 
-      uint8_t typ = 0;
+      uint8_t typ = 0, sort = 0;
       typ = readbin(typ, rec, swapit);
+      // the position in the sort order, + 128 if descending, follows the type
+      sort = readbin(sort, rec, swapit);
 
       std::string name = heap_string(0, i, namelen);
       std::string label;
@@ -996,6 +1006,7 @@ Rcpp::List readsas(const char * filePath,
 
       CN_Poi cnpoi;
       cnpoi.CN_LEN = static_cast<int16_t>(namelen);
+      cnpoi.sort = sort;
       cnpois.push_back(cnpoi);
       seq_names.push_back(name);
       seq_labels.push_back(label);
@@ -2120,10 +2131,13 @@ Rcpp::List readsas(const char * filePath,
                   compr = 2;
               }
 
-              // 16 whitespaces
+              // 16 bytes: the collating sequence of a sort (e.g. EBCDIC), blank by
+              // default, and 8 blanks
               std::string empty (static_cast<size_t>(tmp), '\0');
               if (tmp > 0) {
                 empty = readstring(empty, sas);
+                sort_sequence = empty.substr(0, 8);
+                sort_sequence.erase(sort_sequence.find_last_not_of(std::string(" \0", 2)) + 1);
               }
 
               // proc that created the file
@@ -3124,6 +3138,7 @@ Rcpp::List readsas(const char * filePath,
   df.attr("sortedby") = sortedby;
   df.attr("sort_descending") = sort_descending;
   df.attr("sort_flags") = static_cast<int>(sort_flags);
+  df.attr("sort_sequence") = sort_sequence;
   df.attr("obs") = static_cast<double>(n);
   df.attr("update_cycle") = static_cast<double>(update_cycle);
   df.attr("deleted") = deleted;
