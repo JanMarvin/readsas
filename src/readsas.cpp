@@ -345,6 +345,8 @@ Rcpp::List readsas(const char * filePath,
   std::vector<int64_t> coloffset;
   std::vector<int16_t> page_type;
   std::vector<int16_t> hash_table;
+  // the number of entries of the column list, which may span several subheaders
+  size_t hash_slots = 0;
 
   std::vector<std::string> labels;
   std::vector<std::string> formats;
@@ -2287,26 +2289,40 @@ Rcpp::List readsas(const char * filePath,
           {
 
             /* Column List: hash table of the names. Its size is at 2 * il + 10, the
-             * entries are at 2 * il + 22, il being the integer length */
+             * entries are at 2 * il + 22, il being the integer length. A longer list
+             * continues in further subheaders with the entries at il + 8. All have
+             * il + 4 bytes after the entries */
 
 
             uint64_t const head = u64 == 4 ? 16 : 8;
             uint64_t const len = potabs[sc].SH_LEN;
+            uint64_t const tail = head / 2 + 4;
             int16_t slots = 0;
-            if (len >= head + 22) {
+            uint64_t at = 0;
+            if (hash_table.size() < hash_slots) {
+              at = head / 2 + 8;
+            } else if (len >= head + 22) {
               sas.seekg(static_cast<std::streamoff>(pagepos + head + 10), sas.beg);
               slots = readbin(slots, sas, swapit);
+              if (slots > 0) {
+                hash_table.clear();
+                hash_slots = static_cast<size_t>(slots);
+                at = head + 22;
+              }
             }
-            if (slots > 0 && head + 22 + 2 * static_cast<uint64_t>(slots) <= len) {
-              sas.seekg(static_cast<std::streamoff>(pagepos + head + 22), sas.beg);
-              hash_table.assign(static_cast<size_t>(slots), 0);
-              for (int16_t &entry : hash_table)
+            if (at > 0 && len >= at + tail) {
+              uint64_t const entries = std::min<uint64_t>((len - at - tail) / 2, hash_slots - hash_table.size());
+              sas.seekg(static_cast<std::streamoff>(pagepos + at), sas.beg);
+              for (uint64_t i = 0; i < entries; ++i) {
+                int16_t entry = 0;
                 entry = readbin(entry, sas, swapit);
+                hash_table.push_back(entry);
+              }
             }
 
             // #nocov start
             if (debug)
-              Rcpp::Rcout << tfm::format("    hash table of the names, %d slots\n", slots);
+              Rcpp::Rcout << tfm::format("    hash table of the names, %d of %d slots\n", hash_table.size(), hash_slots);
             // #nocov end
 
             break;
@@ -2612,7 +2628,10 @@ Rcpp::List readsas(const char * filePath,
   std::vector<std::string> file_names;
   // look up every name in the hash table the way it is searched: a negative entry
   // was passed by another name. NA without a table or with names it cannot check
-  int name_hash_ok = hash_table.empty() ? NA_LOGICAL : 1;
+  if (hash_table.size() != hash_slots)
+    Rcpp::warning("the column list of the file has %d entries for %d slots, it is ignored",
+                  static_cast<int64_t>(hash_table.size()), static_cast<int64_t>(hash_slots));
+  int name_hash_ok = hash_table.empty() || hash_table.size() != hash_slots ? NA_LOGICAL : 1;
 
   for (size_t i = 0; i < cnpois.size(); ++i) {
 
