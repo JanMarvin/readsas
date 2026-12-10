@@ -88,7 +88,9 @@ test_that("metadata can span multiple pages", {
 
   for (bit32 in c(FALSE, TRUE)) {
     tmp <- tempfile(fileext = ".sas7bdat")
-    write.sas(dd, tmp, bit32 = bit32, varlabels = labs)
+    # with bit32 TRUE.
+    # the column list of 5000 columns is not written, it does not fit one subheader
+    suppressWarnings(write.sas(dd, tmp, bit32 = bit32, varlabels = labs))
     got <- read.sas(tmp)
 
     expect_equal(got, dd, ignore_attr = TRUE)

@@ -762,6 +762,7 @@ test_that("integrity constraints of files with 32 bit integers are read", {
 })
 
 test_that("integrity constraints are read", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
 
   # data sets of SAS with columns x a b c y, compressed with gzip
   unpack <- function(name) {
