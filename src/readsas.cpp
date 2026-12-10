@@ -2297,7 +2297,7 @@ Rcpp::List readsas(const char * filePath,
             uint64_t const head = u64 == 4 ? 16 : 8;
             uint64_t const len = potabs[sc].SH_LEN;
             uint64_t const tail = head / 2 + 4;
-            int16_t slots = 0;
+            uint16_t slots = 0;
             uint64_t at = 0;
             if (hash_table.size() < hash_slots) {
               at = head / 2 + 8;

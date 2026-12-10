@@ -90,9 +90,8 @@ test_that("metadata can span multiple pages", {
     tmp <- tempfile(fileext = ".sas7bdat")
     write.sas(dd, tmp, bit32 = bit32, varlabels = labs)
     got <- read.sas(tmp)
-    # the column list spans several subheaders. 32 bit files leave it out, like the
-    # files SAS writes for 32 bit hosts with OUTREP=
-    expect_identical(attr(got, "name_hash"), if (bit32) NA else TRUE)
+    # the column list spans several subheaders
+    expect_true(attr(got, "name_hash"))
 
     expect_equal(got, dd, ignore_attr = TRUE)
     expect_identical(names(got), names(dd))
@@ -1580,11 +1579,26 @@ test_that("a column list that does not fit one subheader continues in further on
   expect_warning(got <- read_sas(fl), "has 787 entries for 1023 slots", fixed = TRUE)
   expect_true(is.na(attr(got, "name_hash")))
 
-  # 32 bit files leave it out
   write_sas(dat, fl, bit32 = TRUE, size = c(1024, 1024))
+  got <- read_sas(fl)
+  expect_true(attr(got, "name_hash"))
+
+  # big endian files leave it out
+  write_sas(dat, fl, endian = "big", size = c(1024, 1024))
   got <- read_sas(fl)
   expect_equal(got, dat, ignore_attr = TRUE)
   expect_true(is.na(attr(got, "name_hash")))
+
+  unlink(fl)
+})
+
+test_that("a column list can have more than 32767 slots", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- as.data.frame(setNames(rep(list(1), 26000), paste0("v", seq_len(26000))))
+
+  write_sas(dat, fl)
+  expect_true(attr(read_sas(fl), "name_hash"))
 
   unlink(fl)
 })

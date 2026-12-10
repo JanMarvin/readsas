@@ -619,8 +619,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   // than one column. Its size is a prime, a negative entry was passed by another name.
   // It is left out if it cannot be built for a name, a wrong one would hide columns.
   // A list longer than a subheader continues in further subheaders, as SAS writes
-  // them in 64 bit little endian files. Other files leave such a list out, like the
-  // files SAS writes for other hosts with OUTREP=
+  // them in little endian files. Big endian files leave such a list out, none has
+  // been seen
   size_t const first_list = sh.size();
   uint32_t slots = std::max(k * 13 / 10, 2U);
   for (uint32_t d = 2; d * d <= slots; ++d) {
@@ -636,7 +636,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   bool const list_split = list_len > max_subheader;
   // length of the entries, repeated in the row size subheader
   uint32_t list_used = 0;
-  if (k > 1 && (!list_split || (!bit32 && !big_endian))) {
+  if (k > 1 && (!list_split || !big_endian)) {
     uint16_t const cols = static_cast<uint16_t>(k);
     std::vector<int16_t> table(slots, 0);
     bool hashed = true;
