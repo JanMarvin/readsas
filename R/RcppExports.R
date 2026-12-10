@@ -68,8 +68,8 @@ password_hash <- function(pw) {
 #' @param big_endian write a big endian file
 #' @keywords internal
 #' @noRd
-writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian) {
-    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian))
+writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian, sortkeys) {
+    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian, sortkeys))
 }
 
 writesas7bcat <- function(formats, platform, created, sequential, member) {

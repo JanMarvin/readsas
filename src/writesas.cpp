@@ -308,7 +308,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
               Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath,
-              bool sequential, bool windows, bool big_endian) {
+              bool sequential, bool windows, bool big_endian, Rcpp::IntegerVector sortkeys) {
 
   put_swapped = big_endian;
   uint8_t const encoding = static_cast<uint8_t>(encoding32);
@@ -318,6 +318,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   bool const header_align4 = bit32 && !big_endian;
   if (windows && !sequential) bit32 = true;
   uint32_t const k = static_cast<uint32_t>(dat.size());
+  if (sortkeys.size() != static_cast<R_xlen_t>(k))
+    Rcpp::stop("one sort position per column is needed");
   if (k == 0 || k > 32767)
     Rcpp::stop("number of columns must be between 1 and 32767");
   // the columns of a data frame have the same length
@@ -569,7 +571,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
-  // column names: a text reference and two zero bytes per column
+  // column names: a text reference, the position in the sort order (+ 128 if
+  // descending, 0 if not a key) and a zero byte per column
   size_t const first_name = sh.size();
   uint32_t const names_per_block = (max_subheader - il - 8 - trail) / 8;
   for (uint32_t from = 0; from < k; from += names_per_block) {
@@ -577,9 +580,11 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     std::string block(il + 8 + 8 * count + trail, '\0');
     put_il(block, 0, bit32 ? 0xFFFFFFFFU : UINT64_C(0xFFFFFFFFFFFFFFFF));
     put<uint16_t>(block, il, static_cast<uint16_t>(8 * count + 8));
-    for (uint32_t i = 0; i < count; ++i)
+    for (uint32_t i = 0; i < count; ++i) {
       for (uint32_t z = 0; z < 3; ++z)
         put<uint16_t>(block, il + 8 + 8 * i + 2 * z, name_ref[3 * (from + i) + z]);
+      block[il + 8 + 8 * i + 6] = static_cast<char>(sortkeys[static_cast<R_xlen_t>(from + i)]);
+    }
     sh.push_back(block);
     sh_type.push_back(1);
   }
@@ -1007,6 +1012,18 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     put<uint16_t>(rowsize, rowsize_len - 42, static_cast<uint16_t>(rows_per_page));
   put<uint32_t>(rowsize, bit32 ? 220 : 440, page_mask ^ 1U);
   rowsize[rowsize_len - 13] = static_cast<char>(1 + mix_pad);
+
+  // sort information: kind 2, flags 1 (the order is asserted, as with SORTEDBY=),
+  // the number of key columns, and the update cycle at the time of the sort
+  uint16_t sort_keys = 0;
+  for (R_xlen_t j = 0; j < sortkeys.size(); ++j)
+    if (sortkeys[j] != 0) ++sort_keys;
+  if (sort_keys > 0) {
+    put<uint16_t>(rowsize, rowsize_len - 52, 2);
+    put<uint16_t>(rowsize, rowsize_len - 50, 1);
+    put<uint16_t>(rowsize, rowsize_len - 48, sort_keys);
+    put_il(rowsize, 14 * il, update_cycle);
+  }
 
   if (debug) {
     // #nocov start

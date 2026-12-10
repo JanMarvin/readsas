@@ -95,6 +95,17 @@
 #' variables. Only the columns to change have to be named, `""` removes an
 #' informat. Character columns need an informat starting with `$`, other columns
 #' one without.
+#' @param sortedby optional variable names the rows are sorted by, or a list
+#' like the attribute `sortedby` of [read_sas()] with the names in `by` and
+#' whether they are sorted in `descending` order. The sort order of a file read
+#' with [read_sas()] is written again. It is only written if the rows are in this
+#' order, compared as SAS compares them, otherwise it is an error, or a warning
+#' for the order of a read file. It is not written for variables whose order
+#' cannot be checked: numbers with infinite values or `NaN`, strings with
+#' control characters, and strings beyond ASCII in other encodings than UTF-8 and
+#' latin1. SAS treats it as an order that was asserted, as with the data set
+#' option `SORTEDBY=`, not as validated by a sort. Only little endian sas7bdat
+#' files get a sort order.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -128,7 +139,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
                       dataset_name, dataset_label = "", overwrite = TRUE, in_place = FALSE,
                       password = NULL, catalog = FALSE, platform = c("linux", "windows", "windows32"),
                       indexes = NULL, sequential = endsWith(tolower(filepath), ".sas7sdat"),
-                      endian = c("little", "big"), informats) {
+                      endian = c("little", "big"), informats, sortedby) {
 
   if (!inherits(dat, "data.frame")) dat <- as.data.frame(dat)
 
@@ -212,6 +223,29 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     if (length(unknown)) stop("indexes refer to unknown columns: ", paste(unknown, collapse = ", "))
     if (anyDuplicated(unname(indexes))) stop("an index is listed twice")
   }
+
+  # the sort order, taken from a file read with read_sas() unless given
+  sort_given <- !missing(sortedby)
+  if (!sort_given) sortedby <- attr(dat, "sortedby")
+  sort_by <- if (is.list(sortedby)) sortedby$by else sortedby
+  sort_desc <- if (is.list(sortedby) && !is.null(sortedby$descending)) sortedby$descending else
+    rep(FALSE, length(sort_by))
+  sort_problem <- NULL
+  if (length(sort_by)) {
+    if (!is.character(sort_by) || anyNA(sort_by) || anyDuplicated(sort_by) || length(sort_by) > 127 ||
+          !is.logical(sort_desc) || anyNA(sort_desc) || length(sort_desc) != length(sort_by))
+      sort_problem <- "sortedby must be up to 127 variable names or a list of them and whether they are descending"
+    else if (!all(sort_by %in% names(dat)))
+      sort_problem <- paste("sortedby refers to unknown columns:", paste(setdiff(sort_by, names(dat)), collapse = ", "))
+    else if (sequential || endian == "big")
+      sort_problem <- "the sort order is only written into little endian sas7bdat files"
+  }
+  if (!is.null(sort_problem)) {
+    if (sort_given) stop(sort_problem)
+    warning("the sort order of the file is not written: ", sort_problem)
+    sort_by <- character()
+  }
+  sort_cols <- match(sort_by, names(dat))
 
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
   if (!overwrite && !sequential && length(indexes) && file.exists(index_path)) stop("file already exists: ", index_path)
@@ -459,6 +493,44 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   dataset_label <- to_sas_encoding(replace_unknown(dataset_label, to), to)
   if (nchar(dataset_label, "bytes") > 256) stop("dataset_label is limited to 256 bytes")
 
+  # the sort order is only written if the rows are in that order, compared as SAS
+  # does: strings byte by byte padded with blanks, missing numbers lowest
+  sortkeys <- integer(ncol(dat))
+  if (length(sort_cols)) {
+    keys <- lapply(sort_cols, function(j) {
+      x <- dat[[j]]
+      if (is.character(x)) {
+        x <- enc2utf8(x)
+        x[is.na(x)] <- ""
+        # the byte order is only that of the characters for these encodings
+        ascii <- !is.na(iconv(x, "UTF-8", "ASCII"))
+        if (!all(ascii) && !to %in% c("UTF-8", "ISO-8859-1")) return(NULL)
+        # control characters sort before the blanks SAS pads with
+        for (ch in intToUtf8(1:31, multiple = TRUE))
+          if (any(grepl(ch, x, fixed = TRUE))) return(NULL)
+        return(trimws(x, "right", whitespace = " "))
+      }
+      x <- if (is.raw(x)) as.integer(x) else as.numeric(x)
+      # special missing values, infinite values and NaN sort otherwise in SAS
+      if (any(is.nan(x) | is.infinite(x))) return(NULL)
+      x[is.na(x)] <- -Inf
+      x
+    })
+    unknown <- vapply(keys, is.null, NA)
+    msg <- NULL
+    if (any(unknown))
+      msg <- paste("the order cannot be checked for", paste(sort_by[unknown], collapse = ", "))
+    else if (!identical(do.call(order, c(unname(keys), list(decreasing = sort_desc, method = "radix"))),
+                        seq_len(nrow(dat))))
+      msg <- paste("the rows are not in the order of sortedby:", paste(sort_by, collapse = ", "))
+    if (is.null(msg))
+      sortkeys[sort_cols] <- seq_along(sort_cols) + 128L * sort_desc
+    else if (sort_given)
+      stop(msg)
+    else
+      warning("the sort order of the file is not written: ", msg)
+  }
+
   dat[is_chr] <- lapply(dat[is_chr], function(x) {
     out <- to_sas_encoding(x, to)
     if (any(is.na(out) & !is.na(x))) stop("strings cannot be represented in ", to)
@@ -612,7 +684,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
            indexes = index_columns, indexnames = index_names, indexpath = index_target,
-           sequential = sequential, windows = windows, big_endian = endian == "big")
+           sequential = sequential, windows = windows, big_endian = endian == "big", sortkeys = sortkeys)
 
   finish_target(out)
   if (!sequential && index_target != index_path && !file.rename(index_target, index_path))

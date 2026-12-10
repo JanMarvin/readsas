@@ -25,7 +25,8 @@ write_sas(
   indexes = NULL,
   sequential = endsWith(tolower(filepath), ".sas7sdat"),
   endian = c("little", "big"),
-  informats
+  informats,
+  sortedby
 )
 
 write.sas(
@@ -48,7 +49,8 @@ write.sas(
   indexes = NULL,
   sequential = endsWith(tolower(filepath), ".sas7sdat"),
   endian = c("little", "big"),
-  informats
+  informats,
+  sortedby
 )
 }
 \arguments{
@@ -145,6 +147,18 @@ is written big endian again.}
 variables. Only the columns to change have to be named, \code{""} removes an
 informat. Character columns need an informat starting with \code{$}, other columns
 one without.}
+
+\item{sortedby}{optional variable names the rows are sorted by, or a list
+like the attribute \code{sortedby} of \code{\link[=read_sas]{read_sas()}} with the names in \code{by} and
+whether they are sorted in \code{descending} order. The sort order of a file read
+with \code{\link[=read_sas]{read_sas()}} is written again. It is only written if the rows are in this
+order, compared as SAS compares them, otherwise it is an error, or a warning
+for the order of a read file. It is not written for variables whose order
+cannot be checked: numbers with infinite values or \code{NaN}, strings with
+control characters, and strings beyond ASCII in other encodings than UTF-8 and
+latin1. SAS treats it as an order that was asserted, as with the data set
+option \verb{SORTEDBY=}, not as validated by a sort. Only little endian sas7bdat
+files get a sort order.}
 }
 \value{
 Nothing, the file is written.

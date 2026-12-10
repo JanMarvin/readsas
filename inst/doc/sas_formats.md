@@ -433,7 +433,8 @@ The last fields are relative to the end of the subheader (length L):
 The sort flags are 2 if SAS sorted the data (`PROC SORT`, `ORDER BY` of `PROC SQL`)
 and 1 if the order was only asserted with the data set option `SORTEDBY=`, + 128 with
 `NODUPKEY`, + 64 with `NODUPRECS`. The key columns are marked in the
-[column names](#bdat_names).
+[column names](#bdat_names). The writer writes kind 2 and flags 1, with the update
+cycle at index 14, if the rows are in the order given.
 
 Rows per data page are min(65535, 8 (page size - (40 \| 24)) / (8 row length + 1)).
 All other bytes are 0 in files of the writer.

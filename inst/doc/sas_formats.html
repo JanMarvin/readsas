@@ -1294,7 +1294,9 @@ compressed 32 bit file of SAS)</td>
 <code>ORDER BY</code> of <code>PROC SQL</code>) and 1 if the order was
 only asserted with the data set option <code>SORTEDBY=</code>, + 128
 with <code>NODUPKEY</code>, + 64 with <code>NODUPRECS</code>. The key
-columns are marked in the <a href="#bdat_names">column names</a>.</p>
+columns are marked in the <a href="#bdat_names">column names</a>. The
+writer writes kind 2 and flags 1, with the update cycle at index 14, if
+the rows are in the order given.</p>
 <p>Rows per data page are min(65535, 8 (page size - (40 | 24)) / (8 row
 length + 1)). All other bytes are 0 in files of the writer.</p>
 <h2 id="bdat_colsize">Column size</h2>

@@ -1566,3 +1566,47 @@ test_that("a column list that does not fit one subheader is left out with a warn
   )
   expect_equal(read_sas(fl), dat, ignore_attr = TRUE)
 })
+
+test_that("the sort order is written", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(g = c("", "a", "a", "b"), v = c(3, 2, NA, 1), w = 4:1)
+
+  write_sas(dat, fl, sortedby = list(by = c("g", "v"), descending = c(FALSE, TRUE)))
+  got <- attr(read_sas(fl), "sortedby")
+  expect_identical(got$by, c("g", "v"))
+  expect_identical(got$descending, c(FALSE, TRUE))
+  # asserted, as with SORTEDBY=
+  expect_false(got$validated)
+
+  # missing numbers are the lowest values
+  write_sas(dat[c(3, 4, 2, 1), ], fl, sortedby = "v")
+  expect_identical(attr(read_sas(fl), "sortedby")$by, "v")
+
+  for (platform in c("windows", "windows32")) {
+    write_sas(dat, fl, sortedby = c("g"), platform = platform, compress = 1)
+    expect_identical(attr(read_sas(fl), "sortedby")$by, "g")
+  }
+
+  # the order of a read file is written again, as long as the rows are in it
+  x <- read_sas(fl)
+  write_sas(x, fl)
+  expect_identical(attr(read_sas(fl), "sortedby")$by, "g")
+  y <- x[4:1, ]
+  attr(y, "sortedby") <- attr(x, "sortedby")
+  expect_warning(write_sas(y, fl), "not in the order")
+  expect_null(attr(read_sas(fl), "sortedby"))
+
+  expect_error(write_sas(dat, fl, sortedby = "w"), "not in the order of sortedby: w")
+  expect_error(write_sas(dat, fl, sortedby = "zz"), "unknown columns: zz")
+  expect_error(write_sas(dat, fl, sortedby = list(by = "g", descending = NA)), "sortedby must be")
+  expect_error(write_sas(data.frame(v = c(1, Inf)), fl, sortedby = "v"), "cannot be checked for v")
+  expect_error(write_sas(data.frame(s = c("a", "a\t")), fl, sortedby = "s"), "cannot be checked for s")
+  expect_error(write_sas(dat, fl, sortedby = "g", endian = "big"), "little endian sas7bdat")
+
+  tmp <- tempfile(fileext = ".sas7sdat")
+  expect_error(write_sas(dat, tmp, sortedby = "g"), "little endian sas7bdat")
+  expect_warning(write_sas(x, tmp), "sort order of the file is not written")
+
+  unlink(c(fl, tmp))
+})
