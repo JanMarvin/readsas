@@ -712,3 +712,34 @@ test_that("the sort order is read", {
   # a data set without a sort order
   expect_null(attr(read_sas(system.file("extdata", "cars.sas7bdat", package = "readsas")), "sortedby"))
 })
+
+test_that("unknown sort information is reported", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write_sas(data.frame(g = c("a", "b"), v = 1:2), fl, sortedby = c("g", "v"))
+  raw <- readBin(fl, "raw", file.size(fl))
+  le <- function(at, n) sum(as.integer(raw[at + seq_len(n)]) * 256^(seq_len(n) - 1))
+
+  # the row size subheader is the first subheader of the first page (64 bit)
+  page <- le(200, 4)
+  start <- page + le(page + 40, 8)
+  len <- le(page + 48, 8)
+  expect_identical(le(start, 4), 0xF7F7F7F7)
+  kind <- start + len - 52
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  odd <- raw
+  odd[kind + 1] <- as.raw(7)
+  writeBin(odd, tmp)
+  expect_warning(got <- read_sas(tmp), "unknown values (kind 7, flags 1)", fixed = TRUE)
+  expect_identical(attr(got, "sortedby")$by, c("g", "v"))
+
+  # a count which does not match the key columns
+  odd <- raw
+  odd[kind + 5] <- as.raw(3)
+  writeBin(odd, tmp)
+  expect_warning(got <- read_sas(tmp), "not understood")
+  expect_null(attr(got, "sortedby"))
+
+  unlink(c(fl, tmp))
+})

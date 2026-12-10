@@ -302,6 +302,8 @@ Rcpp::List readsas(const char * filePath,
   uint8_t mixpad = 0;
   // sort information of the row size subheader: kind, flags and number of key columns
   uint16_t sort_kind = 0, sort_flags = 0, sort_keys = 0;
+  // columns with both bytes of the sort position set, a layout not seen so far
+  int64_t sort_odd = 0;
   int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
     addtextoff = 0,
     fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
@@ -2189,6 +2191,7 @@ Rcpp::List readsas(const char * filePath,
               sort0 = readbin(sort0, sas, swapit);
               sort1 = readbin(sort1, sas, swapit);
               cnpoi.sort = sort0 != 0 ? sort0 : sort1;
+              if (sort0 != 0 && sort1 != 0) ++sort_odd;
 
               cnpois.push_back( cnpoi );
 
@@ -2540,6 +2543,23 @@ Rcpp::List readsas(const char * filePath,
   for (size_t i = 0; i < key_order.size(); ++i) key_order[i] = i;
   std::stable_sort(key_order.begin(), key_order.end(),
                    [&key_pos](size_t x, size_t y) { return key_pos[x] < key_pos[y]; });
+
+  // SAS might change this some day: only an order of positions 1 to n, matching the
+  // count of the row size subheader, is returned. Unknown kinds and flags are reported
+  bool keys_ok = sort_odd == 0 && key_order.size() == sort_keys;
+  for (size_t i = 0; keys_ok && i < key_order.size(); ++i)
+    keys_ok = key_pos[key_order[i]] == static_cast<int>(i + 1);
+  if (!keys_ok) {
+    Rcpp::warning("the sort order of the file is not understood, it is ignored");
+    key_order.clear();
+  }
+  bool const no_sort = sort_kind == 0 && sort_flags == 0 && sort_keys == 0;
+  bool const known_sort = (sort_kind == 2 || sort_kind == 5) && (sort_flags & ~0xC3) == 0 &&
+    ((sort_flags & 3) == 1 || (sort_flags & 3) == 2);
+  if (!no_sort && !known_sort)
+    Rcpp::warning("the sort information of the file holds unknown values (kind %d, flags %d)",
+                  sort_kind, sort_flags);
+
   Rcpp::CharacterVector sortedby(key_order.size());
   Rcpp::LogicalVector sort_descending(key_order.size());
   for (size_t i = 0; i < key_order.size(); ++i) {
