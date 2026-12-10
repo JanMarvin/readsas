@@ -1181,7 +1181,9 @@ plus one and the lengths of the metadata subheaders; at least 1.</p>
 <tr>
 <td>684 | 356</td>
 <td>6</td>
-<td>text reference: 8 blanks</td>
+<td>text reference: collating sequence of a sort (<code>EBCDIC</code>,
+<code>DANISH</code>, <code>_UCA_</code> for linguistic), 8 blanks by
+default</td>
 </tr>
 <tr>
 <td>690 | 362</td>
@@ -1296,7 +1298,14 @@ only asserted with the data set option <code>SORTEDBY=</code>, + 128
 with <code>NODUPKEY</code>, + 64 with <code>NODUPRECS</code>. The key
 columns are marked in the <a href="#bdat_names">column names</a>. The
 writer writes kind 2 and flags 1, with the update cycle at index 14, if
-the rows are in the order given.</p>
+the rows are in the order given. Big endian files store the same
+fields.</p>
+<p><code>PROC SORT</code> with <code>SORTSEQ=</code> stores the
+collating sequence in the first text block, <code>TAGSORT</code> and
+<code>PRESORTED</code> give the same sort information as a plain sort.
+Appending a row out of order with <code>PROC APPEND</code> and the data
+set option <code>SORTEDBY=_NULL_</code> set all three fields to 0,
+<code>MODIFY</code> with <code>SORTEDBY=</code> gives flags 1.</p>
 <p>Rows per data page are min(65535, 8 (page size - (40 | 24)) / (8 row
 length + 1)). All other bytes are 0 in files of the writer.</p>
 <h2 id="bdat_colsize">Column size</h2>
@@ -1406,7 +1415,8 @@ space.</p>
 </tbody>
 </table>
 <p>The first block starts with three zeros and the encoding, followed by
-the compression name (if compressed), 16 blanks, the procedure
+the compression name (if compressed), the collating sequence of a sort
+(8 bytes, blank by default), 8 blanks, the procedure
 (<code>DATASTEP</code>) and the data set label. Names, labels, formats
 and informats follow. The subheader ends with 12 | 8 bytes of padding,
 as do names, attributes and list.</p>
@@ -2483,6 +2493,18 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <td>summed length of the index declarations, without length words</td>
 </tr>
 <tr>
+<td>88</td>
+<td>60</td>
+<td>2</td>
+<td>number of key columns of the sort order</td>
+</tr>
+<tr>
+<td>90</td>
+<td>62</td>
+<td>2</td>
+<td>sort flags</td>
+</tr>
+<tr>
 <td>92</td>
 <td>64</td>
 <td>2</td>
@@ -2494,6 +2516,12 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <td></td>
 <td>data set label</td>
 </tr>
+<tr>
+<td>350</td>
+<td>322</td>
+<td>2</td>
+<td>sort kind</td>
+</tr>
 </tbody>
 </table>
 <p>The other bytes are 0. The check value after the member header is the
@@ -2503,7 +2531,9 @@ order of the file. With 4 byte words it is the two 4 byte halves of the
 creation time XORed with the 80 words of 4 bytes from offset 4. SAS
 reports an invalid header if it does not match. With 4 byte words, the
 offsets from 52 on follow from the layout; no such file with indexes or
-a data set label was seen.</p>
+a data set label was seen. The sort fields are those of <a
+href="#bdat_rowsize">data sets</a>, the position of a key column is in
+its variable record.</p>
 <p>SAS writes version 301 if a format or informat name is longer than 8
 bytes; whether other properties lead to it is not known.</p>
 <h2 id="sdat_directory">Directory</h2>
@@ -2720,6 +2750,12 @@ records.</p>
 <td>type: 1 numeric, 2 character</td>
 </tr>
 <tr>
+<td>85</td>
+<td>65</td>
+<td>1</td>
+<td>position in the sort order, + 128 if descending, else 0</td>
+</tr>
+<tr>
 <td>86</td>
 <td></td>
 <td>1</td>
@@ -2735,7 +2771,9 @@ records.</p>
 </table>
 <p>With 4 byte words, the offsets 4 and 8 follow from the layout, no
 long format or informat names were seen, and the place of the index flag
-is not known.</p>
+is not known. After <code>PROC SORT</code>, character variables have 8
+(16 bit) at 138 | 94, not after <code>SORTEDBY=</code>; its meaning is
+not known.</p>
 <p>Rows are stored as in <a href="#bdat_rows">uncompressed data
 sets</a>, without deleted rows.</p>
 <h2 id="sdat_index">Index declarations</h2>
