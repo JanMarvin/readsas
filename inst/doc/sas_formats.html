@@ -253,7 +253,8 @@ format</a></li>
 1)</a></li>
 <li><a href="#ndx_keys" id="toc-ndx_keys">Keys</a></li>
 <li><a href="#ndx_pages" id="toc-ndx_pages">Tree pages</a></li>
-<li><a href="#ndx_32bit" id="toc-ndx_32bit">32 bit files</a></li>
+<li><a href="#ndx_windows" id="toc-ndx_windows">Files of
+Windows</a></li>
 <li><a href="#ndx_unknown" id="toc-ndx_unknown">Not covered</a></li>
 </ul></li>
 </ul>
@@ -3897,7 +3898,7 @@ separator is the shortest start of the first key of the following page
 which is larger than the keys of the child, the whole key for a long
 list and 0xFF bytes for the last child. The entry of an inner page in
 the level above is its last separator.</p>
-<h2 id="ndx_32bit">32 bit files</h2>
+<h2 id="ndx_windows">Files of Windows</h2>
 <p>Written by SAS on 64 bit Windows (seen in 7 files): byte 32 of the
 header is not <code>'3'</code>, the header has 1024 bytes, a page 4096.
 Most integers of 8 bytes have 4 and the offsets differ. Keys, centiles,
@@ -4014,7 +4015,7 @@ data set (4, big endian), record (2, big endian), 2 bytes of flags, 1
 for the two compressed data sets. A child page has 4 bytes.</p>
 <p>Centiles at a half are rounded up in these files (50 rows).</p>
 <h2 id="ndx_unknown">Not covered</h2>
-<p>Directories larger than a page (keys of several thousand bytes), 64
-bit files of Windows, 32 bit files of other systems.</p>
+<p>Directories larger than a page (keys of several thousand bytes), 32
+bit files.</p>
 </body>
 </html>

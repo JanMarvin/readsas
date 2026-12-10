@@ -1484,7 +1484,7 @@ keys of the child, the whole key for a long list and 0xFF bytes for the last
 child. The entry of an inner page in the level above is its last separator.
 
 
-## 32 bit files {#ndx_32bit}
+## Files of Windows {#ndx_windows}
 
 
 Written by SAS on 64 bit Windows (seen in 7 files): byte 32 of the header is not
@@ -1525,5 +1525,4 @@ Centiles at a half are rounded up in these files (50 rows).
 ## Not covered {#ndx_unknown}
 
 
-Directories larger than a page (keys of several thousand bytes), 64 bit files of
-Windows, 32 bit files of other systems.
+Directories larger than a page (keys of several thousand bytes), 32 bit files.
