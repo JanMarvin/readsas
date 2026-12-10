@@ -90,6 +90,8 @@ test_that("metadata can span multiple pages", {
     tmp <- tempfile(fileext = ".sas7bdat")
     write.sas(dd, tmp, bit32 = bit32, varlabels = labs)
     got <- read.sas(tmp)
+    # the column list spans several subheaders
+    expect_true(attr(got, "name_hash"))
 
     expect_equal(got, dd, ignore_attr = TRUE)
     expect_identical(names(got), names(dd))
@@ -814,6 +816,30 @@ test_that("indexes are written and read back", {
 
 })
 
+test_that("indexes of Windows files are written and read back", {
+
+  fil <- tempfile(fileext = ".sas7bdat")
+  ndx <- sub(".sas7bdat", ".sas7bndx", fil, fixed = TRUE)
+  n <- 20000
+  dat <- data.frame(id = c(NA, seq_len(n - 1)), grp = c("", "b", rep("a", n - 2)), one = 1)
+  indexes <- list("id", gi = c("grp", "id"), "one")
+  names(indexes)[names(indexes) != "gi"] <- ""
+
+  for (compress in 0:1) {
+    write.sas(dat, fil, compress = compress, indexes = indexes, platform = "windows")
+    expect_equal(readBin(ndx, "raw", 40)[c(33, 40)], charToRaw("\"2"))
+    expect_equal(sas_index(fil)$variables, c("id", "grp, id", "one"))
+    expect_identical(sas_index_rows(fil, list(id = c(NA, 17, n - 1))), c(1L, 18L, as.integer(n)))
+    expect_identical(sas_index_rows(fil, list(grp = "b", id = 1)), 2L)
+    expect_identical(sas_index_rows(fil, list(one = 1)), seq_len(n))
+  }
+
+  expect_error(write.sas(dat, fil, indexes = "id", platform = "windows32"), "64 bit")
+
+  unlink(c(fil, ndx))
+
+})
+
 test_that("index names are mapped with rownames", {
 
   fil <- tempfile(fileext = ".sas7bdat")
@@ -1174,7 +1200,7 @@ test_that("sequential files are written", {
 
   expect_error(write_sas(dat, tmp, compress = 1), "not compressed")
   expect_error(write_sas(dat, tmp, bit32 = TRUE, indexes = list("id")), "64 bit")
-  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "Linux")
+  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "without indexes")
   expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
   expect_error(write_sas(dat, tmp, sequential = NA), "TRUE or FALSE")
 })
@@ -1251,7 +1277,8 @@ test_that("data sets of Windows are written", {
   write_sas(got, tmp, platform = "windows")
   expect_equal(as.integer(readBin(tmp, "raw", 40)[c(33, 36, 37, 40)]), bytes$windows)
   expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
-  expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("i")), "Linux")
+  write_sas(dat, tmp, platform = "windows", indexes = list("i"))
+  expect_equal(sas_index(tmp)$variables, "i")
 })
 
 test_that("big endian files are written", {
@@ -1529,4 +1556,121 @@ test_that("informats are written", {
   expect_error(write.sas(d, fl, informats = c(b = "8.")), "unknown columns: b")
   expect_error(write.sas(d, fl, informats = c(a = "8")), "invalid informat")
   expect_error(write.sas(d, fl, informats = "8."), "named character vector")
+})
+
+test_that("a column list that does not fit one subheader continues in further ones", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- as.data.frame(matrix("a", 1, 600))
+
+  # 787 slots of 2 bytes on pages of 1024 bytes
+  write_sas(dat, fl, size = c(1024, 1024))
+  got <- read_sas(fl)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_true(attr(got, "name_hash"))
+
+  # more slots than the subheaders hold: the first one has 600 columns at 2 il + 8 and
+  # the slots at 2 il + 10
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raw, fixed = TRUE, all = TRUE)
+  at <- at[vapply(at, function(a) identical(raw[a + 24:25], as.raw(c(0x58, 0x02))), NA)]
+  raw[at + 26:27] <- as.raw(c(0xff, 0x03))
+  writeBin(raw, fl)
+  expect_warning(got <- read_sas(fl), "has 787 entries for 1023 slots", fixed = TRUE)
+  expect_true(is.na(attr(got, "name_hash")))
+
+  write_sas(dat, fl, bit32 = TRUE, size = c(1024, 1024))
+  got <- read_sas(fl)
+  expect_true(attr(got, "name_hash"))
+
+  # big endian files leave it out
+  write_sas(dat, fl, endian = "big", size = c(1024, 1024))
+  got <- read_sas(fl)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_true(is.na(attr(got, "name_hash")))
+
+  unlink(fl)
+})
+
+test_that("a column list can have more than 32767 slots", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- as.data.frame(setNames(rep(list(1), 26000), paste0("v", seq_len(26000))))
+
+  write_sas(dat, fl)
+  expect_true(attr(read_sas(fl), "name_hash"))
+
+  unlink(fl)
+})
+
+test_that("the sort order is written", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  dat <- data.frame(g = c("", "a", "a", "b"), v = c(3, 2, NA, 1), w = 4:1)
+
+  write_sas(dat, fl, sortedby = list(by = c("g", "v"), descending = c(FALSE, TRUE)))
+  got <- attr(read_sas(fl), "sortedby")
+  expect_identical(got$by, c("g", "v"))
+  expect_identical(got$descending, c(FALSE, TRUE))
+  # asserted, as with SORTEDBY=
+  expect_false(got$validated)
+
+  # missing numbers are the lowest values
+  write_sas(dat[c(3, 4, 2, 1), ], fl, sortedby = "v")
+  expect_identical(attr(read_sas(fl), "sortedby")$by, "v")
+
+  for (platform in c("windows", "windows32")) {
+    write_sas(dat, fl, sortedby = c("g"), platform = platform, compress = 1)
+    expect_identical(attr(read_sas(fl), "sortedby")$by, "g")
+  }
+
+  # the order of a read file is written again, as long as the rows are in it
+  x <- read_sas(fl)
+  write_sas(x, fl)
+  expect_identical(attr(read_sas(fl), "sortedby")$by, "g")
+  y <- x[4:1, ]
+  attr(y, "sortedby") <- attr(x, "sortedby")
+  expect_warning(write_sas(y, fl), "not in the order")
+  expect_null(attr(read_sas(fl), "sortedby"))
+
+  expect_error(write_sas(dat, fl, sortedby = "w"), "not in the order of sortedby: w")
+  expect_error(write_sas(dat, fl, sortedby = "zz"), "unknown columns: zz")
+  expect_error(write_sas(dat, fl, sortedby = list(by = "g", descending = NA)), "sortedby must be")
+  expect_error(write_sas(data.frame(v = c(1, Inf)), fl, sortedby = "v"), "cannot be checked for v")
+  expect_error(write_sas(data.frame(s = c("a", "a\t")), fl, sortedby = "s"), "cannot be checked for s")
+
+  write_sas(dat, fl, sortedby = list(by = c("g", "v"), descending = c(FALSE, TRUE)), endian = "big")
+  got <- attr(read_sas(fl), "sortedby")
+  expect_identical(got$by, c("g", "v"))
+  expect_identical(got$descending, c(FALSE, TRUE))
+
+  # the collating sequence of a sort, e.g. EBCDIC, is read from the first text block
+  write_sas(dat, fl, sortedby = "g")
+  expect_identical(attr(read_sas(fl), "sortedby")$sortseq, "")
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(paste0(strrep(" ", 16), "DATASTEP"), raw, fixed = TRUE)
+  raw[at + 0:5] <- charToRaw("EBCDIC")
+  writeBin(raw, fl)
+  expect_identical(attr(read_sas(fl), "sortedby")$sortseq, "EBCDIC")
+
+  # sequential files of 8 and 4 byte words, little and big endian
+  tmp <- tempfile(fileext = ".sas7sdat")
+  for (opt in list(list("linux", "little"), list("windows32", "little"), list("linux", "big"))) {
+    write_sas(dat, tmp, sortedby = list(by = c("g", "v"), descending = c(FALSE, TRUE)),
+              platform = opt[[1]], endian = opt[[2]])
+    got <- attr(read_sas(tmp), "sortedby")
+    expect_identical(got$by, c("g", "v"))
+    expect_identical(got$descending, c(FALSE, TRUE))
+    expect_false(got$validated)
+  }
+
+  # flags 2 of a sort by SAS at 90 of the member header
+  write_sas(dat, tmp, sortedby = "g")
+  raw <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw("XOEA", raw, fixed = TRUE) - 8
+  raw[at + 90] <- as.raw(2)
+  writeBin(raw, tmp)
+  expect_true(attr(read_sas(tmp), "sortedby")$validated)
+
+  unlink(c(fl, tmp))
 })

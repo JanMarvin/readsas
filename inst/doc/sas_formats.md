@@ -42,8 +42,9 @@ files with `il` = 8 and `il` = 4. Pages and positions on a page count from 1.
 
 A size of `il` means an integer of `il` bytes. Sizes matter in big endian files: in a
 little endian file a small value reads the same from a field of 2, 4 or 8 bytes, in a
-big endian file it sits in the last bytes of the field. Numbers shorter than 8 bytes
-keep the first bytes of the double in either byte order.
+big endian file it sits in the last bytes of the field. Numeric values shorter than
+8 bytes keep the most significant bytes of the double: the first bytes in a big
+endian file, in a little endian file the ones that come last in an 8 byte double.
 
 
 ## Header {#bdat_header}
@@ -62,7 +63,7 @@ Unlisted bytes are 0.
 | 38            | 1    | floating point format: 2 IEEE, 1 IBM mainframe, 4 VAX                 |
 | 39            | 1    | platform, `'1'` Unix and others, `'2'` Windows, `'!'` 31 bit z/OS     |
 | 40            | 1    | 1 Unix and VMS, 2 z/OS, 4 Windows                                     |
-| 47            | 1    | unknown, see below                                                    |
+| 47            | 1    | a class of multibyte encoding, see below                              |
 | 50            | 1    | 3, 2 for 32 bit x86 Linux, 0 for VAX                                  |
 | 51            | 1    | `0x01` on all platforms, unknown                                      |
 | 56            | 20   | since SAS 9 a partial second copy of the platform bytes, see below    |
@@ -77,20 +78,24 @@ Unlisted bytes are 0.
 | 196 + a       | 4    | header size, the offset of page 1                                     |
 | 200 + a       | 4    | page size                                                             |
 | 204 + a       | il   | number of pages                                                       |
-| 204 + a + il  | 4    | unknown, 1 in files SAS writes with `OUTREP=`, else 0                 |
+| 204 + a + il  | 4    | 1 if written through CEDA (other representation or encoding), else 0  |
 | r             | 8    | SAS release, e.g. `9.0401M7`. r = a + (220 \| 216)                    |
 | r + 8         | 16   | host                                                                  |
 | r + 24        | 16   | operating system version                                              |
 | r + 40        | 16   | operating system maker                                                |
 | r + 56        | 16   | operating system name                                                 |
 | r + 72        | 16   | passwords, see [Passwords](#bdat_password)                                     |
+| r + 92        | 4    | 1 in files written by SAS Explorer, else 0                            |
 | r + 104       | 4    | page mask, see [Pages](#bdat_page)                                    |
+| r + 108       | 4    | 1 in files with integrity constraints, else 0                         |
 | r + 112       | 8    | creation time, local time                                             |
 
 Page `p` starts at header size + (p - 1) page size. The strings of the header (release,
 host, operating system) are padded with zeros. The writer writes header size 65536 and
-page size 65536 for `il` = 8, 1024 and 8192 for `il` = 4. Page sizes from 1024 to
-1048576 bytes are accepted; a page has to hold at least one row and two pointers. The
+page size 65536 for `il` = 8 and for 64 bit Windows, 1024 and 8192 for other files
+with `il` = 4. Page sizes from 1024 to
+1048576 bytes are accepted; a page has to hold at least one row and two pointers, for
+longer rows the writer takes the next multiple of 1024 that does. The
 writer writes release `9.0401M7`, host `Linux`, an empty version and maker and the
 name `x86_64`; for Windows the host `X64_10PRO` or `W32_7PRO` and an empty name.
 
@@ -103,13 +108,24 @@ differs by the kind of file: `0x60` data set, `0x63` catalog, `0x65` index, `0x7
 sequential data set, `0x73` sequential catalog. These are 0.3 to 1.9 microseconds
 apart, as if the numbers were created one after another. The 16 bytes are the same
 in big and little endian files. Bytes 0 to 11 are 0, bytes 28 to 31 are
-`18 1f 10 11`.
+`18 1f 10 11`. Some files have zeros instead of bytes 12 to 27, so the reader does not
+require them. Some other writers leave byte 38 0, only 1 and 4 stand for another
+floating point format.
 
-Byte 47 has the same value as byte 71 in all files seen. It is 20 (`0x14`) in files
-of UTF-8 and of many single byte encodings, and 0 in about 90 files of various
-encodings. The values 16, 12, 10 and 7 occur only with multibyte encodings: 16 with
-Big5, GBK and the EUC encodings, 12 with ISO-2022, 10 with x-EUC-TW and EUC-KR, 7
-with IBM1381. Its meaning is unknown, the reader ignores it.
+Byte 47 has the same value as byte 71 in all files seen, and is non-zero only in
+files of SAS 9.4 and later. Its values group the multibyte encodings: 7 IBM1381 and
+IBM949, 10 EUC-TW and EUC-JP, 12 ISO-2022, 16 the PC and Windows encodings of
+Chinese, Japanese and Korean, EUC-CN and EUC-KR, 20 UTF-8 and GB18030. Single byte
+encodings have 0, or 20 in files written through CEDA, presumably from a UTF-8
+session. Whether it describes the session or the data is not known, the reader
+ignores it.
+
+Bytes 32 to 51 read as a description of the writing machine, with sizes and
+alignments as log2 in nibbles (2 for 4 bytes, 3 for 8 bytes). This is consistent with
+all files seen, but not confirmed: byte 32 the size of a C `long` (4 bytes on 64 bit
+Windows, which is why its files have `il` = 4), 33 the sizes of `int` and `float`, 35
+the alignment, 36 the size of a pointer, 50 the alignment of a `double` in a struct
+(2 for 32 bit x86 Linux, 3 for 32 bit Windows, 0 for VAX), 51 the size of a `short`.
 
 Bytes 32 to 83 as the writer writes them, the second value for `il` = 4:
 
@@ -135,7 +151,7 @@ them with `OUTREP=`.
 
 Big endian files have 0 at bytes 37 and 61. Like SAS, the writer aligns the header
 of 32 bit big endian files to 8 bytes (`a` = 4): bytes 32 - 39 are
-`22 22 00 33 22 00 02 31`, 64 - 68 `01 33 01 23 22`, 73 is 0.
+`22 22 00 33 22 00 02 31`, 64 - 68 `01 33 01 23 22`, 73 is 0, 50 and 74 are 3.
 
 
 ### Second copy of the platform bytes {#bdat_platform}
@@ -195,19 +211,25 @@ data is not encrypted.
 The other bytes of the page header are 0. The page mask is the value at r + 104 of the
 header. Readers do not need it. The writer uses `0x7F85EBA0` in every data set.
 
-As free bytes the writer writes the page size less the page header, the pointers, the
-rows, ceil(rows / 8) bytes for the bitmap and the subheaders of the page.
+The free bytes of a page are the page size less the page header, the pointers, the
+padding before the rows of a mix page, the rows, ceil(capacity / 8) bytes for the bitmap
+if the page holds rows, and the subheaders of the page. The capacity is the number of
+rows a data page holds (row size L - 42), on a mix page the one of the mix page (row
+size index 15).
 
 | Page type      | Content                                       |
 |----------------|-----------------------------------------------|
-| 0, 16384       | metadata                                      |
-| 128            | compressed metadata                           |
+| 0              | metadata                                      |
+| 16384          | metadata, seen in files with reuse of free space |
+| 128            | compressed metadata with deleted rows         |
 | 256            | data                                          |
 | 384            | data with deleted rows                        |
 | 512            | mix: metadata followed by rows                |
 | 640            | mix with deleted rows                         |
 | 1024           | amended metadata                              |
 | 0x8000, 0x9000 | observation index, see [Observation index](#bdat_obsindex)     |
+
+128 is added to the type of a page with deleted rows (128, 384, 640).
 
 Pointers are stored from the front, the subheaders from the end of the page backwards:
 the subheader of the first pointer ends at the end of the page, the next one ends
@@ -216,7 +238,8 @@ where it starts, and so on.
 Rows of an uncompressed file are stored after the pointers of a page. On data pages
 (no pointers) they start at 40 \| 24. On a mix page they follow the pointers after a
 padding of n bytes, given by the row size subheader at L - 13 as 1 + n; the
-writer pads to the next multiple of 8 of the page offset. The number of rows on a
+writer pads to the next multiple of 8 of the page offset, n being 0 if no rows are on
+the page, which then has type 0. The number of rows on a
 page is block count - number of pointers. Rows are numbered from 1 through the pages
 in file order.
 
@@ -225,7 +248,7 @@ rows; one bit per row is kept free for the bitmap of deleted rows. The mix page 
 writer holds as many rows as fit the same way between the padded end of the pointers
 and the start of the subheaders, at most 65535 - pointers.
 
-On pages of type 384, 640 and 1024 the bitmap of deleted rows has ceil(rows / 8) bytes,
+On pages of type 384 and 640 the bitmap of deleted rows has ceil(rows / 8) bytes,
 one bit per row, the first row in the most significant bit of the first byte. A set
 bit marks a deleted row. The bitmap starts at
 
@@ -236,15 +259,19 @@ with pad = ((40 \| 24) + 8 + pointers * 3 il) mod 8.
 Pages of other types hold no rows or metadata for a reader and are skipped.
 
 In compressed files every row is a subheader, see [Compressed rows](#bdat_compression),
-and pointers of all page types are read. The writer writes no data pages: the rows
-follow the metadata on the same page and fill further pages of type 0.
+and the pointers of all page types listed above, other than the observation index, are
+read. Compressed files have no bitmap, deleted rows are marked by the compression of
+their pointer, also on pages of type 128 and 640. The writer writes no data pages: the
+rows follow the metadata on the same page and fill further pages of type 0.
 
-The writer writes the pages in this order: metadata pages (subheaders in the order
-row size, column size, column counts, text, names, attributes, list, format and label,
-in compressed files followed by the rows), the last one being a mix page if rows fit,
-data pages, the [observation index](#bdat_obsindex) of compressed files, and the
-amended page with the [index declarations](#bdat_indexdecl). A page holds at most
-65534 subheaders. A subheader is at most min(32676, page size - page header - 2
+The writer writes the pages in this order: metadata pages (subheaders in the order row
+size, column size, column counts, text, names, attributes, list, format and label, in
+compressed files followed by the rows), the last one being a mix page if rows fit, data
+pages, the [observation index](#bdat_obsindex) of compressed files, and the amended page
+with the [index declarations](#bdat_indexdecl). A page holds at most 65534 subheaders.
+The writer puts subheaders on a page in their order as long as the page header, one
+pointer each, one closing pointer and the subheaders fit; in compressed files all these
+pages have type 0. A subheader is at most min(32676, page size - page header - 2
 pointers) bytes long.
 
 
@@ -301,6 +328,7 @@ are skipped.
 | `FFFFFFFE`         | [Column list](#bdat_list)                   |
 | `FFFFFBFE`         | [Format and label](#bdat_format)                 |
 | `FFFFFFFA`         | [Index declaration](#bdat_indexdecl)              |
+| `FFFFFFFB`         | [Integrity constraint](#bdat_ic)                       |
 
 With `il` = 8 the signatures starting with `FFFF` are 64 bit integers with the high
 half `FFFFFFFF`. Row size and column size are the bytes `f7 f7 f7 f7` and
@@ -333,9 +361,9 @@ of the text subheader. A length of 0 means no text.
 | 12     | sum of the column name lengths in bytes                                          |
 | 13     | page size                                                                        |
 | 15     | row capacity of the mix page, never 0 (access by row number fails)               |
-| 16, 17 | -1                                                                               |
+| 16, 17 | -1, other values in one file with reuse of free space                            |
 
-Indexes 3 and 14 are 0 in files of the writer.
+Index 3 is 0. Index 14 is 0, in sorted data sets the update cycle.
 
 Feature level: 205 and 230 (older releases and SAS 8), 240 uncompressed, 305
 compressed, 410 format or informat name longer than 8 characters, 651 extended
@@ -353,7 +381,7 @@ files with 0, 1 or 100. The writer writes 240 or 305. SAS writes 32 bit files wi
 | 8         | reuse of free space                                       |
 | 12, 13    | set in every file, unknown                                |
 | 14        | rows were moved by an update                              |
-| 20        | rare, unknown                                             |
+| 20        | seen once, in a file written by PROC MIGRATE              |
 | 21        | set since SAS 9.1, unknown                                |
 | 26        | extended observation counter                              |
 
@@ -379,9 +407,9 @@ Then at fixed offsets:
 | 512 \| 264         | 10 il   | five pairs {page, position}, see below                       |
 | 672 \| 344         | 6       | text reference: three zeros and the encoding {0, 8, 4}       |
 | 678 \| 350         | 6       | text reference: data set label       |
-| 684 \| 356         | 6       | text reference: 8 blanks                                     |
+| 684 \| 356         | 6       | text reference: presumably the data set type (`TYPE=`), e.g. `LOGISMOD`, 8 blanks by default |
 | 690 \| 362         | 6       | text reference: compression name, `SASYZCRL` or `SASYZCR2`   |
-| 696 \| 368         | 6       | text reference: 8 blanks                                     |
+| 696 \| 368         | 6       | text reference: collating sequence of a sort (`EBCDIC`, `DANISH`, `_UCA_` for linguistic), 8 blanks by default |
 | 702 \| 374         | 6       | text reference: creating procedure                           |
 | 744 \| 416         | 2       | 4, unknown                                                   |
 | 746 \| 418         | 2       | 1, unknown. SAS 9.4 aborts on 0                              |
@@ -392,12 +420,14 @@ first format subheader. A page has `il` bytes, a position 16 bits, followed by a
 which is 1 for the first format subheader of a compressed file. Positions are pointer
 numbers on the page, for rows of uncompressed files block numbers (the rows of a
 page follow its pointers). In uncompressed files the writer writes as last row the
-last page and its block count.
+last page and its block count. Without rows, compressed or not, the first row is the
+block after the pointers of the last metadata page, and the last row as just given.
 
 The text references point into the first text block (see [Column text](#bdat_text)),
-with s = 8 if compressed, else 0: {0, 8, 4}, the label {0, 36 + s, length} or zeros
-without a label, {0, 20 + s, 8}, {0, 12, 8} if compressed else zeros, {0, 12 + s, 8}
-and {0, 28 + s, 8}.
+with s = 8 if compressed, else 0: {0, 8, 4}, the label {0, 28 + s + p, length} or
+zeros without a label, {0, 20 + s, 8}, {0, 12, 8} if compressed else zeros, {0, 12 + s,
+8} and the procedure {0, 28 + s, n}, p being its length n rounded up to 4 (8 for
+`DATASTEP`). Files of SAS 7 differ.
 
 The last fields are relative to the end of the subheader (length L):
 
@@ -406,9 +436,23 @@ The last fields are relative to the end of the subheader (length L):
 | L - 60 | 2    | number of text subheaders, including the one with index names             |
 | L - 58 | 2    | longest column name in bytes                                              |
 | L - 56 | 2    | longest label in bytes                                                    |
-| L - 42 | 2    | rows per data page, 0 if compressed. Other values without data pages      |
-| L - 14 | 1    | 0, 8 in some files of 64 bit Windows servers (SAS 9.4M7), unknown         |
-| L - 13 | 1    | 1 + n, n bytes of padding before the rows of the mix page (5 in a compressed 32 bit file of SAS) |
+| L - 52 | 6    | sort information, 16 bit each, 0 if not sorted: kind (2, 5 in older files), flags, number of key columns |
+| L - 42 | 2    | rows per data page, unsigned, 0 if compressed. Other values without data pages |
+| L - 24 | 8    | number of deleted rows, a second copy                                     |
+| L - 14 | 1    | [integrity constraints](#bdat_ic) of the data set, bits, 0 without        |
+| L - 13 | 1    | 1 + n, n bytes of padding before the rows of the mix page, 1 without such rows (5 in a compressed 32 bit file of SAS) |
+
+The sort flags are 2 if SAS sorted the data (`PROC SORT`, `ORDER BY` of `PROC SQL`)
+and 1 if the order was only asserted with the data set option `SORTEDBY=`, + 128 with
+`NODUPKEY`, + 64 with `NODUPRECS`. The key columns are marked in the
+[column names](#bdat_names). The writer writes kind 2 and flags 1, with the update
+cycle at index 14, if the rows are in the order given. Big endian files store the
+same fields.
+
+`PROC SORT` with `SORTSEQ=` stores the collating sequence in the first text block,
+`TAGSORT` and `PRESORTED` give the same sort information as a plain sort. Appending a
+row out of order with `PROC APPEND` and the data set option `SORTEDBY=_NULL_` set all
+three fields to 0, `MODIFY` with `SORTEDBY=` gives flags 1.
 
 Rows per data page are min(65535, 8 (page size - (40 \| 24)) / (8 row length + 1)).
 All other bytes are 0 in files of the writer.
@@ -428,12 +472,12 @@ with 3 columns and no index, unknown why).
 
 | Offset | Size | Content                                                             |
 |--------|------|---------------------------------------------------------------------|
-| il     | 4    | largest length field (at `il`) of the text subheaders               |
-| 2 il   | 4    | number of text, name, attribute and list subheaders, plus the subheaders of an amended page |
+| il     | il   | usually the largest length field (at `il`) of the text subheaders   |
+| 2 il   | il   | number of text, name, attribute and list subheaders, plus the subheaders of an amended page |
 | 3 il   | 2    | 7                                                                   |
 | 3 il + 2 | 2  | number of amended pages                                             |
-| 6 il   | 4    | page of the last amended page                                       |
-| 10 il  | 4    | free bytes of that page                                             |
+| 6 il   | il   | page of the last amended page                                       |
+| 10 il  | il   | free bytes of that page                                             |
 | 14 il  | 1    | 12, slots of the directory                                          |
 | 14 il + 1 | 1 | 7, slots in use (6 in one file)                                     |
 | 14 il + 8 | 60 il | directory                                                       |
@@ -442,7 +486,9 @@ A slot is 5 integers of `il` bytes: signature, page and position (2 bytes used) 
 the first subheader of this kind, page and position of the last one. The slots in use
 have the signatures -4 (attributes), -3 (text), -1 (names), -2 (list), -5, -6 (index
 declarations) and -7, in this order; the writer leaves pages and positions 0 for
-kinds it does not write. The other five slots are 0.
+kinds it does not write. The other five slots are 0. With an amended page, the
+declarations of its slot -6 reach from the position after the text block (1 without one)
+to the number of subheaders of that page.
 
 Pages appended to an existing file, e.g. by creating an index, are amended pages of
 type 1024, see [Index declaration](#bdat_indexdecl). The closing pointer of such a
@@ -458,13 +504,17 @@ page spans the free space.
 | il + 8  |      | strings, padded to 4 bytes                              |
 
 The first block starts with three zeros and the encoding, followed by the
-compression name (if compressed), 16 blanks, the procedure (`DATASTEP`) and the
-data set label. Names, labels, formats and informats follow. The subheader ends
+compression name (if compressed), the collating sequence of a sort and the data set
+type (8 bytes each, blank by default), the procedure (`DATASTEP`) and the data set
+label. Names, labels, formats and informats follow. The subheader ends
 with 12 \| 8 bytes of padding, as do names, attributes and list.
 
 Strings are stored in the encoding of the file, without terminator, each padded with
 zeros to a multiple of 4 bytes. The writer stores per column the name, the label, the
-format name and the informat name, empty strings are left out. A string which does
+format name and the informat name, empty strings are left out. A numeric column
+without a format gets `BEST` with width 32. Format names are stored in upper case.
+A character column of the writer is as wide as its longest value in bytes, at least 1,
+a numeric one 8. A string which does
 not fit into a subheader of the maximum length (see [Pages](#bdat_page)) starts a
 new text subheader.
 
@@ -475,9 +525,11 @@ new text subheader.
 | Offset  | Size  | Content                                                |
 |---------|-------|--------------------------------------------------------|
 | il      | 2     | 8 n + 8                                                |
-| il + 8  | 8 n   | per column a text reference and 2 zero bytes           |
+| il + 8  | 8 n   | per column a text reference, the position in the sort order and a zero byte |
 
-Columns are numbered in the order of the name subheaders and their entries. A
+The position in the sort order is 1 for the first key column, + 128 if it is sorted
+in descending order, and 0 for columns which are not keys. Columns are numbered in
+the order of the name subheaders and their entries. A
 subheader holds as many columns as fit the maximum length; further columns are in
 the next subheader of the same kind. The same holds for attributes.
 
@@ -497,8 +549,9 @@ the next subheader of the same kind. The same holds for attributes.
 | il + 4       | 2    | flags                                                      |
 | il + 6       | 1    | type, 1 numeric, 2 character                               |
 
-Flags: 1 simple index, 2 part of a composite index, 8 unique index, 1024 name of
-up to 8 bytes, 2048 longer name.
+Flags: 1 simple index, 2 part of a composite index, 4 in files of SAS 7, 8 unique
+index, 16 not null or part of the primary key, 512 unknown (numeric columns of width 8
+only), 1024 name of up to 8 bytes, 2048 longer name.
 
 
 ## Column list {#bdat_list}
@@ -513,13 +566,24 @@ to look up variables, a wrong table hides columns.
 | il + 2      | 2       | min(free bytes of the page before this subheader, 32764) - (52 \| 32) |
 | il + 8      | il      | length - 12 - 2 il                                         |
 | 2 il + 8    | 2       | number of columns                                          |
-| 2 il + 10   | 2       | slots, the first prime >= max(columns * 13 / 10, 2)        |
+| 2 il + 10   | 2       | slots, unsigned; usually the first prime >= max(columns * 13 / 10, 2); 3 and 5 also for 2 and 3 columns |
 | 2 il + 12   | 2       | 1, unknown                                                 |
 | 2 il + 14   | 2       | number of columns                                          |
 | 2 il + 22   | 2 slots | signed 16 bit entries: column number, 0 empty              |
 
-The length of the subheader is 50 + 2 slots with `il` = 8 and 38 + 2 slots, rounded
-up to a multiple of 4, with `il` = 4 (columns * 13 / 10 in integer division).
+The length of the subheader is 50 + 2 slots with `il` = 8 and 38 + 2 slots with
+`il` = 4 (columns * 13 / 10 in integer division).
+
+A list longer than a subheader continues in further list subheaders, seen in files of
+64 bit Linux and of 64 bit Windows, which have `il` = 4. The first one has the layout
+above and (length - 3 il - 26) / 2 entries. A continuation has the length - 4 - 2 il at
+`il` (16 bit), the free bytes at `il` + 2 (16 bit), 4 zero bytes, the entries from
+`il` + 8 and `il` + 4 zero bytes at the end. Joined, they are the slots of the first
+one. The free bytes of each are counted as for the first one, the length in the first
+one and in the row size is that of the whole list. Files SAS writes for other hosts with
+`OUTREP=` have no column list.
+The writer continues a list in little endian files and leaves it out of big endian
+files if it does not fit one subheader.
 
 The hash is the XOR of the upper case name read as 4 byte words in the byte order of
 the file, the last one filled with zeros. Upper case means `a`-`z` to `A`-`Z`, and in
@@ -591,8 +655,8 @@ the row length. SAS expands a row in place, so the output must not overtake the
 unread input. The reader warns if rows do not expand to the row length.
 
 The writer compresses a row only if the result is shorter and if, with d the
-largest difference of bytes read from the row and bytes written to the output at the
-end of a command, d <= row length - compressed length + 2. Otherwise the row is
+largest excess of expanded bytes over compressed bytes after any command,
+d <= row length - compressed length + 2. Otherwise the row is
 stored as it is. Such a row must not begin like a signature (see
 [Subheaders](#bdat_subheaders)), the writer does not compress a file then. It does
 not compress files whose rows are not longer than a pointer (3 `il`).
@@ -619,6 +683,11 @@ x is the next byte.
 
 "Copy" takes bytes from the compressed row, after the control bytes.
 
+The writer encodes 3 or more equal bytes (at most 4112) as a run and copies all other
+bytes, at most 4159 at once, with 8-B up to 64 and 0-3 beyond. Runs of zeros, blanks
+and `@` up to 17 bytes use F, E and D, longer ones of zeros and blanks 7 and 6. Other
+runs, and `@` from 18 bytes on, use C up to 18 and 4 beyond.
+
 
 ### SASYZCR2, Ross data compression {#bdat_rdc}
 
@@ -635,8 +704,15 @@ x and y are the following bytes.
 | 3-F  | copy c bytes from l + 3 + 16 x bytes back                         |
 
 "Back" counts from the current end of the output. The last mask may announce more
-items than follow. The writer copies only from offsets of at least the copied
-length, so source and target do not overlap.
+items than follow, its unused bits are 0.
+
+At each position the writer takes 3 or more equal bytes (at most 4114) as a run, with
+command 0 up to 18 and 1 beyond. Else, if 3 bytes remain, it looks up the last position
+stored for the hash ((b0 << 8) XOR (b1 << 4) XOR b2) AND `0xFFF` of these bytes and
+stores the current one; the table is empty at the start of a row. 3 or more matching
+bytes from 3 to 4098 bytes back are copied, at most min(271, distance) of them, so
+source and target do not overlap; the command is the length up to 15, else 2. Anything
+else is a literal.
 
 
 ## Observation index {#bdat_obsindex}
@@ -688,16 +764,20 @@ columns bytes long.
 |-----------------|------------|--------------------------------------------------|
 | il              | 4          | number of the index, from 1                      |
 | 2 il            | 6          | text reference of the name, zeros if simple      |
-| 2 il + 6        | 2          | flags: 0x10, 0x12 unique                         |
+| 2 il + 6        | 2          | flags: 0x10 (written by the writer), 0x12 unique, 0x4002 primary key |
 | 2 il + 10       | 2          | 5 (0 in two files)                               |
 | 2 il + 12       | 2          | number of columns                                |
 | 2 il + 14       | 2 each     | columns, from 1, followed by `il` + 4 zeros      |
 
+The writer writes indexes only into little endian data sets of 64 bit Linux and 64
+bit Windows with rows. No big endian file with an index was seen.
+
 A simple index has one column and its name is the name of the column. Names of
 composite indexes are in a further text block, in which SAS manages the space:
 {length, free bytes, used bytes, 0} (16 bit each), the names padded to 4 bytes and
-the free area {1, 0, free bytes} (16 bit each). The writer makes it 916 bytes long, or
-just long enough if the amended page would not hold that. It is a text subheader
+the free area {1, free bytes} (32 bit each, as a big endian file of SAS shows). The
+writer makes it 916 bytes long, or just long enough if the amended page would not
+hold that. It is a text subheader
 (signature `FFFFFFFD`) of `il` + length + (12 \| 8) bytes with this block at `il`; its
 block number is the one after the regular text blocks, the offsets of the names count
 from `il` like in other text blocks.
@@ -712,14 +792,63 @@ counts subheader refers to it (see [Column counts](#bdat_counts)): page and posi
 slot with signature -6.
 
 
+## Integrity constraint {#bdat_ic}
+
+
+One per constraint, seen in little endian files of SAS 9.4 only: 64 bit, and a primary
+key in three files of 64 bit Windows with `il` = 4. The text references point to a
+further text block, like the names of [composite indexes](#bdat_indexdecl).
+
+| Offset    | Size | Content                                                               |
+|-----------|------|-----------------------------------------------------------------------|
+| il        | il   | number of columns of the index, 0 for not null and check              |
+| 2 il      | 6    | text reference of the name                                            |
+| 2 il + 6  | 6    | text reference of the message, zeros without one                      |
+| 2 il + 12 | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key |
+| 2 il + 14 | 2    | length of the data (not the size of the data of a foreign key)        |
+| 3 il + 16 |      | data                                                                  |
+
+Offsets inside the data of a foreign key are given for `il` = 8. The data has no
+integers of `il` bytes, so the reader takes the same offsets from the start of the data
+with `il` = 4; no such file with a foreign key was seen.
+
+The data of a primary key or unique constraint are its columns (16 bit, from 1), the
+number of foreign keys of other data sets referring to it (16 bit) and one entry of 36 +
+2 n bytes for each: on delete, on update, n (16 bit each), text references of the name,
+library, member and path of the library of the other data set, 6 bytes
+(`00 01 00 00 00 00`), n columns. Not null has its column, check a compiled `WHERE`
+clause (232 bytes for `y > 0`) not decoded. A foreign key has on delete and on update at
+40, text references of the primary key, library, member and path of the library of the
+data set referred to at 44, then 6 zeros and the columns at 74. The actions are 1
+restrict and 4 set null.
+
+The byte at L - 14 of the row size has a bit per kind of constraint present: 1
+unique, 2 check, 4 not null, 8 primary key, 16 foreign key, and 32 if a foreign key
+is involved, in the data set referring and in the one referred to. The columns of the
+primary key and of not null have flag 16 in the
+[column attributes](#bdat_attributes). Every constraint but check and not null also
+has an index in the index file.
+
+
 ## Unknown {#bdat_unknown}
 
 
 Constant in all files checked, so the meaning could not be derived: header bytes
-33, 51 and 66 (only 32 bit VAX differs, at 33 and 66), row size 744 \| 416 and
-746 \| 418, column list 2 il + 12. Row size flags 12, 13, 20 and 21 and integer 2
-are only partly understood. SAS leaves stray memory in unused bytes, e.g. in text subheaders, so
-two files with equal content differ.
+66 and 73, row size 744 \| 416 and 746 \| 418, column list 2 il + 12, row size
+flags 12 and 13. Column attribute flag 512 is set only on numeric columns of width 8,
+for reasons not found. Further bytes of the row size subheader with `il` = 8 (472 -
+511, 592 - 670, 784) are set in a few files with varying values. The column list bytes
+from 2 `il` + 16 to 2 `il` + 21 are not 0 in a good part of the files, with varying
+values; the writer writes 0.
+
+Bytes that are 0 in most files may hold leftover memory: SAS leaves stray memory in
+unused bytes, e.g. in text subheaders, page headers and the bytes after the type of
+a pointer, so two files with equal content differ.
+
+Some files come from other programs. A group of them (host `WIN`, release `9.0000M0`
+or `8.0000M0`, page mask `0x2d57496a`, unusual page sizes) differs from files of SAS
+in several fields, e.g. the mix pages have no padding. The findings above are from
+files of SAS; the reader reads these files as well.
 
 ## Encodings {#bdat_encodings}
 
@@ -862,14 +991,17 @@ can leave bytes of earlier blocks there.
 | heap counts                | only in version 301: length word and 8 words               |
 | offset tables              | one for each kind of strings with heaps                    |
 | string heaps               | the heaps of each kind, in the order of the tables         |
-| column list                | as in [data sets](#bdat_list), from offset 2 `il` + 8 on   |
+| column list                | length word and as many bytes, see below                   |
 | variable records           | one per variable, length word and 160 bytes, see below     |
-
-The column list is missing if its length in the directory is 0.
 | index declarations         | one per index, see below                                   |
 | -2                         | start of the rows, a word                                  |
 | rows                       | length word with the row length, then the row              |
 | -1                         | end of the rows, a word                                    |
+
+The column list is missing, with its length word, if its length in the directory is 0.
+Its bytes, as many as that length, are those of the [data set list](#bdat_list) from
+offset `il` + 8 on without the zeros at the end, `il` being the word size: the length
+once more (a word), then the numbers of columns and slots and the entries.
 
 The number of rows is not stored; the rows are read up to the end marker. As all rows
 have the same length, their positions follow from the row length and the block rule,
@@ -894,12 +1026,15 @@ bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 | 8      | 4            | 16   | `XOEA` and 12 blanks                                    |
 | 40     | 36           | word | number of variables                                     |
 | 48     | 40           | word | row length                                              |
-| 56     | 44           | word | 361 or 329, unknown                                     |
+| 56     | 44           | word | position of the directory in the stream, from 1: 361 or 329 |
 | 64     | 48           | word | version: 301 if the heap counts follow the directory, else 201 |
 | 72     | 52           | word | number of index declarations                            |
 | 80     | 56           | word | summed length of the index declarations, without length words |
+| 88     | 60           | 2    | number of key columns of the sort order                 |
+| 90     | 62           | 2    | sort flags                                              |
 | 92     | 64           | 2    | length of the data set label                            |
 | 94     | 66           |      | data set label                                          |
+| 350    | 322          | 2    | sort kind                                               |
 
 The other bytes are 0. The check value after the member header is the creation time of
 the header (the 8 bytes of the double) XORed with the 43 words of 8 bytes of the member
@@ -907,6 +1042,8 @@ header from offset 8, in the byte order of the file. With 4 byte words it is the
 byte halves of the creation time XORed with the 80 words of 4 bytes from offset 4. SAS
 reports an invalid header if it does not match. With 4 byte words, the offsets from 52
 on follow from the layout; no such file with indexes or a data set label was seen.
+The sort fields are those of [data sets](#bdat_rowsize), the position of a key column
+is in its variable record.
 
 SAS writes version 301 if a format or informat name is longer
 than 8 bytes; whether other properties lead to it is not known.
@@ -979,11 +1116,14 @@ structures are aligned to 8. Unlisted bytes are 0.
 | 68     | 48           | 8    | format name, padded with blanks, nul bytes for a longer name |
 | 76     | 56           | 8    | informat name, padded with blanks, nul bytes for a longer name |
 | 84     | 64           | 1    | type: 1 numeric, 2 character                            |
-| 86     |              | 1    | 1 if the variable has a simple index, else 0            |
-| 136    | 92 or 104    | 4    | number of the variable, counting from 1; 104 if aligned to 8 |
+| 85     | 65           | 1    | position in the sort order, + 128 if descending, else 0 |
+| 86     | 66           | 1    | index flag, see [Index declarations](#sdat_index)       |
+| 136    | 92 or 104    | 2    | number of the variable, counting from 1; 104 if aligned to 8 |
 
 With 4 byte words, the offsets 4 and 8 follow from the layout, no long format or
-informat names were seen, and the place of the index flag is not known.
+informat names were seen, and the place of the index flag is derived from the layout.
+After `PROC SORT`, character variables have 8 (16 bit) at 138 \| 94, not after
+`SORTEDBY=`; its meaning is not known.
 
 Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
 
@@ -1005,11 +1145,12 @@ the one simple index seen:
 | 46     | 2      | number of columns                                               |
 | 48     | 2 each | columns, from 1, followed by 2 zeros                            |
 
-The writer writes the length of the name at 42 and the flag at 86 of the variable
-records as in the [column attributes](#bdat_attributes) of data sets: 1 for a simple
-index, 2 for a part of a composite one. SAS 9.4 creates simple and composite indexes
-from such declarations when it copies the data set to a disk library. The meaning of
-the value at 42 and the declaration of unique indexes are not confirmed.
+The declarations are in the order of the indexes, the name of a simple index is that of
+its column. The writer writes the length of the name at 42 and the flag at 86 of the
+variable records as in the [column attributes](#bdat_attributes) of data sets: 1 for a
+simple index, 2 for a part of a composite one. SAS 9.4 creates simple and composite
+indexes from such declarations when it copies the data set to a disk library. The
+meaning of the value at 42 and the declaration of unique indexes are not confirmed.
 
 
 ## Catalogs {#scat_file}
@@ -1038,7 +1179,7 @@ The `XLEOBJS` item has 392 bytes:
 | 8      | 8    | entry type, e.g. `FORMAT  ` or `INFMT   `                             |
 | 16     | 8    | creation time                                                         |
 | 24     | 8    | modification time                                                     |
-| 32     | 4    | 4096, unknown                                                         |
+| 32     | 4    | 4096, presumably the page size of catalogs on disk                    |
 | 36     | 4    | length of the header record                                           |
 | 44     | 2    | length of the name                                                    |
 | 46     | 32   | name, nul padded                                                      |
@@ -1093,16 +1234,16 @@ The header as the writer writes it:
 
 Other bytes are 0. In files of the writer, page 1 is the root of the directory,
 page 2 holds the control record and the entry records, page 3 the page bitmap, the
-data blocks follow from page 4. Further pages with entry records and, if the
+data blocks follow from page 4. Further pages with entry records and then, if the
 directory has several leaves, its leaves are appended.
 
 
 ## Directory {#bcat_directory}
 
 
-A leaf (level 0) holds records of 48 + p bytes, stored backwards from the end of the
-page in ascending order of type and name (the first record ends at the end of the
-page):
+A leaf (level 0) holds as many records of 48 + p bytes as fit after the page header,
+stored backwards from the end of the page in ascending order of type and name (the first
+record ends at the end of the page):
 
 | Offset     | Size | Content                                  |
 |------------|------|------------------------------------------|
@@ -1133,12 +1274,14 @@ Page header of the directory (48 \| 28 bytes):
 | 4 p + 6 | 2    | free bytes                                                 |
 | 4 p + 8 | 4    | level, 0 for leaves                                        |
 
-A page above level 0 holds 16 bit offsets of its records, from 48 \| 28 on. A
-record is a key followed by the page of a child (p bytes): the start of the type and
-name (40 bytes) of the first record of the next child, as far as needed to tell it
-from the last record of this child (with p = 8 in whole 8 byte words), and 40 bytes
-`0xff` for the last child. The writer writes a single root above at most 80 leaves.
-Free bytes are the bytes between the header (and offsets) and the records.
+A page above level 0 holds 16 bit offsets of its records, from 48 \| 28 on. The records
+fill the end of the page, each one ends where the one with the next higher offset
+starts, the highest at the end of the page. The writer places the record of the first
+child there. A record is a key followed by the page of a child (p bytes): the start of
+the type and name (40 bytes) of the first record of the next child, as far as needed to
+tell it from the last record of this child (with p = 8 in whole 8 byte words), and 40
+bytes `0xff` for the last child. The writer writes a single root above at most 80
+leaves. Free bytes are the bytes between the header (and offsets) and the records.
 
 
 ## XLSR and XLCH records {#bcat_xlsr}
@@ -1217,7 +1360,8 @@ counting the data only.
 | 5    | one label                     |
 
 The header comes first, then the ranges, then the labels. Ranges which share a
-label (the same text, or the same nested format) share its record. The label of
+label (the same text, or the same nested format) share its record. The writer stores
+the labels in the order in which they first appear in the definition. The label of
 `other` is the last one.
 
 
@@ -1228,7 +1372,7 @@ Data of the header record, with t = 16 / 16 / 12:
 
 | Content                                                 | Offset            | Size |
 |---------------------------------------------------------|-------------------|------|
-| name, without `$`, blank padded                         | 2                 | 8    |
+| name, with `$`, blank padded or cut                     | 2                 | 8    |
 | creation time                                           | t                 | 8    |
 | `0x0b` character, `0x01` numeric                        | t + 8             | 2    |
 | 1                                                       | t + 10            | 2    |
@@ -1249,14 +1393,15 @@ Data of the header record, with t = 16 / 16 / 12:
 | multilabel                                              | 138 / 114 / 98    | 1    |
 
 The record is 152 / 120 / 100 bytes long. Names longer than 8 bytes follow in full
-(32 bytes, blank padded); 64 bit Windows also adds the 8 byte name for variable
-length keys.
+(32 bytes with `$`, blank padded). 64 bit Windows also extends the record by 32 bytes
+for variable length keys of a shorter name: the 8 byte name and 24 zeros.
 
 The default width is the longest label in bytes or nested width, at least 1. Key
 widths are 16 for numeric formats; for character formats the longest start and end
 key, at least 1, at least 9 with `other`. Keys are variable if a width exceeds 16.
 The range kind is 2 for numeric formats; for character formats 1 if every range is
-a single value, else 2, and 3 with variable keys.
+a single value, else 2, or 3 with variable keys. The writer uses a fuzz of 1e-12 for
+numeric formats and 0 for character formats.
 
 
 ### Label records {#bcat_labels}
@@ -1272,10 +1417,11 @@ Byte 0 is the kind of the record, byte 1 a flag:
 | 9    | nested format: decimals at 1 (`0xff` none), width (16 bit) at 2, 4 zeros, 32 byte blank padded name at 8 |
 | 12   | picture                                                                         |
 
-A nested format is written `name` width `.` decimals, e.g. `DOLLAR12.2`. The flag
-byte of informat values is 1 for `_same_` and 2 for `_error_`. Missing values are
-NaN, where byte 5 of the double is `0xff` for `._`, `0xfe` for `.` and `0xfd`
-downwards for `.A` to `.Z`. The writer writes kinds 6 and 9.
+A nested format is written `name` width `.` decimals, e.g. `DOLLAR12.2`. The writer
+stores the names of formats, nested ones included, in upper case. The flag byte of
+informat values is 1 for `_same_` and 2 for `_error_`. Missing values are NaN, where
+byte 5 of the double is `0xff` for `._`, `0xfe` for `.` and `0xfd` downwards for `.A` to
+`.Z`. The writer writes kinds 6 and 9.
 
 A picture record has a flag byte (0, 1 date, 2 time, 3 datetime) and:
 
@@ -1326,11 +1472,11 @@ The writer writes these character records:
 | `0x03` | single value, longer keys        | kind, flags, key length (2), 0 (g), label index (4), 0 (g), 0 (1), key, 0 (2 + g) |
 | `0x04` | range, longer keys               | kind, flags, start length (2), end length (4), label index (4), 0 (4), start, end, 0 (7) |
 
-Fixed keys are padded with blanks to 16 bytes. `low` is stored as a zero byte, `high`
-as `0xff`, an empty key as a blank. A range with an excluded start or end is never
-written as a single value. Ranges are stored in the order of their start: missing values (by
-tag) and `low` first, character keys compared as bytes. Ranges overlap only in
-multilabel formats.
+Fixed keys are padded with blanks to 16 bytes. `low` is stored as a zero byte, `high` as
+`0xff`, an empty key as a blank. A range with an excluded start or end is never written
+as a single value. Ranges are stored in the order of their start: missing values (by
+tag) and `low` first, character keys compared as bytes; the writer keeps the order of
+definition only for `notsorted` formats. Ranges overlap only in multilabel formats.
 
 For 32 bit Windows only kinds 3 and 10 are read; the layouts of the other kinds are
 not known for it. Labels no range refers to belong to `other`. Informats use the same
@@ -1340,10 +1486,10 @@ name has no `$`.
 # sas7bndx index files {#sas7bndx}
 
 
-As written by SAS on 64 bit Linux, other layouts are not understood. The index file
-has the name of the data set with the extension `.sas7bndx`. The indexes
-are declared in the data set, see [Index declaration](#bdat_indexdecl). Integers are little endian
-unless noted.
+As written by SAS on 64 bit Linux, other layouts are not understood. The index file has
+the name of the data set with the extension `.sas7bndx`. The indexes are declared in the
+data set, see [Index declaration](#bdat_indexdecl). Integers are little endian unless
+noted.
 
 
 ## Header {#ndx_header}
@@ -1353,7 +1499,7 @@ unless noted.
 magic number is 0x65, the file type `INDEX`, followed by the own header size, page
 size (31744) and number of pages. Times, password hashes and page mask are present
 as well: the writer copies the header of the data set and changes only these fields
-(type `INDEX   `, 8192 at 200, 31744 at 204, pages at 208).
+(type `INDEX   `, 8192 at 200, 31744 at 204, pages (8 bytes) at 208).
 
 Pages are numbered from 1 and start with page mask ^ number.
 
@@ -1372,6 +1518,7 @@ Pages are numbered from 1 and start with page mask ^ number.
 | 96     | 8    | number of indexes                                    |
 | 176    | 8    | {number of indexes (2), 1 (2), 230 (4)}              |
 
+Used bytes are the offset behind the last descriptor, free bytes the rest of the page.
 From 184 a descriptor per index:
 
 | Offset | Size         | Content                                              |
@@ -1410,7 +1557,7 @@ sort first. A key is as long as the sum of the widths of its columns.
 |--------|---------|-----------------------------------------------------------|
 | 16     | 8       | next page of the same level, 0 for the last               |
 | 24     | 8       | number of the index                                       |
-| 32     | 2       | 0x1000 last page, 0x4000 list continues, 0x2000 its end   |
+| 32     | 2       | bits: 0x1000 last page, 0x4000 list continues, 0x2000 its end |
 | 34     | 2       | 2 in new files                                            |
 | 36     | 2       | entries                                                   |
 | 38     | 2       | free bytes                                                |
@@ -1429,11 +1576,13 @@ pointer for compressed rows, else the number of pointers of the page plus the
 position of the row.
 
 Every distinct key has one entry, its references in the order of the rows. An entry
-holds at most (page size - 52 - key length) / 12 references (integer division); a
-key with more forms a list too long for a page. Such a list has pages of its own,
-each with the key and as many references as fit. Only the first one is referred to
-by the level above. The writer fills the leaves in key order and starts a new leaf
-when an entry does not fit.
+holds at most (page size - 52 - key length) / 12 references (integer division); a key
+with more forms a list too long for a page. Such a list has pages of its own, each with
+the key and as many references as fit; a single remaining reference is stored like that
+of any other key. Only the first one is referred to by the level above, the others are
+reached through the next page: a reader follows it as long as the flag 0x4000 is set.
+The writer fills the leaves in key order and starts a new leaf when an entry does not
+fit.
 
 An inner entry is a separator and the child page (8 bytes). The separator is the
 shortest start of the first key of the following page which is larger than the
@@ -1441,8 +1590,46 @@ keys of the child, the whole key for a long list and 0xFF bytes for the last
 child. The entry of an inner page in the level above is its last separator.
 
 
+## Files of Windows {#ndx_windows}
+
+
+Written by SAS on 64 bit Windows (seen in 7 files): byte 32 of the header is not `'3'`,
+the header has 1024 bytes, a page 4096. The writer uses a multiple of 4096, up to 28672,
+if the directory needs it; the number of pages (4 bytes) is at 208. Most integers of 8
+bytes have 4 and the offsets differ. Keys, centiles, lists and separators are as above.
+
+| Directory offset | Size | Content                                |
+|------------------|------|----------------------------------------|
+| 4                | 4    | 1                                      |
+| 12, 16           | 4    | free bytes, used bytes                 |
+| 28, 48           | 4    | number of descriptors, of indexes      |
+| 36, 40, 56       | 4    | page size                              |
+| 44               | 4    | update cycle of the data set           |
+| 88               | 8    | {number of indexes (2), 1 (2), 230 (4)} |
+
+From 96 a descriptor per index, 72 + 8 columns + the bytes of the centiles long:
+
+| Offset | Size         | Content                                              |
+|--------|--------------|------------------------------------------------------|
+| 0, 4   | 4            | distinct keys, rows with all columns missing         |
+| 16     | 8            | 16 bit integers 0, 0x50, 0x28, 0x10                  |
+| 24     | 4            | bytes of the centiles, 21 keys rounded up to 4       |
+| 32     | 4            | depth of the tree                                    |
+| 36     | 4            | number of the index                                  |
+| 40     | 4            | root page                                            |
+| 52     | 14           | 16 bit integers 5 (0 for the two compressed data sets), type, 2 if unique, key length, 8, columns, 21 |
+| 72     | 8 per column | column from 1 (2), width (2), type (4)               |
+| then   |              | centiles                                             |
+
+Tree pages have the next page at 8, the number of the index at 12, flags at 16, 2 at
+18, entries at 20, free bytes at 22, the level at 24 and the offsets from 28. A record
+reference has 8 bytes: page of the data set (4, big endian), record (2, big endian),
+2 bytes of flags, 1 for the two compressed data sets. A child page has 4 bytes.
+
+Centiles at a half are rounded up in these files (50 rows).
+
+
 ## Not covered {#ndx_unknown}
 
 
-Directories larger than a page (keys of several thousand bytes), layouts of
-Windows and 32 bit files.
+Directories larger than a page (keys of several thousand bytes), files of 32 bit SAS.

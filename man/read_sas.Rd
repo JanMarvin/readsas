@@ -135,6 +135,22 @@ are found in the hash table of the names stored in the file. It is \code{NA} if
 the file has no such table or a variable name contains characters it cannot
 be checked for.
 
+If the data set is sorted, the attribute \code{sortedby} is a list: \code{by} the key
+variables in the order of the sort (also those not selected), \code{descending}
+for each key whether it is sorted in descending order, \code{validated} whether
+SAS sorted the data (\code{FALSE} if the order was only asserted with the data set
+option \verb{SORTEDBY=}), \code{nodupkey} and \code{noduprecs} for the options of the
+same name, and \code{sortseq} the collating sequence, e.g. \code{"EBCDIC"}, or \code{""} for
+the default.
+
+Integrity constraints of little endian files are in the attribute
+\code{constraints}, a list with one list per constraint: \code{name}, \code{type} (\code{"primary key"}, \code{"unique"}, \code{"not null"}, \code{"check"}, \code{"foreign key"}, or \code{"referential"}
+for a foreign key of another data set referring to the primary key),
+\code{columns} and \code{message}. Foreign keys have \code{key}, the name of the primary key
+they refer to, and both have \code{references} (library and member of the other
+data set), \code{path} (of its library), \code{on_delete} and \code{on_update}. The condition
+of a check is not read.
+
 Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as \code{catalog} to get factors, see \code{\link[=read_cat]{read_cat()}}.
 }

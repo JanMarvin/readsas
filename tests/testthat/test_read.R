@@ -272,6 +272,10 @@ test_that("broken files are rejected", {
 
   expect_error(read.sas(system.file("DESCRIPTION", package = "readsas")), "not a SAS data set")
 
+  # some writers leave the magic number 0
+  writeBin(replace(raw, 13:28, as.raw(0)), tmp)
+  expect_equal(read.sas(tmp), read.sas(fl), ignore_attr = TRUE)
+
   writeBin(raw[seq_len(length(raw) - 66000)], tmp)
   expect_error(suppressWarnings(read.sas(tmp)))
 
@@ -296,11 +300,10 @@ test_that("rows and columns of compressed files can be selected", {
 
 test_that("big endian files with truncated numerics", {
 
-  skip_online_checks()
+  skip_if_not(dir.exists(parso), "parso is not available")
 
-  url <- "https://github.com/epam/parso/raw/master/src/test/resources/bugs/54-class.sas7bdat"
   fl <- tempfile(fileext = ".sas7bdat")
-  download.file(url, fl, quiet = TRUE, mode = "wb")
+  file.copy(file.path(parso, "bugs", "54-class.sas7bdat"), fl)
 
   exp <- read.sas(fl)
   # the names are hashed as big endian words
@@ -677,4 +680,139 @@ test_that("record references of a damaged index beyond any page are not found", 
 
   expect_error(sas_index_rows(fl, list(id = 5)), "does not match the data set")
   expect_identical(read.sas(fl, where = list(id = 5))$id, 5)
+})
+
+test_that("the sort order is read", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
+
+  # columns x a b c y, sorted with PROC SORT and the data set option SORTEDBY=
+  got <- read_sas(file.path(fixtures, "sort_ba.sas7bdat"))
+  exp <- list(by = c("b", "a"), descending = c(FALSE, FALSE), validated = TRUE,
+              nodupkey = FALSE, noduprecs = FALSE, sortseq = "")
+  expect_identical(attr(got, "sortedby"), exp)
+
+  # the keys are also returned if they are not selected
+  got <- read_sas(file.path(fixtures, "sort_ba.sas7bdat"), select_cols = "x")
+  expect_identical(attr(got, "sortedby")$by, c("b", "a"))
+
+  got <- read_sas(file.path(fixtures, "sort_desc.sas7bdat"))
+  expect_identical(attr(got, "sortedby")$by, "a")
+  expect_true(attr(got, "sortedby")$descending)
+  expect_identical(got$a, 5:1 + 0)
+
+  got <- read_sas(file.path(fixtures, "sort_nodupkey.sas7bdat"))
+  expect_true(attr(got, "sortedby")$nodupkey)
+  expect_false(attr(got, "sortedby")$noduprecs)
+
+  got <- read_sas(file.path(fixtures, "sort_sortedby.sas7bdat"))
+  expect_identical(attr(got, "sortedby")$by, c("a", "b"))
+  expect_false(attr(got, "sortedby")$validated)
+
+  # a data set without a sort order
+  expect_null(attr(read_sas(system.file("extdata", "cars.sas7bdat", package = "readsas")), "sortedby"))
+})
+
+test_that("unknown sort information is reported", {
+
+  fl <- tempfile(fileext = ".sas7bdat")
+  write_sas(data.frame(g = c("a", "b"), v = 1:2), fl, sortedby = c("g", "v"))
+  raw <- readBin(fl, "raw", file.size(fl))
+  le <- function(at, n) sum(as.integer(raw[at + seq_len(n)]) * 256^(seq_len(n) - 1))
+
+  # the row size subheader is the first subheader of the first page (64 bit)
+  page <- le(200, 4)
+  start <- page + le(page + 40, 8)
+  len <- le(page + 48, 8)
+  expect_identical(le(start, 4), 0xF7F7F7F7)
+  kind <- start + len - 52
+
+  tmp <- tempfile(fileext = ".sas7bdat")
+  odd <- raw
+  odd[kind + 1] <- as.raw(7)
+  writeBin(odd, tmp)
+  expect_warning(got <- read_sas(tmp), "unknown values (kind 7, flags 1)", fixed = TRUE)
+  expect_identical(attr(got, "sortedby")$by, c("g", "v"))
+
+  # a count which does not match the key columns
+  odd <- raw
+  odd[kind + 5] <- as.raw(3)
+  writeBin(odd, tmp)
+  expect_warning(got <- read_sas(tmp), "not understood")
+  expect_null(attr(got, "sortedby"))
+
+  unlink(c(fl, tmp))
+})
+
+test_that("integrity constraints of files with 32 bit integers are read", {
+
+  skip_online_checks()
+
+  url <- "https://github.com/tk3369/SASLib.jl/raw/107523717293d084c6d426c1adb8d2d0625408dc/test/data_issue79/"
+  for (fl in c("comp_pk", "comp_pk_deletes", "nocomp_pk_deletes")) {
+    tmp <- tempfile(fileext = ".sas7bdat")
+    download.file(paste0(url, fl, ".sas7bdat"), tmp, quiet = TRUE, mode = "wb")
+
+    got <- attr(suppressWarnings(read_sas(tmp)), "constraints")
+    expect_length(got, 1)
+    expect_identical(got[[1]][c("name", "type", "message")], list(name = "pk", type = "primary key", message = ""))
+    expect_identical(got[[1]]$columns, names(suppressWarnings(read_sas(tmp)))[1])
+  }
+
+})
+
+test_that("integrity constraints are read", {
+  skip_if_not(dir.exists(fixtures), "the files written by SAS are not available")
+
+  # data sets of SAS with columns x a b c y, compressed with gzip
+  unpack <- function(name) {
+    gz <- file.path(fixtures, paste0(name, ".sas7bdat.gz"))
+    raw <- memDecompress(readBin(gz, "raw", file.size(gz)), type = "gzip")
+    fl <- tempfile(fileext = ".sas7bdat")
+    writeBin(raw, fl)
+    fl
+  }
+
+  fl <- unpack("ic_multi")
+  got <- attr(read_sas(fl), "constraints")
+  expect_identical(vapply(got, `[[`, "", "name"), c("pk", "uq", "nn", "ck"))
+  expect_identical(vapply(got, `[[`, "", "type"), c("primary key", "unique", "not null", "check"))
+  expect_identical(lapply(got, `[[`, "columns"), list("a", "c", "x", character()))
+  # also of columns not selected
+  expect_identical(attr(read_sas(fl, select_cols = "y"), "constraints"), got)
+
+  # an unknown type is ignored, the type of the check at 28 of its subheader
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0x14)), raw, fixed = TRUE)
+  raw[at + 28] <- as.raw(0x40)
+  writeBin(raw, fl)
+  expect_warning(got <- attr(read_sas(fl), "constraints"), "unknown type 64 of an integrity constraint")
+  expect_identical(vapply(got, `[[`, "", "name"), c("pk", "uq", "nn"))
+
+  fl2 <- unpack("ic_msg")
+  got <- attr(read_sas(fl2), "constraints")
+  expect_identical(got, list(list(name = "pk", type = "primary key", columns = "a", message = "a must be unique")))
+
+  # the primary key with the foreign keys of two data sets referring to it
+  fl3 <- unpack("ic_parent")
+  got <- attr(read_sas(fl3), "constraints")
+  expect_identical(vapply(got, `[[`, "", "type"), c("primary key", "referential", "referential"))
+  expect_identical(vapply(got[2:3], `[[`, "", "references"), c("IC.C_CHILD", "IC.C_SETNULL"))
+  expect_identical(vapply(got[2:3], `[[`, "", "on_delete"), c("restrict", "set null"))
+  expect_identical(vapply(got[2:3], `[[`, "", "on_update"), c("restrict", "restrict"))
+
+  fl4 <- unpack("ic_setnull")
+  got <- attr(read_sas(fl4), "constraints")[[1]]
+  expect_identical(got[c("name", "type", "columns", "key", "references", "on_delete", "on_update")],
+                   list(name = "fk", type = "foreign key", columns = "a", key = "pk",
+                        references = "IC.C_PARENT", on_delete = "set null", on_update = "restrict"))
+
+  # an unknown action, on delete at 40 of the subheader of the foreign key
+  raw <- readBin(fl4, "raw", file.size(fl4))
+  at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8)), raw, fixed = TRUE)
+  raw[at + 40] <- as.raw(9)
+  writeBin(raw, fl4)
+  expect_warning(got <- attr(read_sas(fl4), "constraints")[[1]], "unknown action 9 of the integrity constraint fk")
+  expect_identical(got$on_delete, NA_character_)
+
+  unlink(c(fl, fl2, fl3, fl4))
 })

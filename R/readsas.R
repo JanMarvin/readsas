@@ -23,6 +23,23 @@
 #' the file has no such table or a variable name contains characters it cannot
 #' be checked for.
 #'
+#' If the data set is sorted, the attribute `sortedby` is a list: `by` the key
+#' variables in the order of the sort (also those not selected), `descending`
+#' for each key whether it is sorted in descending order, `validated` whether
+#' SAS sorted the data (`FALSE` if the order was only asserted with the data set
+#' option `SORTEDBY=`), `nodupkey` and `noduprecs` for the options of the
+#' same name, and `sortseq` the collating sequence, e.g. `"EBCDIC"`, or `""` for
+#' the default.
+#'
+#' Integrity constraints of little endian files are in the attribute
+#' `constraints`, a list with one list per constraint: `name`, `type` (`"primary
+#' key"`, `"unique"`, `"not null"`, `"check"`, `"foreign key"`, or `"referential"`
+#' for a foreign key of another data set referring to the primary key),
+#' `columns` and `message`. Foreign keys have `key`, the name of the primary key
+#' they refer to, and both have `references` (library and member of the other
+#' data set), `path` (of its library), `on_delete` and `on_update`. The condition
+#' of a check is not read.
+#'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
 #'
@@ -206,6 +223,16 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   names(indexes) <- attr(data, "indexnames")[by_number]
   attr(data, "indexes") <- attr(data, "indexnames") <- NULL
 
+  # key columns of the sort order, also if they are not selected
+  sortedby <- attr(data, "sortedby")
+  sort_flags <- attr(data, "sort_flags")
+  sort_descending <- attr(data, "sort_descending")
+  sort_sequence <- attr(data, "sort_sequence")
+  attr(data, "sortedby") <- attr(data, "sort_flags") <- attr(data, "sort_descending") <- NULL
+  attr(data, "sort_sequence") <- NULL
+  constraints <- attr(data, "constraints")
+  attr(data, "constraints") <- NULL
+
   if (rownames) {
     rownames(data) <- data[[1]]
     data[[1]] <- NULL
@@ -323,7 +350,28 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     indexes <- lapply(indexes, to_utf8, encoding = encoding)
     if (length(indexes)) names(indexes) <- to_utf8(names(indexes), encoding)
 
+    sortedby <- to_utf8(sortedby, encoding)
+
+    constraints <- lapply(constraints, function(con) {
+      for (field in c("name", "columns", "message", "key", "references", "path"))
+        if (!is.null(con[[field]])) con[[field]] <- to_utf8(con[[field]], encoding)
+      con
+    })
+
   }
+
+  if (length(sortedby)) {
+    attr(data, "sortedby") <- list(
+      by = sortedby,
+      descending = sort_descending,
+      validated = bitwAnd(sort_flags, 2L) > 0,
+      nodupkey = bitwAnd(sort_flags, 128L) > 0,
+      noduprecs = bitwAnd(sort_flags, 64L) > 0,
+      sortseq = sort_sequence
+    )
+  }
+
+  if (length(constraints)) attr(data, "constraints") <- constraints
 
   indexes <- Filter(function(x) all(x %in% names(data)), indexes)
   if (length(indexes)) attr(data, "indexes") <- indexes
@@ -592,7 +640,8 @@ as_datetime <- function(x) {
 # there is none or the file is not a sas7bdat file
 file_passwords <- function(filepath) {
   header <- readBin(filepath, "raw", 312)
-  if (length(header) < 312 || !identical(header[13:16], as.raw(c(0xc2, 0xea, 0x81, 0x60))))
+  # byte 15 is 0x70 in sequential files
+  if (length(header) < 312 || !identical(header[c(85:92, 157:160)], charToRaw("SAS FILEDATA")) || header[16] == as.raw(0x70))
     return(rep(NA_real_, 3))
 
   # 4 bytes of salt, followed by the three passwords XORed with it, little endian

@@ -78,7 +78,7 @@ struct CN_Poi {
   int16_t CN_IDX = 0;
   int16_t CN_OFF = 0;
   int16_t CN_LEN = 0;
-  int16_t zeros  = 0;
+  uint8_t sort   = 0;
 };
 
 struct CN_Att {
@@ -102,6 +102,15 @@ struct idxofflen {
   int16_t IDX = 0;
   int16_t OFF = 0;
   int16_t LEN = 0;
+};
+
+// an integrity constraint, or a foreign key of another data set referring to the
+// primary key (referential)
+struct integrity {
+  std::string type;
+  idxofflen name, message, key, lib, member, path;
+  std::vector<uint16_t> cols;
+  uint16_t on_delete = 0, on_update = 0;
 };
 
 
@@ -574,6 +583,6 @@ inline int missing_type(double value, bool windows) {
 void writesasndx(const char *filePath, std::string header, std::string const &rows, size_t rowlength,
                  std::vector<std::vector<uint32_t>> const &columns, std::vector<uint64_t> const &offsets,
                  Rcpp::IntegerVector widths, Rcpp::IntegerVector types, std::vector<uint32_t> const &page,
-                 std::vector<uint32_t> const &record, uint32_t mask, uint64_t update_cycle);
+                 std::vector<uint32_t> const &record, uint32_t mask, uint64_t update_cycle, bool windows);
 
 #endif

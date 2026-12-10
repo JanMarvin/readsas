@@ -4,8 +4,9 @@
 #' `sas_index_rows()` looks up values in such an index and returns the numbers
 #' of the matching rows, to be passed to `select_rows` of [read_sas()]. The data
 #' set does not have to be read to find them. The index is taken from the file
-#' with the name of the data set and the extension `.sas7bndx`. Only indexes of
-#' 64 bit Linux or Unix files are supported, as written by SAS or [write_sas()].
+#' with the name of the data set and the extension `.sas7bndx`. Indexes of 64
+#' bit Linux, Unix and Windows files are supported, as written by SAS or
+#' [write_sas()].
 #'
 #' @details It cannot be guaranteed that an index belongs to a data set, as
 #' neither file identifies the other. An index is only used if the data set

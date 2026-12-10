@@ -308,7 +308,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
               Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath,
-              bool sequential, bool windows, bool big_endian) {
+              bool sequential, bool windows, bool big_endian, Rcpp::IntegerVector sortkeys) {
 
   put_swapped = big_endian;
   uint8_t const encoding = static_cast<uint8_t>(encoding32);
@@ -318,6 +318,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   bool const header_align4 = bit32 && !big_endian;
   if (windows && !sequential) bit32 = true;
   uint32_t const k = static_cast<uint32_t>(dat.size());
+  if (sortkeys.size() != static_cast<R_xlen_t>(k))
+    Rcpp::stop("one sort position per column is needed");
   if (k == 0 || k > 32767)
     Rcpp::stop("number of columns must be between 1 and 32767");
   // the columns of a data frame have the same length
@@ -569,7 +571,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     sh_type.push_back(1);
   }
 
-  // column names: a text reference and two zero bytes per column
+  // column names: a text reference, the position in the sort order (+ 128 if
+  // descending, 0 if not a key) and a zero byte per column
   size_t const first_name = sh.size();
   uint32_t const names_per_block = (max_subheader - il - 8 - trail) / 8;
   for (uint32_t from = 0; from < k; from += names_per_block) {
@@ -577,9 +580,11 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     std::string block(il + 8 + 8 * count + trail, '\0');
     put_il(block, 0, bit32 ? 0xFFFFFFFFU : UINT64_C(0xFFFFFFFFFFFFFFFF));
     put<uint16_t>(block, il, static_cast<uint16_t>(8 * count + 8));
-    for (uint32_t i = 0; i < count; ++i)
+    for (uint32_t i = 0; i < count; ++i) {
       for (uint32_t z = 0; z < 3; ++z)
         put<uint16_t>(block, il + 8 + 8 * i + 2 * z, name_ref[3 * (from + i) + z]);
+      block[il + 8 + 8 * i + 6] = static_cast<char>(sortkeys[static_cast<R_xlen_t>(from + i)]);
+    }
     sh.push_back(block);
     sh_type.push_back(1);
   }
@@ -612,7 +617,10 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
   // column list: a hash table of the names to look up variables, only used with more
   // than one column. Its size is a prime, a negative entry was passed by another name.
-  // It is left out if it cannot be built for a name, a wrong one would hide columns
+  // It is left out if it cannot be built for a name, a wrong one would hide columns.
+  // A list longer than a subheader continues in further subheaders, as SAS writes
+  // them in little endian files. Big endian files leave such a list out, none has
+  // been seen
   size_t const first_list = sh.size();
   uint32_t slots = std::max(k * 13 / 10, 2U);
   for (uint32_t d = 2; d * d <= slots; ++d) {
@@ -621,20 +629,15 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       d = 1;
     }
   }
-  size_t const list_len = bit32 ? (38 + 2 * static_cast<size_t>(slots) + 3) / 4 * 4 : 50 + 2 * static_cast<size_t>(slots);
+  // the first subheader has 2 il + 22 bytes before the entries, a continuation il + 8,
+  // both have il + 4 bytes after them
+  size_t const list_head = 2 * il + 22, cont_head = il + 8, list_tail = il + 4;
+  size_t const list_len = list_head + 2 * static_cast<size_t>(slots) + list_tail;
+  bool const list_split = list_len > max_subheader;
   // length of the entries, repeated in the row size subheader
   uint32_t list_used = 0;
-  if (k > 1 && list_len <= max_subheader) {
-    std::string block(list_len, '\0');
+  if (k > 1 && (!list_split || !big_endian)) {
     uint16_t const cols = static_cast<uint16_t>(k);
-    put_il(block, 0, bit32 ? 0xFFFFFFFEU : UINT64_C(0xFFFFFFFFFFFFFFFE));
-    put<uint16_t>(block, il, static_cast<uint16_t>(list_len - 4 - 2 * il));
-    put_il(block, il + 8, list_len - 12 - 2 * il);
-    size_t const head = 2 * il + 8;
-    put<uint16_t>(block, head, cols);
-    put<uint16_t>(block, head + 2, static_cast<uint16_t>(slots));
-    put<uint16_t>(block, head + 4, 1);
-    put<uint16_t>(block, head + 6, cols);
     std::vector<int16_t> table(slots, 0);
     bool hashed = true;
     for (uint16_t i = 0; i < cols && hashed; ++i) {
@@ -649,15 +652,34 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       }
       table[pos] = static_cast<int16_t>(i + 1);
     }
-    size_t const entries = 2 * il + 22;
-    for (uint32_t i = 0; i < slots; ++i)
-      put<int16_t>(block, entries + 2 * static_cast<size_t>(i), table[i]);
-    if (hashed) {
-      list_used = 2 * slots + (bit32 ? 18 : 22);
+
+    for (uint32_t done = 0; hashed && done < slots;) {
+      size_t const head = done == 0 ? list_head : cont_head;
+      uint32_t const count = std::min<uint32_t>(slots - done,
+                                                static_cast<uint32_t>((max_subheader - head - list_tail) / 2));
+      std::string block(head + 2 * static_cast<size_t>(count) + list_tail, '\0');
+      put_il(block, 0, bit32 ? 0xFFFFFFFEU : UINT64_C(0xFFFFFFFFFFFFFFFE));
+      put<uint16_t>(block, il, static_cast<uint16_t>(block.size() - 4 - 2 * il));
+      if (done == 0) {
+        put_il(block, il + 8, list_len - 12 - 2 * il);
+        put<uint16_t>(block, 2 * il + 8, cols);
+        put<uint16_t>(block, 2 * il + 10, static_cast<uint16_t>(slots));
+        put<uint16_t>(block, 2 * il + 12, 1);
+        put<uint16_t>(block, 2 * il + 14, cols);
+      }
+      for (uint32_t i = 0; i < count; ++i)
+        put<int16_t>(block, head + 2 * static_cast<size_t>(i), table[done + i]);
       sh.push_back(block);
       sh_type.push_back(1);
+      done += count;
     }
+    if (hashed)
+      list_used = 2 * slots + (bit32 ? 18 : 22);
   }
+  size_t const lists = list_used > 0 ? sh.size() - first_list : 0;
+  if (lists == 0)
+    sh.resize(first_list);
+  sh_type.resize(sh.size());
 
   // format and label: widths, decimals and text references
   size_t const first_format = sh.size();
@@ -710,13 +732,14 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     sh_pos[i] = static_cast<uint32_t>(i - page_first.back() + 1);
   }
 
-  // column list: free space of its page before it is added, capped, less a fixed part
-  if (list_used > 0) {
-    uint64_t room = page_size - page_header - sh_pos[first_list] * pointer_size;
-    for (size_t i = first_list + 1 - sh_pos[first_list]; i < first_list; ++i)
+  // column list: free space of its page before each part is added, capped, less a
+  // fixed part
+  for (size_t l = first_list; l < first_list + lists; ++l) {
+    uint64_t room = page_size - page_header - sh_pos[l] * pointer_size;
+    for (size_t i = l + 1 - sh_pos[l]; i < l; ++i)
       room -= sh[i].size();
     room = std::min<uint64_t>(room, 32764) - (bit32 ? 32 : 52);
-    put<uint16_t>(sh[first_list], il + 2, static_cast<uint16_t>(room));
+    put<uint16_t>(sh[l], il + 2, static_cast<uint16_t>(room));
   }
 
   // the first word of every page is mask ^ page number
@@ -750,7 +773,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
   // indexes are declared on a page of their own at the end of the file. The
   // names of composite indexes are in a further text block, which is a heap:
-  // {length, free bytes, used bytes, 0}, the names, {1, 0, free bytes}
+  // {length, free bytes, used bytes, 0} (16 bit each), the names, {1, free bytes} (32
+  // bit each, as in big endian files of SAS)
   std::vector<std::string> amd;
   std::vector<uint16_t> index_ref(3 * index_columns.size(), 0);
   std::string index_text(8, '\0');
@@ -777,8 +801,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     put<uint16_t>(index_text, 0, static_cast<uint16_t>(length));
     put<uint16_t>(index_text, 2, static_cast<uint16_t>(length - used_text));
     put<uint16_t>(index_text, 4, static_cast<uint16_t>(used_text));
-    put<uint16_t>(index_text, used_text, 1);
-    put<uint16_t>(index_text, used_text + 4, static_cast<uint16_t>(length - used_text));
+    put<uint32_t>(index_text, used_text, 1);
+    put<uint32_t>(index_text, used_text + 4, static_cast<uint32_t>(length - used_text));
     std::string block(il + length + trail, '\0');
     put_il(block, 0, bit32 ? 0xFFFFFFFDU : UINT64_C(0xFFFFFFFFFFFFFFFD));
     block.replace(il, length, index_text);
@@ -1005,6 +1029,18 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   put<uint32_t>(rowsize, bit32 ? 220 : 440, page_mask ^ 1U);
   rowsize[rowsize_len - 13] = static_cast<char>(1 + mix_pad);
 
+  // sort information: kind 2, flags 1 (the order is asserted, as with SORTEDBY=),
+  // the number of key columns, and the update cycle at the time of the sort
+  uint16_t sort_keys = 0;
+  for (R_xlen_t j = 0; j < sortkeys.size(); ++j)
+    if (sortkeys[j] != 0) ++sort_keys;
+  if (sort_keys > 0) {
+    put<uint16_t>(rowsize, rowsize_len - 52, 2);
+    put<uint16_t>(rowsize, rowsize_len - 50, 1);
+    put<uint16_t>(rowsize, rowsize_len - 48, sort_keys);
+    put_il(rowsize, 14 * il, update_cycle);
+  }
+
   if (debug) {
     // #nocov start
     Rcpp::Rcout << "pages: " << pagecount << " metadata pages: " << meta_pages << " rows on mix page: " << rows_on_mix << std::endl;
@@ -1098,6 +1134,13 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     size_t const dslabel_at = ws == 8 ? 94 : 66;
     put<uint16_t>(member, dslabel_at - 2, static_cast<uint16_t>(dslabel.size()));
     member.replace(dslabel_at, dslabel.size(), dslabel);
+    // sort information as in data sets: 88 (60) number of key columns, 90 (62)
+    // flags, the kind before the check value
+    if (sort_keys > 0) {
+      put<uint16_t>(member, ws == 8 ? 88 : 60, sort_keys);
+      put<uint16_t>(member, ws == 8 ? 90 : 62, 1);
+      put<uint16_t>(member, member_size - 2, 2);
+    }
     seq_meta = member;
     // check value: the creation time XOR the words of the member header after the
     // first, SAS rejects the file if it does not match the header. With 4 byte
@@ -1239,7 +1282,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     /* one record per variable: 0 "NAME", 8 / 16 length of a long format / informat
      * name, 24 widths and decimals, 40 0x1c0 (0x180 for longer names), 48 offset,
      * 56 and 60 width, 64 length of name and label, 68 format, 76 informat (blank
-     * padded, nul for long names), 84 type, 86 index flag, 136 number of the variable.
+     * padded, nul for long names), 84 type, 85 position in the sort order (+ 128 if
+     * descending), 86 index flag, 136 number of the variable.
      * With 4 byte words the record has 104 bytes, 120 if aligned to 8, and the
      * fields up to the type are at 4, 8, 12, 28, 32, 36, 40, 44, 48, 56 and 64, the
      * number at 92 (104)
@@ -1264,6 +1308,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       if (fmts[i].size() <= 8) rec.replace(68 - record_shift, 8, fmts[i] + std::string(8 - fmts[i].size(), ' '));
       if (ifmts[i].size() <= 8) rec.replace(76 - record_shift, 8, ifmts[i] + std::string(8 - ifmts[i].size(), ' '));
       put<uint8_t>(rec, 84 - record_shift, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(i)]));
+      put<uint8_t>(rec, 85 - record_shift, static_cast<uint8_t>(sortkeys[static_cast<R_xlen_t>(i)]));
       put<uint8_t>(rec, 86 - record_shift, static_cast<uint8_t>(indexed_flag[i]));
       put<uint16_t>(rec, ws == 8 ? 136 : (al == 8 ? 104 : 92), static_cast<uint16_t>(i + 1));
       seq_item(seq_meta, rec);
@@ -1586,7 +1631,10 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       blocks = static_cast<uint16_t>(rows);
     }
 
-    uint64_t used_bytes = page_header + pointers * pointer_size + rows * rowlength + (rows + 7) / 8;
+    // like SAS: the bitmap is sized for the capacity of the page, not for its rows
+    uint64_t const capacity = rows == 0 ? 0 : is_meta ? mix_capacity : rows_per_page;
+    uint64_t used_bytes = page_header + pointers * pointer_size + rows * rowlength + (capacity + 7) / 8;
+    if (rows > 0 && is_meta) used_bytes += mix_pad;
     if (is_meta) {
       size_t const to = pg + 1 < meta_pages ? page_first[static_cast<size_t>(pg) + 1] : sh.size();
       for (size_t i = page_first[static_cast<size_t>(pg)]; i < to; ++i)
@@ -1613,7 +1661,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   if (!amd.empty()) {
     std::string page(page_size, '\0');
     put<uint32_t>(page, 0, page_mask ^ static_cast<uint32_t>(amd_page));
-    put<uint32_t>(page, bit32 ? 12 : 24, static_cast<uint32_t>(page_size - amd_used));
+    put_il(page, 3 * il, page_size - amd_used);
     uint16_t const pointers = static_cast<uint16_t>(amd.size() + 1);
     put<uint16_t>(page, page_header - 8, 1024);
     put<uint16_t>(page, page_header - 6, pointers);
@@ -1693,5 +1741,5 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     Rcpp::stop("could not read the written file");
 
   writesasndx(indexpath, header, key_rows, key_rowlength, index_columns, key_offset, colwidth, vartypes,
-              row_page, row_record, page_mask, update_cycle);
+              row_page, row_record, page_mask, update_cycle, windows);
 }
