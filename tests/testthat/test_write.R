@@ -1602,11 +1602,39 @@ test_that("the sort order is written", {
   expect_error(write_sas(dat, fl, sortedby = list(by = "g", descending = NA)), "sortedby must be")
   expect_error(write_sas(data.frame(v = c(1, Inf)), fl, sortedby = "v"), "cannot be checked for v")
   expect_error(write_sas(data.frame(s = c("a", "a\t")), fl, sortedby = "s"), "cannot be checked for s")
-  expect_error(write_sas(dat, fl, sortedby = "g", endian = "big"), "little endian sas7bdat")
 
+  write_sas(dat, fl, sortedby = list(by = c("g", "v"), descending = c(FALSE, TRUE)), endian = "big")
+  got <- attr(read_sas(fl), "sortedby")
+  expect_identical(got$by, c("g", "v"))
+  expect_identical(got$descending, c(FALSE, TRUE))
+
+  # the collating sequence of a sort, e.g. EBCDIC, is read from the first text block
+  write_sas(dat, fl, sortedby = "g")
+  expect_identical(attr(read_sas(fl), "sortedby")$sortseq, "")
+  raw <- readBin(fl, "raw", file.size(fl))
+  at <- grepRaw(paste0(strrep(" ", 16), "DATASTEP"), raw, fixed = TRUE)
+  raw[at + 0:5] <- charToRaw("EBCDIC")
+  writeBin(raw, fl)
+  expect_identical(attr(read_sas(fl), "sortedby")$sortseq, "EBCDIC")
+
+  # sequential files of 8 and 4 byte words, little and big endian
   tmp <- tempfile(fileext = ".sas7sdat")
-  expect_error(write_sas(dat, tmp, sortedby = "g"), "little endian sas7bdat")
-  expect_warning(write_sas(x, tmp), "sort order of the file is not written")
+  for (opt in list(list("linux", "little"), list("windows32", "little"), list("linux", "big"))) {
+    write_sas(dat, tmp, sortedby = list(by = c("g", "v"), descending = c(FALSE, TRUE)),
+              platform = opt[[1]], endian = opt[[2]])
+    got <- attr(read_sas(tmp), "sortedby")
+    expect_identical(got$by, c("g", "v"))
+    expect_identical(got$descending, c(FALSE, TRUE))
+    expect_false(got$validated)
+  }
+
+  # flags 2 of a sort by SAS at 90 of the member header
+  write_sas(dat, tmp, sortedby = "g")
+  raw <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw("XOEA", raw, fixed = TRUE) - 8
+  raw[at + 90] <- as.raw(2)
+  writeBin(raw, tmp)
+  expect_true(attr(read_sas(tmp), "sortedby")$validated)
 
   unlink(c(fl, tmp))
 })

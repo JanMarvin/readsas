@@ -157,8 +157,7 @@ for the order of a read file. It is not written for variables whose order
 cannot be checked: numbers with infinite values or \code{NaN}, strings with
 control characters, and strings beyond ASCII in other encodings than UTF-8 and
 latin1. SAS treats it as an order that was asserted, as with the data set
-option \verb{SORTEDBY=}, not as validated by a sort. Only little endian sas7bdat
-files get a sort order.}
+option \verb{SORTEDBY=}, not as validated by a sort.}
 }
 \value{
 Nothing, the file is written.

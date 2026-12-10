@@ -104,8 +104,7 @@
 #' cannot be checked: numbers with infinite values or `NaN`, strings with
 #' control characters, and strings beyond ASCII in other encodings than UTF-8 and
 #' latin1. SAS treats it as an order that was asserted, as with the data set
-#' option `SORTEDBY=`, not as validated by a sort. Only little endian sas7bdat
-#' files get a sort order.
+#' option `SORTEDBY=`, not as validated by a sort.
 #' @return Nothing, the file is written.
 #' @seealso [read_sas()], [write_cat()]
 #' @author Jan Marvin Garbuszus \email{jan.garbuszus@@ruhr-uni-bochum.de}
@@ -237,8 +236,6 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
       sort_problem <- "sortedby must be up to 127 variable names or a list of them and whether they are descending"
     else if (!all(sort_by %in% names(dat)))
       sort_problem <- paste("sortedby refers to unknown columns:", paste(setdiff(sort_by, names(dat)), collapse = ", "))
-    else if (sequential || endian == "big")
-      sort_problem <- "the sort order is only written into little endian sas7bdat files"
   }
   if (!is.null(sort_problem)) {
     if (sort_given) stop(sort_problem)

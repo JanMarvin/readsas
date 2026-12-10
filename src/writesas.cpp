@@ -1118,6 +1118,13 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     size_t const dslabel_at = ws == 8 ? 94 : 66;
     put<uint16_t>(member, dslabel_at - 2, static_cast<uint16_t>(dslabel.size()));
     member.replace(dslabel_at, dslabel.size(), dslabel);
+    // sort information as in data sets: 88 (60) number of key columns, 90 (62)
+    // flags, the kind before the check value
+    if (sort_keys > 0) {
+      put<uint16_t>(member, ws == 8 ? 88 : 60, sort_keys);
+      put<uint16_t>(member, ws == 8 ? 90 : 62, 1);
+      put<uint16_t>(member, member_size - 2, 2);
+    }
     seq_meta = member;
     // check value: the creation time XOR the words of the member header after the
     // first, SAS rejects the file if it does not match the header. With 4 byte
@@ -1259,7 +1266,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     /* one record per variable: 0 "NAME", 8 / 16 length of a long format / informat
      * name, 24 widths and decimals, 40 0x1c0 (0x180 for longer names), 48 offset,
      * 56 and 60 width, 64 length of name and label, 68 format, 76 informat (blank
-     * padded, nul for long names), 84 type, 86 index flag, 136 number of the variable.
+     * padded, nul for long names), 84 type, 85 position in the sort order (+ 128 if
+     * descending), 86 index flag, 136 number of the variable.
      * With 4 byte words the record has 104 bytes, 120 if aligned to 8, and the
      * fields up to the type are at 4, 8, 12, 28, 32, 36, 40, 44, 48, 56 and 64, the
      * number at 92 (104)
@@ -1284,6 +1292,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       if (fmts[i].size() <= 8) rec.replace(68 - record_shift, 8, fmts[i] + std::string(8 - fmts[i].size(), ' '));
       if (ifmts[i].size() <= 8) rec.replace(76 - record_shift, 8, ifmts[i] + std::string(8 - ifmts[i].size(), ' '));
       put<uint8_t>(rec, 84 - record_shift, static_cast<uint8_t>(vartypes[static_cast<R_xlen_t>(i)]));
+      put<uint8_t>(rec, 85 - record_shift, static_cast<uint8_t>(sortkeys[static_cast<R_xlen_t>(i)]));
       put<uint8_t>(rec, 86 - record_shift, static_cast<uint8_t>(indexed_flag[i]));
       put<uint16_t>(rec, ws == 8 ? 136 : (al == 8 ? 104 : 92), static_cast<uint16_t>(i + 1));
       seq_item(seq_meta, rec);
