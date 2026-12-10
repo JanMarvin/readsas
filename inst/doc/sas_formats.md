@@ -771,7 +771,9 @@ further text block, like the names of [composite indexes](#bdat_indexdecl).
 | 2 il + 14 | 2    | length of the data (not the size of the data of a foreign key)        |
 | 3 il + 16 |      | data                                                                  |
 
-Offsets inside the data of a foreign key are given for `il` = 8.
+Offsets inside the data of a foreign key are given for `il` = 8. The data has no
+integers of `il` bytes, so the reader takes the same offsets from the start of the data
+with `il` = 4; no such file with a foreign key was seen.
 
 The data of a primary key or unique constraint are its columns (16 bit, from 1),
 the number of foreign keys of other data sets referring to it (16 bit) and one

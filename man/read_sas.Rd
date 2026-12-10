@@ -143,7 +143,7 @@ option \verb{SORTEDBY=}), \code{nodupkey} and \code{noduprecs} for the options o
 same name, and \code{sortseq} the collating sequence, e.g. \code{"EBCDIC"}, or \code{""} for
 the default.
 
-Integrity constraints of 64 bit little endian files are in the attribute
+Integrity constraints of little endian files are in the attribute
 \code{constraints}, a list with one list per constraint: \code{name}, \code{type} (\code{"primary key"}, \code{"unique"}, \code{"not null"}, \code{"check"}, \code{"foreign key"}, or \code{"referential"}
 for a foreign key of another data set referring to the primary key),
 \code{columns} and \code{message}. Foreign keys have \code{key}, the name of the primary key

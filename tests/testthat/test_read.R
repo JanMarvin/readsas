@@ -744,6 +744,23 @@ test_that("unknown sort information is reported", {
   unlink(c(fl, tmp))
 })
 
+test_that("integrity constraints of files with 32 bit integers are read", {
+
+  skip_online_checks()
+
+  url <- "https://github.com/tk3369/SASLib.jl/raw/107523717293d084c6d426c1adb8d2d0625408dc/test/data_issue79/"
+  for (fl in c("comp_pk", "comp_pk_deletes", "nocomp_pk_deletes")) {
+    tmp <- tempfile(fileext = ".sas7bdat")
+    download.file(paste0(url, fl, ".sas7bdat"), tmp, quiet = TRUE, mode = "wb")
+
+    got <- attr(suppressWarnings(read_sas(tmp)), "constraints")
+    expect_length(got, 1)
+    expect_identical(got[[1]][c("name", "type", "message")], list(name = "pk", type = "primary key", message = ""))
+    expect_identical(got[[1]]$columns, names(suppressWarnings(read_sas(tmp)))[1])
+  }
+
+})
+
 test_that("integrity constraints are read", {
 
   # data sets of SAS with columns x a b c y, compressed with gzip

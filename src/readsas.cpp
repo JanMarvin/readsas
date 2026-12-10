@@ -306,7 +306,7 @@ Rcpp::List readsas(const char * filePath,
   int64_t sort_odd = 0;
   std::string sort_sequence;
   std::vector<integrity> constraints;
-  // integrity constraint subheaders of 32 bit or big endian files, not read
+  // integrity constraint subheaders of big endian files, not read
   int64_t constraints_skipped = 0;
   int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
     addtextoff = 0,
@@ -1749,7 +1749,7 @@ Rcpp::List readsas(const char * filePath,
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: 8 with integrity constraints, else 0. 795 / 467: 1 + n,
+              // 794 / 466: bits of the integrity constraints, else 0. 795 / 467: 1 + n,
               // n padding bytes in front of the rows of the mix page
               unk8 = readbin(unk8, sas, swapit);
               mixpad = readbin(mixpad, sas, swapit);
@@ -1908,7 +1908,7 @@ Rcpp::List readsas(const char * filePath,
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
               unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: 8 with integrity constraints, else 0. 795 / 467: 1 + n,
+              // 794 / 466: bits of the integrity constraints, else 0. 795 / 467: 1 + n,
               // n padding bytes in front of the rows of the mix page
               unk8 = readbin(unk8, sas, swapit);
               mixpad = readbin(mixpad, sas, swapit);
@@ -2361,9 +2361,10 @@ Rcpp::List readsas(const char * filePath,
 
         case 12:
           {
-            /* integrity constraint, seen in 64 bit little endian files only: 8
-             * number of columns, 16 text reference of the name, 22 of the message, 28
-             * type, 30 length of the data at 40.
+            /* integrity constraint, seen in little endian files only. With il = 8, or
+             * 4 in files of 32 bit integers: il number of columns, 2 il text reference
+             * of the name, 2 il + 6 of the message, 2 il + 12 type, 2 il + 14 length
+             * of the data at 3 il + 16.
              *   primary key (8), unique (1): the columns, the number of foreign keys of
              *     other data sets referring to it, each 36 bytes and its columns: on
              *     delete, on update, number of columns, text references of the name,
@@ -2374,19 +2375,26 @@ Rcpp::List readsas(const char * filePath,
              *     primary key, library, member and path of the library of the data set
              *     referred to, 6 unknown bytes, the columns
              */
-            if (u64 != 4 || swapit) {
+            if (swapit) {
               ++constraints_skipped;
               break;
             }
             uint64_t const shlen = potabs[sc].SH_LEN;
-            if (shlen < 40)
+            uint64_t const il = u64 == 4 ? 8 : 4;
+            uint64_t const data = 3 * il + 16;
+            if (shlen < data)
               break;
 
             integrity ic;
             int64_t ncols = 0;
             uint16_t type = 0;
-            sas.seekg(static_cast<std::streamoff>(pagepos + 8), sas.beg);
-            ncols = readbin(ncols, sas, swapit);
+            sas.seekg(static_cast<std::streamoff>(pagepos + il), sas.beg);
+            if (il == 8) {
+              ncols = readbin(ncols, sas, swapit);
+            } else {
+              int32_t ncols32 = 0;
+              ncols = readbin(ncols32, sas, swapit);
+            }
             ic.name.IDX = readbin(ic.name.IDX, sas, swapit);
             ic.name.OFF = readbin(ic.name.OFF, sas, swapit);
             ic.name.LEN = readbin(ic.name.LEN, sas, swapit);
@@ -2397,10 +2405,10 @@ Rcpp::List readsas(const char * filePath,
             if (ncols < 0 || ncols > 32767)
               break;
 
-            uint64_t at = 40;
+            uint64_t at = data;
             if (type == 0x110) {
               ic.type = "foreign key";
-              at = 74;
+              at = data + 34;
             } else if (type == 8) {
               ic.type = "primary key";
             } else if (type == 1) {
@@ -2419,7 +2427,7 @@ Rcpp::List readsas(const char * filePath,
               break;
 
             if (type == 0x110) {
-              sas.seekg(static_cast<std::streamoff>(pagepos + 40), sas.beg);
+              sas.seekg(static_cast<std::streamoff>(pagepos + data), sas.beg);
               ic.on_delete = readbin(ic.on_delete, sas, swapit);
               ic.on_update = readbin(ic.on_update, sas, swapit);
               idxofflen *refs[4] = {&ic.key, &ic.lib, &ic.member, &ic.path};
@@ -2878,7 +2886,7 @@ Rcpp::List readsas(const char * filePath,
 
   // integrity constraints, with the names of their columns, whether selected or not
   if (constraints_skipped > 0)
-    Rcpp::warning("the integrity constraints are only read from 64 bit little endian files");
+    Rcpp::warning("the integrity constraints are only read from little endian files");
   std::vector<std::string> const actions = {"", "restrict", "", "", "set null"};
   Rcpp::List integrity_constraints(static_cast<R_xlen_t>(constraints.size()));
   for (size_t i = 0; i < constraints.size(); ++i) {

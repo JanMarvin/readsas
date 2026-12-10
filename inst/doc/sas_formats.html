@@ -2010,7 +2010,9 @@ key</td>
 </tbody>
 </table>
 <p>Offsets inside the data of a foreign key are given for
-<code>il</code> = 8.</p>
+<code>il</code> = 8. The data has no integers of <code>il</code> bytes,
+so the reader takes the same offsets from the start of the data with
+<code>il</code> = 4; no such file with a foreign key was seen.</p>
 <p>The data of a primary key or unique constraint are its columns (16
 bit, from 1), the number of foreign keys of other data sets referring to
 it (16 bit) and one entry of 36 + 2 n bytes for each: on delete, on

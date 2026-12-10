@@ -31,7 +31,7 @@
 #' same name, and `sortseq` the collating sequence, e.g. `"EBCDIC"`, or `""` for
 #' the default.
 #'
-#' Integrity constraints of 64 bit little endian files are in the attribute
+#' Integrity constraints of little endian files are in the attribute
 #' `constraints`, a list with one list per constraint: `name`, `type` (`"primary
 #' key"`, `"unique"`, `"not null"`, `"check"`, `"foreign key"`, or `"referential"`
 #' for a foreign key of another data set referring to the primary key),
