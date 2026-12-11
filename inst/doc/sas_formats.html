@@ -262,38 +262,33 @@ Windows</a></li>
 <ul>
 <li><a href="#xpt_conventions"
 id="toc-xpt_conventions">Conventions</a></li>
-<li><a href="#xpt_library"
-id="toc-xpt_library">Library</a></li>
-<li><a href="#xpt_member"
-id="toc-xpt_member">Member</a></li>
-<li><a href="#xpt_variables"
-id="toc-xpt_variables">Variables</a></li>
-<li><a href="#xpt_labels"
-id="toc-xpt_labels">Long labels and format names</a></li>
-<li><a href="#xpt_rows"
-id="toc-xpt_rows">Rows</a></li>
-<li><a href="#xpt_numbers"
-id="toc-xpt_numbers">Numbers</a></li>
-<li><a href="#xpt_values"
-id="toc-xpt_values">Character values, dates and times</a></li>
-<li><a href="#xpt_beyond"
-id="toc-xpt_beyond">Beyond the papers</a></li>
+<li><a href="#xpt_library" id="toc-xpt_library">Library</a></li>
+<li><a href="#xpt_member" id="toc-xpt_member">Member</a></li>
+<li><a href="#xpt_variables" id="toc-xpt_variables">Variables</a></li>
+<li><a href="#xpt_labels" id="toc-xpt_labels">Long labels and format
+names</a></li>
+<li><a href="#xpt_rows" id="toc-xpt_rows">Rows</a></li>
+<li><a href="#xpt_numbers" id="toc-xpt_numbers">Numbers</a></li>
+<li><a href="#xpt_values" id="toc-xpt_values">Character values, dates
+and times</a></li>
+<li><a href="#xpt_beyond" id="toc-xpt_beyond">Beyond the papers</a></li>
 </ul></li>
-<li><a href="#cport">CPORT transport files</a>
+<li><a href="#cport" id="toc-cport">CPORT transport files</a>
 <ul>
-<li><a href="#cport_records">Records and compression</a></li>
-<li><a href="#cport_data">Data sets</a></li>
-<li><a href="#cport_spans">Spans</a></li>
-<li><a href="#cport_catalogs">Catalogs</a></li>
+<li><a href="#cport_records" id="toc-cport_records">Records and
+compression</a></li>
+<li><a href="#cport_data" id="toc-cport_data">Data sets</a></li>
+<li><a href="#cport_spans" id="toc-cport_spans">Spans</a></li>
+<li><a href="#cport_catalogs" id="toc-cport_catalogs">Catalogs</a></li>
 </ul></li>
 </ul>
 </nav>
 <p>Except for <a href="#xpt">XPORT transport files</a> the formats are
-not published. Everything on them was derived from files
-and is what the readers and writers of readsas implement. Statements
-about files written by SAS were checked on about 1200 data sets written
-by SAS 9.4 and 57 catalogs, if not said otherwise. Older releases and
-other writers deviate in places.</p>
+not published. Everything on them was derived from files and is what the
+readers and writers of readsas implement. Statements about files written
+by SAS were checked on about 1200 data sets written by SAS 9.4 and 57
+catalogs, if not said otherwise. Older releases and other writers
+deviate in places.</p>
 <p>The description is meant to be complete: a reader and a writer can be
 built from it alone. Where SAS files vary or the meaning of a value is
 unknown, "the writer writes" gives the value used by readsas. Current
@@ -4271,7 +4266,7 @@ it by the first 48 bytes.</p>
 <col style="width: 37%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Header</th>
 <th>Version 5</th>
 <th>Version 8</th>
@@ -4279,37 +4274,37 @@ it by the first 48 bytes.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>library</td>
 <td><code>LIBRARY</code></td>
 <td><code>LIBV8</code></td>
 <td>zeros</td>
 </tr>
-<tr class="even">
+<tr>
 <td>member</td>
 <td><code>MEMBER</code></td>
 <td><code>MEMBV8</code></td>
 <td><code>000000000000000001600000000140</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>descriptor</td>
 <td><code>DSCRPTR</code></td>
 <td><code>DSCPTV8</code></td>
 <td>zeros</td>
 </tr>
-<tr class="even">
+<tr>
 <td>variables</td>
 <td><code>NAMESTR</code></td>
 <td><code>NAMSTV8</code></td>
 <td>the number of variables, below</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>labels</td>
 <td>none</td>
 <td><code>LABELV8</code>, <code>LABELV9</code>, optional</td>
 <td>see <a href="#xpt_labels">labels</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td>observations</td>
 <td><code>OBS</code></td>
 <td><code>OBSV8</code></td>
@@ -4336,7 +4331,7 @@ section, observation header, <a href="#xpt_rows">rows</a></li>
 <col style="width: 71%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Record</th>
 <th>Offset</th>
 <th>Size</th>
@@ -4344,32 +4339,32 @@ section, observation header, <a href="#xpt_rows">rows</a></li>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>0</td>
 <td>24</td>
 <td><code>SAS</code>, <code>SAS</code>, <code>SASLIB</code>, 8 bytes
 each</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>24</td>
 <td>8</td>
-<td>release, e.g. <code>9.4</code></td>
+<td>release, e.g. <code>9.4</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>32</td>
 <td>8</td>
 <td>operating system</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>64</td>
 <td>16</td>
 <td>created, <code>ddMMMyy:hh:mm:ss</code> with English month names</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>0</td>
 <td>16</td>
@@ -4394,7 +4389,7 @@ descriptor header:</p>
 <col style="width: 53%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Record</th>
 <th>Offset (5 / 8)</th>
 <th>Size (5 / 8)</th>
@@ -4402,55 +4397,55 @@ descriptor header:</p>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>0</td>
 <td>8</td>
 <td><code>SAS</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>8</td>
 <td>8 / 32</td>
 <td>name of the data set</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>16 / 40</td>
 <td>8</td>
 <td><code>SASDATA</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>24 / 48</td>
 <td>8</td>
 <td>release</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>32 / 56</td>
 <td>8</td>
 <td>operating system</td>
 </tr>
-<tr class="even">
+<tr>
 <td>1</td>
 <td>64</td>
 <td>16</td>
 <td>created</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>0</td>
 <td>16</td>
 <td>modified</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2</td>
 <td>32</td>
 <td>40</td>
 <td>label of the data set, longer ones are cut</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>72</td>
 <td>8</td>
@@ -4471,110 +4466,110 @@ only the section as a whole is padded to a record.</p>
 <col style="width: 81%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Size</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>2</td>
 <td>type, 1 numeric, 2 character</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2</td>
 <td>2</td>
 <td>0</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4</td>
 <td>2</td>
 <td>length of the value in a row, numbers 2 to 8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>6</td>
 <td>2</td>
 <td>number of the variable, from 1</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8</td>
 <td>8</td>
 <td>name, the first 8 bytes in version 8</td>
 </tr>
-<tr class="even">
+<tr>
 <td>16</td>
 <td>40</td>
 <td>label, the first 40 bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>56</td>
 <td>8</td>
 <td>format name, the first 8 bytes</td>
 </tr>
-<tr class="even">
+<tr>
 <td>64</td>
 <td>2</td>
 <td>format width, 0 if none</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>66</td>
 <td>2</td>
 <td>format decimals</td>
 </tr>
-<tr class="even">
+<tr>
 <td>68</td>
 <td>2</td>
 <td>justification, 0 left, 1 right</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>70</td>
 <td>2</td>
 <td>0</td>
 </tr>
-<tr class="even">
+<tr>
 <td>72</td>
 <td>8</td>
 <td>informat name, the first 8 bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>80</td>
 <td>2</td>
 <td>informat width</td>
 </tr>
-<tr class="even">
+<tr>
 <td>82</td>
 <td>2</td>
 <td>informat decimals</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>84</td>
 <td>4</td>
 <td>position of the value in a row, see <a
 href="#xpt_beyond">below</a></td>
 </tr>
-<tr class="even">
+<tr>
 <td>88</td>
 <td></td>
 <td>version 5: zeros up to the size of the description</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>88</td>
 <td>32</td>
 <td>version 8: name, padded with blanks</td>
 </tr>
-<tr class="even">
+<tr>
 <td>120</td>
 <td>2</td>
 <td>version 8: length of the label</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>122</td>
 <td>2</td>
 <td>version 8: length of the format name</td>
 </tr>
-<tr class="even">
+<tr>
 <td>124</td>
 <td>2</td>
 <td>version 8: length of the informat name</td>
@@ -4603,45 +4598,45 @@ aligned, then blanks.</p>
 All numbers and lengths are 2 byte integers.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th><code>LABELV8</code></th>
 <th><code>LABELV9</code></th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>number of the variable</td>
 <td>number of the variable</td>
 </tr>
-<tr class="even">
+<tr>
 <td>length of the name</td>
 <td>length of the name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>length of the label</td>
 <td>length of the label</td>
 </tr>
-<tr class="even">
+<tr>
 <td></td>
 <td>length of the format</td>
 </tr>
-<tr class="odd">
+<tr>
 <td></td>
 <td>length of the informat</td>
 </tr>
-<tr class="even">
+<tr>
 <td>name</td>
 <td>name</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>label</td>
 <td>label</td>
 </tr>
-<tr class="even">
+<tr>
 <td></td>
-<td>format as in SAS, e.g. <code>MYFORMAT8.2</code></td>
+<td>format as in SAS, e.g. <code>MYFORMAT8.2</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td></td>
 <td>informat</td>
 </tr>
@@ -4697,21 +4692,21 @@ is not 0, it is a missing value, see the table. Other values of
 </ol>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Byte</th>
 <th>Missing value</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.</code> (<code>0x2E</code>)</td>
 <td><code>.</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>A</code> to <code>Z</code></td>
 <td><code>.A</code> to <code>.Z</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>_</code> (<code>0x5F</code>)</td>
 <td><code>._</code></td>
 </tr>
@@ -4738,7 +4733,7 @@ removes trailing blanks; readsas also turns NUL bytes into blanks. An
 empty value is all blanks.</p>
 <p>Dates are numbers of days since 1960-01-01, datetimes seconds since
 1960-01-01 00:00:00 and times seconds, all without a time zone. Only the
-format tells them apart from other numbers, e.g. <code>DATE</code>,
+format tells them apart from other numbers, e.g. <code>DATE</code>,
 <code>DDMMYY</code>, <code>MMDDYY</code> or <code>YYMMDD</code> for
 dates, <code>DATETIME</code> for datetimes and <code>TIME</code> or
 <code>HHMM</code> for times.</p>
@@ -4794,34 +4789,34 @@ otherwise. SAS compresses each record of 80 bytes on its own.</p>
 set follow</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Bytes</th>
 <th>First record</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0-3</td>
 <td><code>D901</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>4-11</td>
 <td>libref</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>12-43</td>
 <td>name</td>
 </tr>
-<tr class="even">
+<tr>
 <td>44-50</td>
 <td><code>VC</code> and the number of variables</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>51-64</td>
 <td><code>RC</code>, in compressed data sets <code>CC</code>, and the
 number of rows</td>
 </tr>
-<tr class="even">
+<tr>
 <td>65-78</td>
 <td><code>RL</code> and the length of a row</td>
 </tr>
@@ -4830,7 +4825,7 @@ number of rows</td>
 <p>and a second record with the data set type (bytes 0-7),
 <code>I</code> at byte 8 if there are indexes, the length of the label
 (17-19), <code>NO</code> or the compression of the data set (20-27) and
-the name of the encoding (64-71), e.g. <code>utf8</code>,
+the name of the encoding (64-71), e.g. <code>utf8</code>,
 <code>wlt1</code> or <code>zeuc</code>. Two blank records follow, then
 the label, if there is one, and spans up to the record
 <code>End of Data</code>.</p>
@@ -4842,33 +4837,33 @@ length again, right aligned up to byte 63. The content follows, padded
 with blanks.</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Type</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>-7</td>
 <td>40 bytes, zero unless the data set has a password</td>
 </tr>
-<tr class="even">
+<tr>
 <td>-1</td>
 <td>one variable</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>-2</td>
 <td>one index</td>
 </tr>
-<tr class="even">
+<tr>
 <td>-3</td>
 <td>sort order</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>one row</td>
 </tr>
-<tr class="even">
+<tr>
 <td>-8</td>
 <td>integrity constraints</td>
 </tr>
@@ -4882,61 +4877,61 @@ with blanks.</p>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Bytes</th>
 <th>Content</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>20</td>
 <td>2 + 2</td>
 <td>format width and decimals</td>
 </tr>
-<tr class="even">
+<tr>
 <td>24</td>
 <td>2 + 2</td>
 <td>informat width and decimals</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>38</td>
 <td>2</td>
 <td><code>0x01C0</code>, <code>0x0180</code> for names longer than 8
 bytes, <code>0x0002</code> added for indexed variables</td>
 </tr>
-<tr class="even">
+<tr>
 <td>40</td>
 <td>4</td>
 <td>position in the row</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>44</td>
 <td>4 + 4</td>
 <td>length, twice</td>
 </tr>
-<tr class="even">
+<tr>
 <td>52</td>
 <td>2 + 2</td>
 <td>length of name and label</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>56</td>
 <td>1</td>
 <td>1 numeric, 2 character</td>
 </tr>
-<tr class="even">
+<tr>
 <td>57</td>
 <td>1</td>
 <td>position in the sort order, <code>0x80</code> added if
 descending</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>71</td>
 <td>1</td>
 <td>2</td>
 </tr>
-<tr class="even">
+<tr>
 <td>72</td>
 <td></td>
 <td>name and label</td>
@@ -4972,71 +4967,71 @@ label.</p>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Offset</th>
 <th>Bytes</th>
 <th>Header</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>0</td>
 <td>8</td>
 <td>name, <code>$</code> first for character formats, <code>@</code> for
 informats</td>
 </tr>
-<tr class="even">
+<tr>
 <td>8</td>
 <td>8</td>
 <td>created</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>16</td>
 <td>2</td>
 <td>1 numeric, 3 picture, 11 character format, 20 and 30 numeric and
 character informat</td>
 </tr>
-<tr class="even">
+<tr>
 <td>18</td>
 <td>2 + 2 + 2 + 2</td>
 <td>minimum, maximum, default width and length</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>26</td>
 <td>4 + 4</td>
 <td>number of ranges and labels</td>
 </tr>
-<tr class="even">
+<tr>
 <td>34</td>
 <td>4 + 4</td>
 <td>size of the labels and ranges in memory</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>42</td>
 <td>8</td>
 <td>fuzz of numeric formats</td>
 </tr>
-<tr class="even">
+<tr>
 <td>50</td>
 <td>2</td>
 <td>4, 6 for names longer than 8 bytes</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>52</td>
 <td>2</td>
 <td>1 for informats with <code>upcase</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>56</td>
 <td>4</td>
 <td>number of labels if there is <code>other</code>, else 0</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>64</td>
 <td>2 + 2 + 2</td>
 <td>length of the keys (start, end) and width</td>
 </tr>
-<tr class="even">
+<tr>
 <td>70</td>
 <td>2</td>
 <td>1 if sorted, 0 for <code>notsorted</code> and
@@ -5050,7 +5045,8 @@ character informat</td>
 <tr>
 <td>74</td>
 <td>2</td>
-<td>4; for character formats 2 single values, 4 ranges, 14 keys longer than 16 bytes</td>
+<td>4; for character formats 2 single values, 4 ranges, 14 keys longer
+than 16 bytes</td>
 </tr>
 <tr>
 <td>76</td>
@@ -5059,9 +5055,11 @@ character informat</td>
 </tr>
 </tbody>
 </table>
-<p>The header has no further flag for <code>notsorted</code> and <code>multilabel</code>. Observed with
-SAS 9.4M9: <code>PROC CIMPORT</code> keeps the order of such ranges, the imported catalog
-does not have the flags, also for files of <code>PROC CPORT</code>. The reader derives them from the order and from
+<p>The header has no further flag for <code>notsorted</code> and
+<code>multilabel</code>. Observed with SAS 9.4M9:
+<code>PROC CIMPORT</code> keeps the order of such ranges, the imported
+catalog does not have the flags, also for files of
+<code>PROC CPORT</code>. The reader derives them from the order and from
 overlapping ranges.</p>
 <table>
 <colgroup>
@@ -5069,29 +5067,29 @@ overlapping ranges.</p>
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Kind (2)</th>
 <th>Range</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>1</td>
 <td>numeric: flags (2), label (4), start (8), end (8)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>10</td>
 <td>single value of up to 16 bytes: label (4), value (16)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>11</td>
 <td>flags (2), label (4), start (16), end (16)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>3</td>
 <td>single value: length (2), label (4), 2 zero bytes, value</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>4</td>
 <td>flags (2), length of start and end (2 + 2), label (4), start,
 end</td>
@@ -5107,31 +5105,31 @@ refers to belong to <code>other</code>.</p>
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Kind (2)</th>
 <th>Label</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>6</td>
 <td>length (2), text</td>
 </tr>
-<tr class="even">
+<tr>
 <td>9</td>
 <td>nested format: decimals or 255 (2), width (2), name (32)</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>5</td>
 <td>numeric informat: 1 <code>_same_</code>, 2 <code>_error_</code> (2),
 value (8)</td>
 </tr>
-<tr class="even">
+<tr>
 <td>7</td>
 <td>character informat: 1 <code>_same_</code>, 2 <code>_error_</code>
 (2), length (2), text</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>12</td>
 <td>picture: date type, fill, decimal and thousands separator (1 each),
 position and length of the prefix (2 + 2), at 12 the length of the
