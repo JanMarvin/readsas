@@ -76,3 +76,11 @@ writesas7bcat <- function(formats, platform, created, sequential, member) {
     .Call(`_readsas_writesas7bcat`, formats, platform, created, sequential, member)
 }
 
+readxpt <- function(filePath, number, name, convert, rows_in, cols_in) {
+    .Call(`_readsas_readxpt`, filePath, number, name, convert, rows_in, cols_in)
+}
+
+writexpt <- function(filePath, version, stamp, members) {
+    invisible(.Call(`_readsas_writexpt`, filePath, version, stamp, members))
+}
+

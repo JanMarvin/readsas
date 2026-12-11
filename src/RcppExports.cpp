@@ -159,6 +159,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// readxpt
+Rcpp::List readxpt(std::string filePath, int number, std::string name, bool convert, SEXP rows_in, SEXP cols_in);
+RcppExport SEXP _readsas_readxpt(SEXP filePathSEXP, SEXP numberSEXP, SEXP nameSEXP, SEXP convertSEXP, SEXP rows_inSEXP, SEXP cols_inSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< int >::type number(numberSEXP);
+    Rcpp::traits::input_parameter< std::string >::type name(nameSEXP);
+    Rcpp::traits::input_parameter< bool >::type convert(convertSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type rows_in(rows_inSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type cols_in(cols_inSEXP);
+    rcpp_result_gen = Rcpp::wrap(readxpt(filePath, number, name, convert, rows_in, cols_in));
+    return rcpp_result_gen;
+END_RCPP
+}
+// writexpt
+void writexpt(std::string filePath, int version, std::string stamp, Rcpp::List members);
+RcppExport SEXP _readsas_writexpt(SEXP filePathSEXP, SEXP versionSEXP, SEXP stampSEXP, SEXP membersSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< int >::type version(versionSEXP);
+    Rcpp::traits::input_parameter< std::string >::type stamp(stampSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type members(membersSEXP);
+    writexpt(filePath, version, stamp, members);
+    return R_NilValue;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
@@ -171,6 +200,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readsas_password_hash", (DL_FUNC) &_readsas_password_hash, 1},
     {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 17},
     {"_readsas_writesas7bcat", (DL_FUNC) &_readsas_writesas7bcat, 5},
+    {"_readsas_readxpt", (DL_FUNC) &_readsas_readxpt, 6},
+    {"_readsas_writexpt", (DL_FUNC) &_readsas_writexpt, 4},
     {NULL, NULL, 0}
 };
 

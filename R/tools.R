@@ -255,3 +255,35 @@ shorten_to <- function(x, size, to) {
   }
   x
 }
+
+# Data read with recode = FALSE holds the strings as stored. With same, they are
+# decoded as latin1, in which every byte is a character, so that writing them as
+# latin1 gives the same bytes again. Strings added since are marked and are
+# converted to the encoding of the file first. Otherwise only the stored strings
+# are converted from the encoding of the file
+stored_strings <- function(x, encoding, same) {
+  if (is.data.frame(x)) {
+    x[] <- lapply(x, stored_strings, encoding, same)
+    names(x) <- stored_strings(names(x), encoding, same)
+    for (name in c("labels", "formats", "informats", "varnames", "dataset", "dataset_label", "filetype",
+                   "sortedby", "indexes")) {
+      if (!is.null(attr(x, name))) attr(x, name) <- stored_strings(attr(x, name), encoding, same)
+    }
+    if (!is.null(attr(x, "missing")))
+      names(attr(x, "missing")) <- stored_strings(names(attr(x, "missing")), encoding, same)
+    return(x)
+  }
+  if (is.list(x)) return(lapply(x, stored_strings, encoding, same))
+  if (is.factor(x)) levels(x) <- stored_strings(levels(x), encoding, same)
+  if (!is.character(x)) return(x)
+  stored <- Encoding(x) == "unknown" & !is.na(x)
+  if (same) {
+    added <- !stored & !is.na(x)
+    x[added] <- to_sas_encoding(x[added], encoding)
+    if (anyNA(x[added])) stop("strings cannot be represented in ", encoding)
+    stored <- !is.na(x)
+    encoding <- "ISO-8859-1"
+  }
+  x[stored] <- to_utf8(x[stored], encoding)
+  x
+}

@@ -158,6 +158,23 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   stem <- file_stem(filepath, if (sequential) ".sas7sdat" else ".sas7bdat")
   catalog_path <- paste0(stem, if (sequential) ".sas7scat" else ".sas7bcat")
 
+  # strings read with recode = FALSE are written as they were stored
+  stored <- isFALSE(attr(dat, "recode"))
+  bytewise <- FALSE
+  if (stored) {
+    if (catalog) stop("a catalog requires data read with recode = TRUE")
+    known <- !inherits(try(sas_write_encoding(attr(dat, "encoding")), silent = TRUE), "try-error")
+    stored_in <- if (known) sas_write_encoding(attr(dat, "encoding"))$name else "ISO-8859-1"
+    bytewise <- missing(encoding) || identical(sas_write_encoding(encoding)$name, stored_in)
+    dat <- stored_strings(dat, stored_in, bytewise)
+    if (bytewise) {
+      if (!missing(varlabels)) varlabels <- stored_strings(varlabels, stored_in, bytewise)
+      if (!missing(dataset_name)) dataset_name <- stored_strings(dataset_name, stored_in, bytewise)
+      if (!missing(dataset_label)) dataset_label <- stored_strings(dataset_label, stored_in, bytewise)
+      if (!missing(formats)) names(formats) <- stored_strings(names(formats), stored_in, bytewise)
+    }
+  }
+
   # data read from a sas7bdat file is written as it was, arguments take precedence
   file_vars <- attr(dat, "varnames")
   from_file <- inherits(dat, "data.frame") && !is.null(file_vars) && !is.null(attr(dat, "vartyps"))
@@ -179,7 +196,7 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     if (missing(bit32) && !sequential) {
       bit32 <- isTRUE(attr(dat, "bit32"))
       # the blocks of sequential files are no pages
-      if (missing(size) && !isTRUE(attr(dat, "sequential")))
+      if (missing(size) && !isTRUE(attr(dat, "sequential")) && !is.null(attr(dat, "pagesize")))
         size <- c(attr(dat, "headersize"), attr(dat, "pagesize"))
     }
     if (!endian_given && identical(attr(dat, "endian"), "big") && platform == "linux")
@@ -303,7 +320,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 
   enc <- sas_write_encoding(encoding)
   encoding <- enc$code
-  to <- enc$name
+  # the file keeps its encoding, the strings are already its bytes
+  to <- if (bytewise) "ISO-8859-1" else enc$name
   if (any(!nzchar(names(dat)))) stop("variable names must not be empty")
   if (length(varlabels) != ncol(dat)) stop("varlabels must have one entry per column")
   varlabels[is.na(varlabels)] <- ""
@@ -315,53 +333,10 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   # factors and labelled columns are written as values with a format of the catalog
   value_labels <- list()
   if (catalog) {
-    for (i in which(!names(dat) %in% names(formats))) {
-      x <- dat[[i]]
-      if (is.factor(x)) {
-        start <- seq_along(levels(x))
-        label <- levels(x)
-        x <- as.integer(x)
-      } else if (!is.null(attr(x, "labels")) && (is.numeric(x) || is.character(x)) &&
-                   !inherits(x, c("Date", "POSIXt", "difftime"))) {
-        start <- unname(unclass(attr(x, "labels")))
-        label <- names(attr(x, "labels"))
-        x <- unclass(x)
-        attributes(x) <- NULL
-      } else {
-        next
-      }
-      dat[[i]] <- x
-      if (length(start) == 0) next
-
-      # format names consist of letters, digits and underscores and do not start or end with a digit
-      chars <- strsplit(toupper(names(dat)[i]), "")[[1]]
-      chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
-      if (chars[1] %in% 0:9) chars <- c("_", chars)
-      # a name has 32 bytes, including the $ of character formats
-      limit <- if (is.character(x)) 31 else 32
-      chars <- chars[seq_len(min(length(chars), limit))]
-      if (chars[length(chars)] %in% 0:9) {
-        if (length(chars) < limit) chars <- c(chars, "_") else chars[limit] <- "_"
-      }
-      stem_chars <- chars
-      name <- paste0(if (is.character(x)) "$", paste(chars, collapse = ""))
-      # names taken by another format get more trailing underscores
-      taken <- 0
-      while (name %in% c(names(value_labels), sas_formats)) {
-        taken <- taken + 1
-        keep <- seq_len(min(length(stem_chars), limit - taken))
-        name <- paste0(if (is.character(x)) "$", paste(c(stem_chars[keep], rep("_", taken)), collapse = ""))
-      }
-
-      rows <- data.frame(start = start, label = label, stringsAsFactors = FALSE)
-      if (!is.character(x)) {
-        rows$start <- as.double(rows$start)
-        rows$end <- rows$start
-        rows$missing <- ifelse(is.na(rows$start), ".", NA_character_)
-      }
-      value_labels[[name]] <- rows[!duplicated(rows$start), ]
-      formats[names(dat)[i]] <- paste0(name, ".")
-    }
+    converted <- value_formats(dat, formats, value_labels, 32)
+    dat <- converted$data
+    formats <- converted$formats
+    value_labels <- converted$value_labels
     # fail before anything is written
     check <- tempfile()
     write_cat(value_labels, check, platform, encoding = to)
@@ -697,3 +672,57 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
 #' @description `write.sas()` is the same function as `write_sas()`.
 #' @export
 write.sas <- write_sas
+
+# factors and labelled columns become values, their labels formats of a catalog
+value_formats <- function(dat, formats, value_labels, limit_name) {
+
+  for (i in which(!names(dat) %in% names(formats))) {
+    x <- dat[[i]]
+    if (is.factor(x)) {
+      start <- seq_along(levels(x))
+      label <- levels(x)
+      x <- as.integer(x)
+    } else if (!is.null(attr(x, "labels")) && (is.numeric(x) || is.character(x)) &&
+                 !inherits(x, c("Date", "POSIXt", "difftime"))) {
+      start <- unname(unclass(attr(x, "labels")))
+      label <- names(attr(x, "labels"))
+      x <- unclass(x)
+      attributes(x) <- NULL
+    } else {
+      next
+    }
+    dat[[i]] <- x
+    if (length(start) == 0) next
+
+    # format names consist of letters, digits and underscores and do not start or end with a digit
+    chars <- strsplit(toupper(names(dat)[i]), "")[[1]]
+    chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
+    if (chars[1] %in% 0:9) chars <- c("_", chars)
+    # the limit includes the $ of character formats
+    limit <- limit_name - is.character(x)
+    chars <- chars[seq_len(min(length(chars), limit))]
+    if (chars[length(chars)] %in% 0:9) {
+      if (length(chars) < limit) chars <- c(chars, "_") else chars[limit] <- "_"
+    }
+    stem_chars <- chars
+    name <- paste0(if (is.character(x)) "$", paste(chars, collapse = ""))
+    # names taken by another format get more trailing underscores
+    taken <- 0
+    while (name %in% c(names(value_labels), sas_formats)) {
+      taken <- taken + 1
+      keep <- seq_len(min(length(stem_chars), limit - taken))
+      name <- paste0(if (is.character(x)) "$", paste(c(stem_chars[keep], rep("_", taken)), collapse = ""))
+    }
+
+    rows <- data.frame(start = start, label = label, stringsAsFactors = FALSE)
+    if (!is.character(x)) {
+      rows$start <- as.double(rows$start)
+      rows$end <- rows$start
+      rows$missing <- ifelse(is.na(rows$start), ".", NA_character_)
+    }
+    value_labels[[name]] <- rows[!duplicated(rows$start), ]
+    formats[names(dat)[i]] <- paste0(name, ".")
+  }
+
+  list(data = dat, formats = formats, value_labels = value_labels)
+}

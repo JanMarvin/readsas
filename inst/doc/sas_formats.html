@@ -258,9 +258,29 @@ format</a></li>
 Windows</a></li>
 <li><a href="#ndx_unknown" id="toc-ndx_unknown">Not covered</a></li>
 </ul></li>
+<li><a href="#xpt" id="toc-xpt">XPORT transport files</a>
+<ul>
+<li><a href="#xpt_conventions"
+id="toc-xpt_conventions">Conventions</a></li>
+<li><a href="#xpt_library"
+id="toc-xpt_library">Library</a></li>
+<li><a href="#xpt_member"
+id="toc-xpt_member">Member</a></li>
+<li><a href="#xpt_variables"
+id="toc-xpt_variables">Variables</a></li>
+<li><a href="#xpt_labels"
+id="toc-xpt_labels">Long labels and format names</a></li>
+<li><a href="#xpt_rows"
+id="toc-xpt_rows">Rows</a></li>
+<li><a href="#xpt_numbers"
+id="toc-xpt_numbers">Numbers</a></li>
+<li><a href="#xpt_beyond"
+id="toc-xpt_beyond">Beyond the papers</a></li>
+</ul></li>
 </ul>
 </nav>
-<p>The formats are not published. Everything here was derived from files
+<p>Except for <a href="#xpt">XPORT transport files</a> the formats are
+not published. Everything on them was derived from files
 and is what the readers and writers of readsas implement. Statements
 about files written by SAS were checked on about 1200 data sets written
 by SAS 9.4 and 57 catalogs, if not said otherwise. Older releases and
@@ -4210,5 +4230,457 @@ for the two compressed data sets. A child page has 4 bytes.</p>
 <h2 id="ndx_unknown">Not covered</h2>
 <p>Directories larger than a page (keys of several thousand bytes),
 files of 32 bit SAS.</p>
+<h1 id="xpt">XPORT transport files</h1>
+<p>SAS publishes this format: <a
+href="https://support.sas.com/content/dam/SAS/support/en/technical-papers/record-layout-of-a-sas-version-5-or-6-data-set-in-sas-transport-xport-format.pdf">version
+5</a> (TS-140) and <a
+href="https://support.sas.com/content/dam/SAS/support/en/technical-papers/record-layout-of-a-sas-version-8-or-9-data-set-in-sas-transport-format.pdf">version
+8</a>. Files usually have the extension <code>.xpt</code>.
+<code>PROC CPORT</code> files are a different format. What goes beyond
+these papers is listed under <a href="#xpt_beyond">Beyond the
+papers</a>.</p>
+<h2 id="xpt_conventions">Conventions</h2>
+<p>A file is a sequence of records of 80 bytes. A section which does not
+fill its last record is padded with blanks. Integers are big endian,
+offsets start at 0. Text is padded with blanks. The encoding is that of
+the writing session, the file does not record it.</p>
+<p>A header record is <code>HEADER RECORD*******</code>, a name of 8
+characters, <code>HEADER RECORD!!!!!!!</code> (48 bytes), followed by 30
+digits and 2 blanks unless said otherwise.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Header</th>
+<th>Version 5</th>
+<th>Version 8</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>library</td>
+<td><code>LIBRARY</code></td>
+<td><code>LIBV8</code></td>
+</tr>
+<tr class="even">
+<td>member</td>
+<td><code>MEMBER</code></td>
+<td><code>MEMBV8</code></td>
+</tr>
+<tr class="odd">
+<td>descriptor</td>
+<td><code>DSCRPTR</code></td>
+<td><code>DSCPTV8</code></td>
+</tr>
+<tr class="even">
+<td>variables</td>
+<td><code>NAMESTR</code></td>
+<td><code>NAMSTV8</code></td>
+</tr>
+<tr class="odd">
+<td>labels</td>
+<td>none</td>
+<td><code>LABELV8</code>, <code>LABELV9</code>, optional</td>
+</tr>
+<tr class="even">
+<td>observations</td>
+<td><code>OBS</code></td>
+<td><code>OBSV8</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="xpt_library">Library</h2>
+<p>The library header record is followed by two records.</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 73%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Record</th>
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>0</td>
+<td>24</td>
+<td><code>SAS</code>, <code>SAS</code>, <code>SASLIB</code>, 8 bytes
+each</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>24</td>
+<td>8</td>
+<td>release</td>
+</tr>
+<tr class="odd">
+<td>1</td>
+<td>32</td>
+<td>8</td>
+<td>operating system</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>64</td>
+<td>16</td>
+<td>created, <code>ddMMMyy:hh:mm:ss</code> with English month names</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td>0</td>
+<td>16</td>
+<td>modified</td>
+</tr>
+</tbody>
+</table>
+<p>The data sets (members) follow, one after the other.</p>
+<h2 id="xpt_member">Member</h2>
+<p>The member header has the digits
+<code>000000000000000001600000000140</code>. The last 4 are the size of
+a variable description, 136 in files of VAX/VMS. Then the descriptor
+header and two records:</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 19%" />
+<col style="width: 16%" />
+<col style="width: 54%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Record</th>
+<th>Offset (5 / 8)</th>
+<th>Size (5 / 8)</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>0</td>
+<td>8</td>
+<td><code>SAS</code></td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>8</td>
+<td>8 / 32</td>
+<td>name of the data set</td>
+</tr>
+<tr class="odd">
+<td>1</td>
+<td>16 / 40</td>
+<td>8</td>
+<td><code>SASDATA</code></td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>24 / 48</td>
+<td>8</td>
+<td>release</td>
+</tr>
+<tr class="odd">
+<td>1</td>
+<td>32 / 56</td>
+<td>8</td>
+<td>operating system</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>64</td>
+<td>16</td>
+<td>created</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td>0</td>
+<td>16</td>
+<td>modified</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>32</td>
+<td>40</td>
+<td>label of the data set, longer ones are cut</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td>72</td>
+<td>8</td>
+<td>type of the data set</td>
+</tr>
+</tbody>
+</table>
+<p>The variables header holds the number of variables in the digits at
+offset 52 to 57 of the record,
+<code>000000000200000000000000000000</code> for 2 variables. The writer
+fills all digits up to there with zeros.</p>
+<h2 id="xpt_variables">Variables</h2>
+<p>One description per variable follows without gaps, only the section
+as a whole is padded to a record.</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 7%" />
+<col style="width: 83%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Offset</th>
+<th>Size</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>2</td>
+<td>type, 1 numeric, 2 character</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>4</td>
+<td>2</td>
+<td>length of the value in a row</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>2</td>
+<td>number of the variable, from 1</td>
+</tr>
+<tr class="odd">
+<td>8</td>
+<td>8</td>
+<td>name, the first 8 bytes in version 8</td>
+</tr>
+<tr class="even">
+<td>16</td>
+<td>40</td>
+<td>label, the first 40 bytes</td>
+</tr>
+<tr class="odd">
+<td>56</td>
+<td>8</td>
+<td>format name, the first 8 bytes</td>
+</tr>
+<tr class="even">
+<td>64</td>
+<td>2</td>
+<td>format width</td>
+</tr>
+<tr class="odd">
+<td>66</td>
+<td>2</td>
+<td>format decimals</td>
+</tr>
+<tr class="even">
+<td>68</td>
+<td>2</td>
+<td>justification, 0 left, 1 right</td>
+</tr>
+<tr class="odd">
+<td>70</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>72</td>
+<td>8</td>
+<td>informat name, the first 8 bytes</td>
+</tr>
+<tr class="odd">
+<td>80</td>
+<td>2</td>
+<td>informat width</td>
+</tr>
+<tr class="even">
+<td>82</td>
+<td>2</td>
+<td>informat decimals</td>
+</tr>
+<tr class="odd">
+<td>84</td>
+<td>4</td>
+<td>position of the value, see <a href="#xpt_beyond">Beyond the
+papers</a></td>
+</tr>
+<tr class="even">
+<td>88</td>
+<td></td>
+<td>version 5: zeros up to the size of the description</td>
+</tr>
+<tr class="odd">
+<td>88</td>
+<td>32</td>
+<td>version 8: name</td>
+</tr>
+<tr class="even">
+<td>120</td>
+<td>2</td>
+<td>version 8: length of the label</td>
+</tr>
+<tr class="odd">
+<td>122</td>
+<td>2</td>
+<td>version 8: length of the format name</td>
+</tr>
+<tr class="even">
+<td>124</td>
+<td>2</td>
+<td>version 8: length of the informat name</td>
+</tr>
+</tbody>
+</table>
+<p>Zeros follow up to the size of the description.</p>
+<p>Version 5 allows names of 8 bytes, labels of 40 and character values
+of 200. Version 8 allows names of 32 bytes, labels of 256 and character
+values of 32767.</p>
+<h2 id="xpt_labels">Long labels and format names</h2>
+<p>Version 8 only, between the variable descriptions and the observation
+header. The section is present if a label exceeds 40 bytes or a format
+or informat name 8. The header is <code>LABELV8</code>, or
+<code>LABELV9</code> if any format or informat name is longer than 8
+bytes. Instead of the digits it has the number of entries, left aligned,
+then blanks.</p>
+<p>The entries follow without gaps, the section is padded to a record.
+All lengths are 2 byte integers.</p>
+<table>
+<colgroup>
+<col style="width: 37%" />
+<col style="width: 62%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><code>LABELV8</code></th>
+<th><code>LABELV9</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>number of the variable</td>
+<td>number of the variable</td>
+</tr>
+<tr class="even">
+<td>length of the name</td>
+<td>length of the name</td>
+</tr>
+<tr class="odd">
+<td>length of the label</td>
+<td>length of the label</td>
+</tr>
+<tr class="even">
+<td></td>
+<td>length of the format</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td>length of the informat</td>
+</tr>
+<tr class="even">
+<td>name</td>
+<td>name</td>
+</tr>
+<tr class="odd">
+<td>label</td>
+<td>label</td>
+</tr>
+<tr class="even">
+<td></td>
+<td>format as in SAS, e.g. <code>MYFORMAT8.2</code></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td>informat</td>
+</tr>
+</tbody>
+</table>
+<p>A variable has an entry if its label or one of these names is too
+long for the description. For no format or informat SAS writes
+<code>.</code>.</p>
+<h2 id="xpt_rows">Rows</h2>
+<p>The observation header is followed by the rows, without gaps and with
+the values in the order of the variables. The last record is padded with
+blanks.</p>
+<p>In version 8 the observation header holds the number of rows right
+aligned in the 15 bytes at offset 48, followed by blanks.
+<code>%LOC2XPT</code> includes deleted rows in this number, which are
+not stored. Without a count, as in version 5 where the digits are zeros,
+the rows end where the next member header or the file ends. Rows of
+blanks which begin behind the first byte of the last record cannot be
+told from the padding and are not read. Files with such rows at the end
+lose them.</p>
+<h2 id="xpt_numbers">Numbers</h2>
+<p>IBM mainframe floating point, big endian: 1 bit sign, 7 bits exponent
+<code>e</code>, 56 bits fraction <code>f</code>. The value is
+<code>f / 2^56 * 16^(e - 64)</code>. Shorter numbers keep the first
+bytes. A value of 0 is 8 zero bytes. The magnitude ranges from about
+5.4e-79 to 7.2e75.</p>
+<p>A missing value has one of these in the first byte, all other bytes
+are 0:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Byte</th>
+<th>Missing value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>.</code> (<code>0x2E</code>)</td>
+<td><code>.</code></td>
+</tr>
+<tr class="even">
+<td><code>A</code> to <code>Z</code></td>
+<td><code>.A</code> to <code>.Z</code></td>
+</tr>
+<tr class="odd">
+<td><code>_</code> (<code>0x5F</code>)</td>
+<td><code>._</code></td>
+</tr>
+</tbody>
+</table>
+<p>readsas writes <code>Inf</code> as <code>.I</code> and
+<code>-Inf</code> as <code>.M</code>. The writer stores larger numbers
+as <code>.</code> and smaller ones as 0.</p>
+<p>Dates, times and datetimes are numbers as in <a
+href="#bdat_rows">data sets</a>, recognized by their format.</p>
+<p>Character values are padded with blanks.</p>
+<h2 id="xpt_beyond">Beyond the papers</h2>
+<p>Observed in files, and in part also in the <code>%XPT2LOC</code>
+macro of SAS:</p>
+<ul>
+<li>The position of a value at offset 84 need not be its position in the
+row. A version 8 file of SAS 9.1 has the numbers first there, while the
+rows have the values in the order of the variables.
+<code>%XPT2LOC</code> adds up the lengths as well, so does readsas.</li>
+<li>The version 8 paper shows the number of variables as 6 digits after
+6 zeros. SAS files and the sample in the paper have it at offsets 52 to
+57 as described above.</li>
+<li>SAS writes 1 as the length of an empty label, format name or
+informat name at offsets 120 to 125.</li>
+<li>The number of rows of version 8 appears in the sample output of the
+paper and in SAS files. Files of some other writers have zeros
+there.</li>
+<li>Some writers have the entry count of <code>LABELV8</code> right
+aligned and followed by a second number. Some leave out the format and
+informat lengths of <code>LABELV9</code> entries which only have a long
+label. readsas reads both.</li>
+<li>Some writers keep a long name at offset 88 of version 5 files.</li>
+<li>The writer records release 9.4 and <code>Linux</code>.</li>
+</ul>
+<p>The short example of the <code>LABELV9</code> section in the paper
+has lengths of 1 byte. Its sample output, <code>%XPT2LOC</code> and SAS
+9.4 have 2. The version 5 paper has 4 digits for the number of
+variables, SAS 9.4 writes 10001 variables with the 6 digits above.</p>
 </body>
 </html>
