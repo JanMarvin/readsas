@@ -1,7 +1,7 @@
 #' Read SAS transport files
 #'
 #' @description Reads files in the SAS transport format XPORT, version 5 and 8,
-#' usually named `.xpt`. Files of `PROC CPORT` are read with [read_cport()].
+#' usually named `.xpt`. Files of `PROC CPORT` are read with [read_cpt()].
 #'
 #' @param file path or URL of the file
 #' @param member number or name of the data set to read, a file can contain more

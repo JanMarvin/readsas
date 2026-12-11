@@ -35,11 +35,11 @@ cport_encoding <- function(encoding) {
 #'
 #' @examples
 #' fl <- tempfile(fileext = ".cpt")
-#' write_cport(list(CARS = cars, IRIS = iris), fl)
-#' str(read_cport(fl), max.level = 1)
+#' write_cpt(list(CARS = cars, IRIS = iris), fl)
+#' str(read_cpt(fl), max.level = 1)
 #'
 #' @export
-read_cport <- function(file, convert_dates = TRUE, recode = TRUE,
+read_cpt <- function(file, convert_dates = TRUE, recode = TRUE,
                        select_rows = NULL, select_cols = NULL, rownames = FALSE,
                        empty_to_na = FALSE, convert = FALSE, missing_type = FALSE,
                        member = NULL, encoding = NULL, catalog = NULL,
@@ -181,11 +181,11 @@ read_cport <- function(file, convert_dates = TRUE, recode = TRUE,
   res
 }
 
-#' @rdname read_cport
-#' @aliases read.cport
-#' @description `read.cport()` is the same function as `read_cport()`.
+#' @rdname read_cpt
+#' @aliases read.cpt
+#' @description `read.cpt()` is the same function as `read_cpt()`.
 #' @export
-read.cport <- read_cport
+read.cpt <- read_cpt
 
 #' Write SAS CPORT files
 #'
@@ -210,11 +210,11 @@ read.cport <- read_cport
 #'
 #' @examples
 #' fl <- tempfile(fileext = ".cpt")
-#' write_cport(mtcars, fl)
-#' head(read_cport(fl)[[1]])
+#' write_cpt(mtcars, fl)
+#' head(read_cpt(fl)[[1]])
 #'
 #' @export
-write_cport <- function(dat, filepath, compress = TRUE, varlabels, encoding = "UTF-8", formats,
+write_cpt <- function(dat, filepath, compress = TRUE, varlabels, encoding = "UTF-8", formats,
                         dataset_name, dataset_label, overwrite = TRUE, in_place = FALSE, informats,
                         catalog = FALSE) {
 
@@ -232,8 +232,8 @@ write_cport <- function(dat, filepath, compress = TRUE, varlabels, encoding = "U
                   overwrite, in_place, catalog, "linux", informats, keep_encoding = keep_encoding, compress = compress)
 }
 
-#' @rdname write_cport
-#' @aliases write.cport
-#' @description `write.cport()` is the same function as `write_cport()`.
+#' @rdname write_cpt
+#' @aliases write.cpt
+#' @description `write.cpt()` is the same function as `write_cpt()`.
 #' @export
-write.cport <- write_cport
+write.cpt <- write_cpt

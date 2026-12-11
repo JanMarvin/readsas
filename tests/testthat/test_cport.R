@@ -7,8 +7,8 @@ test_that("data sets round trip, compressed or not", {
   names(d)[1] <- "a_rather_long_variable_name"
   for (compress in c(TRUE, FALSE)) {
     fl <- tempfile(fileext = ".cpt")
-    write_cport(list(ONE = d, TWO = d[0, ]), fl, compress = compress)
-    res <- read_cport(fl)
+    write_cpt(list(ONE = d, TWO = d[0, ]), fl, compress = compress)
+    res <- read_cpt(fl)
     expect_identical(names(res), c("ONE", "TWO"))
     for (j in seq_along(d)) expect_equal(res$ONE[[j]], d[[j]], ignore_attr = TRUE)
     expect_identical(names(res$ONE), names(d))
@@ -22,8 +22,8 @@ test_that("runs of any length and the escape byte are compressed correctly", {
   d <- data.frame(x = x, z = 0, stringsAsFactors = FALSE)
   for (encoding in c("UTF-8", "latin1")) {
     fl <- tempfile(fileext = ".cpt")
-    write_cport(d, fl, encoding = encoding)
-    res <- read_cport(fl)[[1]]
+    write_cpt(d, fl, encoding = encoding)
+    res <- read_cpt(fl)[[1]]
     expect_identical(res$x, trimws(x, "right"))
     expect_identical(res$z, d$z)
   }
@@ -34,10 +34,10 @@ test_that("attributes, special missings and the sort order are kept", {
   attr(d, "missing") <- list(x = c(NA, 1L, 27L))
   attr(d, "sortedby") <- list(by = "g", descending = TRUE, validated = TRUE, sortseq = "")
   fl <- tempfile(fileext = ".cpt")
-  write_cport(d, fl, varlabels = c("number", "group"), formats = c(x = "8.2"),
+  write_cpt(d, fl, varlabels = c("number", "group"), formats = c(x = "8.2"),
               informats = c(g = "$4."), dataset_name = "SET", dataset_label = "a label",
               encoding = "windows-1252")
-  res <- read_cport(fl, missing_type = TRUE)$SET
+  res <- read_cpt(fl, missing_type = TRUE)$SET
   expect_identical(attr(res, "labels"), c("number", "group"))
   expect_identical(attr(res, "formats"), c("8.2", ""))
   expect_identical(attr(res, "informats"), c("", "$4."))
@@ -48,46 +48,46 @@ test_that("attributes, special missings and the sort order are kept", {
   expect_true(attr(res, "sortedby")$descending)
 
   fl2 <- tempfile(fileext = ".cpt")
-  write_cport(list(SET = res), fl2)
-  again <- read_cport(fl2, missing_type = TRUE)$SET
+  write_cpt(list(SET = res), fl2)
+  again <- read_cpt(fl2, missing_type = TRUE)$SET
   expect_identical(attr(again, "encoding"), "windows-1252")
   expect_identical(attributes(again), attributes(res))
 })
 
 test_that("members, rows and variables can be selected", {
   fl <- tempfile(fileext = ".cpt")
-  write_cport(list(CARS = cars, IRIS = iris), fl)
+  write_cpt(list(CARS = cars, IRIS = iris), fl)
   expect_warning(
-    res <- read_cport(fl, member = "iris", select_rows = c(2, 1, 500), select_cols = "Species"),
+    res <- read_cpt(fl, member = "iris", select_rows = c(2, 1, 500), select_cols = "Species"),
     "row > 150 selected", fixed = TRUE
   )
   expect_identical(names(res), "IRIS")
   expect_identical(res$IRIS$Species, as.character(iris$Species[1:2]))
-  expect_identical(names(read_cport(fl, member = 1)), "CARS")
-  expect_error(read_cport(fl, member = 3), "no member")
-  expect_warning(read_cport(fl, member = 1, select_cols = "nope"), "unknown variables")
+  expect_identical(names(read_cpt(fl, member = 1)), "CARS")
+  expect_error(read_cpt(fl, member = 3), "no member")
+  expect_warning(read_cpt(fl, member = 1, select_cols = "nope"), "unknown variables")
 })
 
 test_that("incomplete and other files are rejected", {
   fl <- tempfile(fileext = ".cpt")
-  write_cport(cars, fl, compress = FALSE)
+  write_cpt(cars, fl, compress = FALSE)
   bytes <- readBin(fl, "raw", file.size(fl))
   writeBin(head(bytes, -400), fl)
-  expect_error(read_cport(fl), "truncated")
+  expect_error(read_cpt(fl), "truncated")
   writeBin(charToRaw(strrep("x", 200)), fl)
-  expect_error(read_cport(fl), "not a CPORT file")
+  expect_error(read_cpt(fl), "not a CPORT file")
 })
 
 test_that("nodupkey and noduprecs of the sort order are kept", {
   d <- data.frame(k = c(1, 2))
   attr(d, "sortedby") <- list(by = "k", descending = FALSE, validated = TRUE, nodupkey = TRUE, sortseq = "")
   fl <- tempfile(fileext = ".cpt")
-  write_cport(d, fl)
-  expect_true(attr(read_cport(fl)[[1]], "sortedby")$nodupkey)
+  write_cpt(d, fl)
+  expect_true(attr(read_cpt(fl)[[1]], "sortedby")$nodupkey)
   attr(d, "sortedby")$nodupkey <- FALSE
   attr(d, "sortedby")$noduprecs <- TRUE
-  write_cport(d, fl)
-  expect_true(attr(read_cport(fl)[[1]], "sortedby")$noduprecs)
+  write_cpt(d, fl)
+  expect_true(attr(read_cpt(fl)[[1]], "sortedby")$noduprecs)
 })
 
 test_that("catalogs round trip", {
@@ -113,8 +113,8 @@ test_that("catalogs round trip", {
 
   for (compress in c(TRUE, FALSE)) {
     fl <- tempfile(fileext = ".cpt")
-    write_cport(expected, fl, compress = compress)
-    res <- read_cport(fl)
+    write_cpt(expected, fl, compress = compress)
+    res <- read_cpt(fl)
     expect_identical(names(res), "FORMATS")
     expect_s3_class(res$FORMATS, "sas7bcat")
     expect_equal(unclass(res$FORMATS)[names(expected)], unclass(expected)[names(expected)], ignore_attr = "class")
@@ -124,29 +124,29 @@ test_that("catalogs round trip", {
 test_that("factors become formats of a catalog in the file", {
   d <- data.frame(sex = factor(c("m", "f", "m", NA)), x = 1:4)
   fl <- tempfile(fileext = ".cpt")
-  write_cport(list(PEOPLE = d), fl, catalog = TRUE)
+  write_cpt(list(PEOPLE = d), fl, catalog = TRUE)
 
-  res <- read_cport(fl)
+  res <- read_cpt(fl)
   expect_identical(names(res), c("PEOPLE", "FORMATS"))
   expect_identical(attr(res$PEOPLE, "formats")[1], "SEX.")
   expect_identical(res$FORMATS$SEX$label, c("f", "m"))
 
-  applied <- read_cport(fl, catalog = TRUE)$PEOPLE
+  applied <- read_cpt(fl, catalog = TRUE)$PEOPLE
   expect_identical(as.character(applied$sex), as.character(d$sex))
-  expect_identical(read_cport(fl, member = "formats")$FORMATS, res$FORMATS)
+  expect_identical(read_cpt(fl, member = "formats")$FORMATS, res$FORMATS)
 
   again <- tempfile(fileext = ".cpt")
-  write_cport(res, again)
-  expect_identical(read_cport(again)$FORMATS, res$FORMATS)
+  write_cpt(res, again)
+  expect_identical(read_cpt(again)$FORMATS, res$FORMATS)
 })
 
 test_that("column ranges and where work as for the other readers", {
   fl <- tempfile(fileext = ".cpt")
-  write_cport(list(CARS = mtcars), fl)
-  res <- read_cport(fl, select_cols = c("mpg:disp", "wt"), where = list(cyl = 6))[[1]]
+  write_cpt(list(CARS = mtcars), fl)
+  res <- read_cpt(fl, select_cols = c("mpg:disp", "wt"), where = list(cyl = 6))[[1]]
   expect_identical(names(res), c("mpg", "cyl", "disp", "wt"))
   expect_equal(res$mpg, mtcars$mpg[mtcars$cyl == 6])
   expect_identical(row.names(res), as.character(which(mtcars$cyl == 6)))
-  expect_error(read_cport(fl, where = list(none = 1)), "unknown variables")
-  expect_error(read_cport(fl, where = list(cyl = 6), select_rows = 1), "either")
+  expect_error(read_cpt(fl, where = list(none = 1)), "unknown variables")
+  expect_error(read_cpt(fl, where = list(cyl = 6), select_rows = 1), "either")
 })

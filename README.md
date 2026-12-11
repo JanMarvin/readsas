@@ -30,7 +30,7 @@ R package using Rcpp to read and write SAS files without SAS: data sets
   for information.
 - `read_xpt()` and `write_xpt()` read and write SAS transport files
   (XPORT), version 5 and 8.
-- `read_cport()` and `write_cport()` read and write `PROC CPORT` files
+- `read_cpt()` and `write_cpt()` read and write `PROC CPORT` files
   with data sets and format catalogs.
 
 As with other releases of the `read` series, focus is on being as

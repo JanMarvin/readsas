@@ -98,7 +98,7 @@ can be written with \code{\link[=write_sas]{write_sas()}} or \code{\link[=write_
 }
 \description{
 Reads files in the SAS transport format XPORT, version 5 and 8,
-usually named \code{.xpt}. Files of \verb{PROC CPORT} are read with \code{\link[=read_cport]{read_cport()}}.
+usually named \code{.xpt}. Files of \verb{PROC CPORT} are read with \code{\link[=read_cpt]{read_cpt()}}.
 
 \code{read.xpt()} is the same function as \code{read_xpt()}.
 }

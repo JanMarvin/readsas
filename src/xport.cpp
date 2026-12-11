@@ -86,7 +86,7 @@ Rcpp::List readxpt(std::string filePath, int number, std::string name, bool conv
   if (header.compare(0, 48, xpt_record("LIBRARY")) == 0) version = 5;
   if (header.compare(0, 48, xpt_record("LIBV8")) == 0) version = 8;
   if (header.compare(0, 14, "**COMPRESSED**") == 0)
-    Rcpp::stop("this is a CPORT file, use read_cport()");
+    Rcpp::stop("this is a CPORT file, use read_cpt()");
   if (version == 0) Rcpp::stop("not a SAS transport (XPORT) file");
 
   // members start with their own header record, they end at the next one or
