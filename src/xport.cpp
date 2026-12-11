@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "recode.h"
+#include "transport.h"
 
 /* SAS transport files (XPORT), version 5 (TS-140) and 8.
  *
@@ -22,7 +22,6 @@
  */
 
 static const char xpt_magic[] = "HEADER RECORD*******";
-static const char xpt_missing[] = ".ABCDEFGHIJKLMNOPQRSTUVWXYZ_";
 
 static std::string xpt_record(const std::string &name) {
   std::string out = xpt_magic;
@@ -66,29 +65,6 @@ static int64_t xpt_number(const std::string &buf, size_t at, size_t len) {
   return out;
 }
 
-// a string as stored, marked as UTF-8 if it is valid, utf8 is unset otherwise
-static SEXP xpt_char(const char *s, size_t len, bool &utf8) {
-  const unsigned char *const bytes = reinterpret_cast<const unsigned char *>(s);
-  size_t i = 0;
-  bool valid = true;
-  while (i < len && valid) {
-    uint32_t cp = 0;
-    size_t skip = 1;
-    size_t const used = utf8_sequence(bytes + i, len - i, cp, skip);
-    valid = used > 0;
-    i += used;
-  }
-  if (!valid) utf8 = false;
-  return Rf_mkCharLenCE(s, static_cast<int>(len), valid ? CE_UTF8 : CE_NATIVE);
-}
-
-static Rcpp::CharacterVector xpt_strings(const std::vector<std::string> &x, bool &utf8) {
-  Rcpp::CharacterVector out(static_cast<R_xlen_t>(x.size()));
-  for (size_t i = 0; i < x.size(); ++i)
-    SET_STRING_ELT(out, static_cast<R_xlen_t>(i), xpt_char(x[i].data(), x[i].size(), utf8));
-  return out;
-}
-
 static std::string upper_ascii(std::string x) {
   for (char &c : x)
     if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
@@ -110,7 +86,7 @@ Rcpp::List readxpt(std::string filePath, int number, std::string name, bool conv
   if (header.compare(0, 48, xpt_record("LIBRARY")) == 0) version = 5;
   if (header.compare(0, 48, xpt_record("LIBV8")) == 0) version = 8;
   if (header.compare(0, 14, "**COMPRESSED**") == 0)
-    Rcpp::stop("this is a CPORT file, not a SAS transport (XPORT) file");
+    Rcpp::stop("this is a CPORT file, use read_cport()");
   if (version == 0) Rcpp::stop("not a SAS transport (XPORT) file");
 
   // members start with their own header record, they end at the next one or
@@ -352,40 +328,10 @@ Rcpp::List readxpt(std::string filePath, int number, std::string name, bool conv
         const char *const field = chunk.data() + (source - first_row) * row_length + offset[j];
 
         if (type[j] == 1) {
-          uint8_t const first = static_cast<uint8_t>(field[0]);
-          uint64_t fraction = 0;
-          for (size_t b = 1; b < 8; ++b)
-            fraction = (fraction << 8) | (b < w ? static_cast<uint8_t>(field[b]) : 0u);
-
-          if (fraction == 0 && (first & 0x7F) != 0) {
-            const char *const code = std::strchr(xpt_missing, first);
-            double result = NA_REAL;
-            if (code == nullptr) {
-              unknown = true;
-            } else {
-              int const kind = static_cast<int>(code - xpt_missing);
-              // .I and .M
-              if (convert && kind == 9) result = R_PosInf;
-              else if (convert && kind == 13) result = R_NegInf;
-              else missing[j][row] = kind;
-            }
-            numbers[j][row] = result;
-          } else {
-            double const x = std::ldexp(static_cast<double>(fraction), 4 * ((first & 0x7F) - 64) - 56);
-            numbers[j][row] = (first & 0x80) ? -x : x;
-          }
+          from_ibm(field, w, convert, numbers[j][row], missing[j][row], unknown);
 
         } else {
-          size_t len = w;
-          while (len > 0 && (field[len - 1] == ' ' || field[len - 1] == '\0')) --len;
-          if (std::memchr(field, '\0', len) == nullptr) {
-            SET_STRING_ELT(column, row, xpt_char(field, len, utf8));
-          } else {
-            value.assign(field, len);
-            for (char &c : value)
-              if (c == '\0') c = ' ';
-            SET_STRING_ELT(column, row, xpt_char(value.data(), len, utf8));
-          }
+          SET_STRING_ELT(column, row, field_char(field, w, utf8, value));
         }
       }
     }
@@ -454,37 +400,6 @@ Rcpp::List readxpt(std::string filePath, int number, std::string name, bool conv
   out["rowlength"] = static_cast<double>(row_length);
   out["justify"] = sel_justify;
   return out;
-}
-
-// the IBM floating point bytes of x, returns -1 if x is too large for the format
-// and 1 if it is too close to zero
-static int to_ibm(double x, int kind, uint8_t *out) {
-  std::memset(out, 0, 8);
-  if (std::isnan(x)) {
-    out[0] = static_cast<uint8_t>(xpt_missing[kind >= 0 && kind <= 27 ? kind : 0]);
-    return 0;
-  }
-  if (std::isinf(x)) {
-    out[0] = x > 0 ? 'I' : 'M';
-    return 0;
-  }
-  if (x == 0) return 0;
-
-  int binary = 0;
-  double const mantissa = std::frexp(std::fabs(x), &binary);
-  // the exponent to the base 16, rounded up
-  int const exponent = binary > 0 ? (binary + 3) / 4 : -(-binary / 4);
-  if (exponent > 63) {
-    out[0] = '.';
-    return -1;
-  }
-  if (exponent < -64) return 1;
-
-  uint64_t const fraction = static_cast<uint64_t>(std::ldexp(mantissa, 56)) >> (4 * exponent - binary);
-  out[0] = static_cast<uint8_t>((x < 0 ? 128 : 0) + exponent + 64);
-  for (int b = 1; b < 8; ++b)
-    out[b] = static_cast<uint8_t>(fraction >> (8 * (7 - b)));
-  return 0;
 }
 
 static void put_be16(std::string &buf, size_t at, uint32_t value) {
@@ -637,11 +552,12 @@ void writexpt(std::string filePath, int version, std::string stamp, Rcpp::List m
       if (version == 8 && (var_label.size() > 40 || var_format.size() > 8 || var_informat.size() > 8)) {
         std::vector<std::string> values = {var_name, var_label};
         if (long_format) {
-          // as SAS does, "." stands for none
+          // a blank stands for none, %xpt2loc does not cope with empty values
+          if (values[1].empty()) values[1] = " ";
           std::string const full = CHAR(STRING_ELT(format_full, col));
           std::string const ifull = CHAR(STRING_ELT(informat_full, col));
-          values.push_back(full.empty() ? "." : full);
-          values.push_back(ifull.empty() ? "." : ifull);
+          values.push_back(full.empty() ? " " : full);
+          values.push_back(ifull.empty() ? " " : ifull);
         }
         std::string entry(2 + 2 * values.size(), '\0');
         put_be16(entry, 0, static_cast<uint32_t>(j + 1));

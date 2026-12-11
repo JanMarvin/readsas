@@ -284,3 +284,10 @@ test_that("a row count which includes deleted rows does not add rows", {
     }
   }
 })
+
+test_that("the largest numbers of the format survive a round trip", {
+  fl <- tempfile(fileext = ".xpt")
+  d <- data.frame(x = c(2^252, -2^252))
+  expect_silent(write_xpt(d, fl))
+  expect_identical(read_xpt(fl)$x, d$x)
+})

@@ -10,6 +10,33 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// readcport
+Rcpp::List readcport(std::string filePath, bool convert);
+RcppExport SEXP _readsas_readcport(SEXP filePathSEXP, SEXP convertSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< bool >::type convert(convertSEXP);
+    rcpp_result_gen = Rcpp::wrap(readcport(filePath, convert));
+    return rcpp_result_gen;
+END_RCPP
+}
+// writecport
+void writecport(std::string filePath, std::string encoding, bool compress, Rcpp::List members, double created, std::string stamp);
+RcppExport SEXP _readsas_writecport(SEXP filePathSEXP, SEXP encodingSEXP, SEXP compressSEXP, SEXP membersSEXP, SEXP createdSEXP, SEXP stampSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< std::string >::type encoding(encodingSEXP);
+    Rcpp::traits::input_parameter< bool >::type compress(compressSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type members(membersSEXP);
+    Rcpp::traits::input_parameter< double >::type created(createdSEXP);
+    Rcpp::traits::input_parameter< std::string >::type stamp(stampSEXP);
+    writecport(filePath, encoding, compress, members, created, stamp);
+    return R_NilValue;
+END_RCPP
+}
 // sas_encoding
 std::string sas_encoding(uint8_t encval);
 RcppExport SEXP _readsas_sas_encoding(SEXP encvalSEXP) {
@@ -190,6 +217,8 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_readsas_readcport", (DL_FUNC) &_readsas_readcport, 2},
+    {"_readsas_writecport", (DL_FUNC) &_readsas_writecport, 6},
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
     {"_readsas_recode_supported", (DL_FUNC) &_readsas_recode_supported, 1},
     {"_readsas_recode_strings", (DL_FUNC) &_readsas_recode_strings, 4},

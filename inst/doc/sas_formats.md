@@ -1644,169 +1644,231 @@ SAS publishes this format:
 (TS-140) and
 [version 8](https://support.sas.com/content/dam/SAS/support/en/technical-papers/record-layout-of-a-sas-version-8-or-9-data-set-in-sas-transport-format.pdf).
 Files usually have the extension `.xpt`. `PROC CPORT` files are a different format.
-What goes beyond these papers is listed under [Beyond the papers](#xpt_beyond).
+This section is complete on its own. What goes beyond the papers is listed under
+[Beyond the papers](#xpt_beyond).
 
 
 ## Conventions {#xpt_conventions}
 
 
 A file is a sequence of records of 80 bytes. A section which does not fill its last
-record is padded with blanks. Integers are big endian, offsets start at 0. Text is
-padded with blanks. The encoding is that of the writing session, the file does not
-record it.
+record is padded with blanks (`0x20`). Integers are big endian, offsets start at 0.
+Text fields are padded with blanks, the reader removes trailing blanks and NUL bytes.
+A writer fills every byte not described here with a blank, in header records and
+text, or with zero, in variable descriptions.
 
-A header record is `HEADER RECORD*******`, a name of 8 characters, `HEADER
-RECORD!!!!!!!` (48 bytes), followed by 30 digits and 2 blanks unless said otherwise.
+Strings are bytes in the encoding of the writing session, according to the papers the
+Windows encoding compatible with it. The file does not name it. All lengths and
+limits count bytes. readsas takes strings which are valid UTF-8 as such, otherwise
+as windows-1252.
 
-| Header          | Version 5 | Version 8                     |
-|-----------------|-----------|-------------------------------|
-| library         | `LIBRARY` | `LIBV8`                       |
-| member          | `MEMBER`  | `MEMBV8`                      |
-| descriptor      | `DSCRPTR` | `DSCPTV8`                     |
-| variables       | `NAMESTR` | `NAMSTV8`                     |
-| labels          | none      | `LABELV8`, `LABELV9`, optional |
-| observations    | `OBS`     | `OBSV8`                       |
+A header record is `HEADER RECORD*******` (20 bytes), a name padded with blanks to 8,
+`HEADER RECORD!!!!!!!` (20), then 30 digits and 2 blanks unless said otherwise. A
+reader recognizes it by the first 48 bytes.
+
+| Header       | Version 5 | Version 8                     | Digits                           |
+|--------------|-----------|-------------------------------|----------------------------------|
+| library      | `LIBRARY` | `LIBV8`                       | zeros                            |
+| member       | `MEMBER`  | `MEMBV8`                      | `000000000000000001600000000140` |
+| descriptor   | `DSCRPTR` | `DSCPTV8`                     | zeros                            |
+| variables    | `NAMESTR` | `NAMSTV8`                     | the number of variables, below   |
+| labels       | none      | `LABELV8`, `LABELV9`, optional | see [labels](#xpt_labels)       |
+| observations | `OBS`     | `OBSV8`                       | see [rows](#xpt_rows)            |
+
+A file is, each item starting a new record:
+
+1. library header, 2 records of the [library](#xpt_library)
+2. for each data set: member header, descriptor header, 2 records of the
+   [member](#xpt_member), variables header, the [variables](#xpt_variables), in
+   version 8 optionally the label section, observation header, [rows](#xpt_rows)
+
+There is nothing which marks the end of the file.
 
 
 ## Library {#xpt_library}
 
 
-The library header record is followed by two records.
+| Record | Offset | Size | Content                                              |
+|--------|--------|------|------------------------------------------------------|
+| 1      | 0      | 24   | `SAS`, `SAS`, `SASLIB`, 8 bytes each                 |
+| 1      | 24     | 8    | release, e.g. `9.4`                                  |
+| 1      | 32     | 8    | operating system                                     |
+| 1      | 64     | 16   | created, `ddMMMyy:hh:mm:ss` with English month names |
+| 2      | 0      | 16   | modified                                             |
 
-| Record | Offset | Size | Content                                                      |
-|--------|--------|------|--------------------------------------------------------------|
-| 1      | 0      | 24   | `SAS`, `SAS`, `SASLIB`, 8 bytes each                         |
-| 1      | 24     | 8    | release                                                      |
-| 1      | 32     | 8    | operating system                                             |
-| 1      | 64     | 16   | created, `ddMMMyy:hh:mm:ss` with English month names         |
-| 2      | 0      | 16   | modified                                                     |
-
-The data sets (members) follow, one after the other.
+Years have 2 digits. readsas takes those below 60 as 20xx, others as 19xx.
 
 
 ## Member {#xpt_member}
 
 
-The member header has the digits `000000000000000001600000000140`. The last 4 are the
-size of a variable description, 136 in files of VAX/VMS. Then the descriptor header
-and two records:
+A data set starts at a record which is a member header. It ends where the next member
+header or another library header (an appended file) starts at a record boundary, or
+at the end of the file.
 
-| Record | Offset (5 / 8) | Size (5 / 8) | Content                                      |
-|--------|----------------|--------------|----------------------------------------------|
-| 1      | 0              | 8            | `SAS`                                        |
-| 1      | 8              | 8 / 32       | name of the data set                         |
-| 1      | 16 / 40        | 8            | `SASDATA`                                    |
-| 1      | 24 / 48        | 8            | release                                      |
-| 1      | 32 / 56        | 8            | operating system                             |
-| 1      | 64             | 16           | created                                      |
-| 2      | 0              | 16           | modified                                     |
-| 2      | 32             | 40           | label of the data set, longer ones are cut   |
-| 2      | 72             | 8            | type of the data set                         |
+The last 4 digits of the member header are the size of a variable description, 140,
+or 136 in files of VAX/VMS. The 2 records behind the descriptor header:
 
-The variables header holds the number of variables in the digits at offset 52 to 57 of
-the record, `000000000200000000000000000000` for 2 variables. The writer fills all
-digits up to there with zeros.
+| Record | Offset (5 / 8) | Size (5 / 8) | Content                                    |
+|--------|----------------|--------------|--------------------------------------------|
+| 1      | 0              | 8            | `SAS`                                      |
+| 1      | 8              | 8 / 32       | name of the data set                       |
+| 1      | 16 / 40        | 8            | `SASDATA`                                  |
+| 1      | 24 / 48        | 8            | release                                    |
+| 1      | 32 / 56        | 8            | operating system                           |
+| 1      | 64             | 16           | created                                    |
+| 2      | 0              | 16           | modified                                   |
+| 2      | 32             | 40           | label of the data set, longer ones are cut |
+| 2      | 72             | 8            | type of the data set, usually blank        |
+
+The variables header holds the number of variables as 6 digits at offsets 52 to 57 of
+the record: its digits are `000000000200000000000000000000` for 2 variables.
 
 
 ## Variables {#xpt_variables}
 
 
-One description per variable follows without gaps, only the section as a whole is
-padded to a record.
+One description per variable, in their order, follows without gaps, only the section
+as a whole is padded to a record.
 
-| Offset | Size | Content                                                               |
-|--------|------|-----------------------------------------------------------------------|
-| 0      | 2    | type, 1 numeric, 2 character                                          |
-| 2      | 2    | 0                                                                     |
-| 4      | 2    | length of the value in a row                                          |
-| 6      | 2    | number of the variable, from 1                                        |
-| 8      | 8    | name, the first 8 bytes in version 8                                  |
-| 16     | 40   | label, the first 40 bytes                                             |
-| 56     | 8    | format name, the first 8 bytes                                        |
-| 64     | 2    | format width                                                          |
-| 66     | 2    | format decimals                                                       |
-| 68     | 2    | justification, 0 left, 1 right                                        |
-| 70     | 2    | 0                                                                     |
-| 72     | 8    | informat name, the first 8 bytes                                      |
-| 80     | 2    | informat width                                                        |
-| 82     | 2    | informat decimals                                                     |
-| 84     | 4    | position of the value, see [Beyond the papers](#xpt_beyond)           |
-| 88     |      | version 5: zeros up to the size of the description                    |
-| 88     | 32   | version 8: name                                                       |
-| 120    | 2    | version 8: length of the label                                        |
-| 122    | 2    | version 8: length of the format name                                  |
-| 124    | 2    | version 8: length of the informat name                                |
+| Offset | Size | Content                                                     |
+|--------|------|-------------------------------------------------------------|
+| 0      | 2    | type, 1 numeric, 2 character                                |
+| 2      | 2    | 0                                                           |
+| 4      | 2    | length of the value in a row, numbers 2 to 8                |
+| 6      | 2    | number of the variable, from 1                              |
+| 8      | 8    | name, the first 8 bytes in version 8                        |
+| 16     | 40   | label, the first 40 bytes                                   |
+| 56     | 8    | format name, the first 8 bytes                              |
+| 64     | 2    | format width, 0 if none                                     |
+| 66     | 2    | format decimals                                             |
+| 68     | 2    | justification, 0 left, 1 right                              |
+| 70     | 2    | 0                                                           |
+| 72     | 8    | informat name, the first 8 bytes                            |
+| 80     | 2    | informat width                                              |
+| 82     | 2    | informat decimals                                           |
+| 84     | 4    | position of the value in a row, see [below](#xpt_beyond)    |
+| 88     |      | version 5: zeros up to the size of the description          |
+| 88     | 32   | version 8: name, padded with blanks                         |
+| 120    | 2    | version 8: length of the label                              |
+| 122    | 2    | version 8: length of the format name                        |
+| 124    | 2    | version 8: length of the informat name                      |
 
-Zeros follow up to the size of the description.
+Zeros follow up to the size of the description. A reader takes the name of version 8
+from offset 88.
+
+Format names are stored without width, decimals and dot, those of character formats
+with `$`. `DATE9.` is the name `DATE` with width 9, `$CHAR10.` is `$CHAR` with 10.
 
 Version 5 allows names of 8 bytes, labels of 40 and character values of 200. Version
-8 allows names of 32 bytes, labels of 256 and character values of 32767.
+8 allows names of 32 bytes, labels of 256 and character values of 32767. Names
+consist of letters, digits and underscores and do not start with a digit, unless SAS
+runs with `validvarname=any`.
 
 
 ## Long labels and format names {#xpt_labels}
 
 
 Version 8 only, between the variable descriptions and the observation header. The
-section is present if a label exceeds 40 bytes or a format or informat name 8. The
+section is needed if a label exceeds 40 bytes or a format or informat name 8. The
 header is `LABELV8`, or `LABELV9` if any format or informat name is longer than 8
-bytes. Instead of the digits it has the number of entries, left aligned, then blanks.
+bytes. Instead of the 30 digits it has the number of entries, left aligned, then
+blanks.
 
-The entries follow without gaps, the section is padded to a record. All lengths are 2
-byte integers.
+The entries follow without gaps, the section is padded to a record. All numbers and
+lengths are 2 byte integers.
 
-| `LABELV8`                    | `LABELV9`                                       |
-|------------------------------|-------------------------------------------------|
-| number of the variable       | number of the variable                          |
-| length of the name           | length of the name                              |
-| length of the label          | length of the label                             |
-|                              | length of the format                            |
-|                              | length of the informat                          |
-| name                         | name                                            |
-| label                        | label                                           |
-|                              | format as in SAS, e.g. `MYFORMAT8.2`            |
-|                              | informat                                        |
+| `LABELV8`              | `LABELV9`                            |
+|------------------------|--------------------------------------|
+| number of the variable | number of the variable               |
+| length of the name     | length of the name                   |
+| length of the label    | length of the label                  |
+|                        | length of the format                 |
+|                        | length of the informat               |
+| name                   | name                                 |
+| label                  | label                                |
+|                        | format as in SAS, e.g. `MYFORMAT8.2` |
+|                        | informat                             |
 
 A variable has an entry if its label or one of these names is too long for the
-description. For no format or informat SAS writes `.`.
+description. The format text is the name, the width if it is not 0, a dot and the
+decimals if they are not 0. A reader gets the name by removing everything from the
+last dot on and then the trailing digits; width and decimals are those of the
+variable description.
+
+A writer must not use a length of 0 in `LABELV9`: for no label, format or informat it
+writes one blank. SAS does so for formats and informats, and `%XPT2LOC` assigns wrong
+values otherwise. A reader treats a blank value as none and keeps what the
+description holds.
 
 
 ## Rows {#xpt_rows}
 
 
-The observation header is followed by the rows, without gaps and with the values in
-the order of the variables. The last record is padded with blanks.
+The observation header is followed by the rows, without gaps, each holding the values
+in the order of the variables, the position of a value being the sum of the lengths
+before it. The last record is padded with blanks. A data set without variables has no
+rows.
 
-In version 8 the observation header holds the number of rows right aligned in the 15
-bytes at offset 48, followed by blanks. `%LOC2XPT` includes deleted rows in this
-number, which are not stored. Without a count, as in version 5 where the
-digits are zeros, the rows end where the next member header or the file ends. Rows of
-blanks which begin behind the first byte of the last record cannot be told from the
-padding and are not read. Files with such rows at the end lose them.
+In version 8 the digits of the observation header are the number of rows, right
+aligned in the 15 bytes at offset 48, followed by blanks. In version 5 they are zeros.
+
+A reader finds the number of rows `n` as follows. `size` is the number of bytes
+between the observation header and the end of the member, `length` that of a row.
+
+1. `n` is `size / length`, rounded down.
+2. If version 8 gives a count above 0 which is smaller than `n`, `n` is that count.
+3. Without a count, or if there is a numeric variable, remove the last row while it
+   starts after byte `size - 80` and consists of blanks only. Such a row is padding.
+4. A count larger than `n` means that SAS counted deleted rows, which are not stored,
+   or that the file is truncated.
+
+So blank rows at the end of a data set of only character variables without a count
+cannot be told from padding and are lost.
 
 
 ## Numbers {#xpt_numbers}
 
 
 IBM mainframe floating point, big endian: 1 bit sign, 7 bits exponent `e`, 56 bits
-fraction `f`. The value is `f / 2^56 * 16^(e - 64)`. Shorter numbers keep the first
-bytes. A value of 0 is 8 zero bytes. The magnitude ranges from about 5.4e-79 to
-7.2e75.
+fraction `f`. The value is `f / 2^56 * 16^(e - 64)`. `f` has more bits than the
+mantissa of an IEEE double, so use integer arithmetic of 64 bits or split it. A number
+of length below 8 holds the first bytes, the others are zero.
 
-A missing value has one of these in the first byte, all other bytes are 0:
+Reading, with `b` the first byte:
 
-| Byte               | Missing value  |
-|--------------------|----------------|
-| `.` (`0x2E`)       | `.`            |
-| `A` to `Z`         | `.A` to `.Z`   |
-| `_` (`0x5F`)       | `._`           |
+1. If all bytes after the first are zero and `b & 0x7F` is not 0, it is a missing
+   value, see the table. Other values of `b` are unknown.
+2. Otherwise the value is as above, negative if `b & 0x80`. All zeros is 0.
 
-readsas writes `Inf` as `.I` and `-Inf` as `.M`. The writer stores larger numbers as
-`.` and smaller ones as 0.
+| Byte           | Missing value |
+|----------------|---------------|
+| `.` (`0x2E`)   | `.`           |
+| `A` to `Z`     | `.A` to `.Z`  |
+| `_` (`0x5F`)   | `._`          |
 
-Dates, times and datetimes are numbers as in [data sets](#bdat_rows), recognized by
-their format.
+Writing a number other than 0: find the integer `E` with `1/16 <= |x| / 16^E < 1`.
+`f` is `|x| / 16^E * 2^56`, an integer for every double, and the first byte is
+`E + 64`, plus `0x80` if `x` is negative. If `E` is above 63 the number is too large,
+below -64 too small. Reading rounds the largest numbers
+of the format to `16^63`; write that value as `7F FF FF FF FF FF FF FF` (negative
+`FF ...`), so that they survive a round trip. The magnitude ranges from about 5.4e-79 to 7.2e75. For example 1
+is `41 10 00 00 00 00 00 00` and -2.5 is `C1 28 00 00 00 00 00 00`.
 
-Character values are padded with blanks.
+readsas writes `Inf` as `.I` and `-Inf` as `.M`, larger numbers as `.` and smaller
+ones as 0. It writes a number with fewer than 8 bytes only if nothing is lost.
+
+
+## Character values, dates and times {#xpt_values}
+
+
+Character values are padded with blanks to their length. A reader removes trailing
+blanks; readsas also turns NUL bytes into blanks. An empty value is all blanks.
+
+Dates are numbers of days since 1960-01-01, datetimes seconds since 1960-01-01
+00:00:00 and times seconds, all without a time zone. Only the format tells them
+apart from other numbers, e.g. `DATE`, `DDMMYY`, `MMDDYY` or `YYMMDD` for dates,
+`DATETIME` for datetimes and `TIME` or `HHMM` for times.
 
 
 ## Beyond the papers {#xpt_beyond}
@@ -1816,19 +1878,156 @@ Observed in files, and in part also in the `%XPT2LOC` macro of SAS:
 
 - The position of a value at offset 84 need not be its position in the row. A version
   8 file of SAS 9.1 has the numbers first there, while the rows have the values in the
-  order of the variables. `%XPT2LOC` adds up the lengths as well, so does readsas.
-- The version 8 paper shows the number of variables as 6 digits after 6 zeros. SAS
-  files and the sample in the paper have it at offsets 52 to 57 as described above.
+  order of the variables. `%XPT2LOC` adds up the lengths as well, so does readsas. The
+  writer stores the position in the row.
+- The version 8 paper shows the number of variables as 6 digits after 6 zeros, the
+  version 5 paper as 4 digits. SAS files, the sample in the version 8 paper and 10001
+  variables written by SAS 9.4 have the 6 digits at offsets 52 to 57.
+- Both papers list `0x5F` as `.`; it is `._`.
 - SAS writes 1 as the length of an empty label, format name or informat name at
   offsets 120 to 125.
 - The number of rows of version 8 appears in the sample output of the paper and in
   SAS files. Files of some other writers have zeros there.
+- The short example of the `LABELV9` section in the paper has lengths of 1 byte. Its
+  sample output, `%XPT2LOC` and SAS 9.4 have 2.
 - Some writers have the entry count of `LABELV8` right aligned and followed by a
-  second number. Some leave out the format and informat lengths of `LABELV9` entries
-  which only have a long label. readsas reads both.
-- Some writers keep a long name at offset 88 of version 5 files.
+  second number; only the first counts.
+- Some writers leave out the format and informat lengths of `LABELV9` entries which
+  only have a long label. If the name of the variable is not found after 5 numbers
+  but after 3, the entry has 3.
+- Some writers keep a long name at offset 88 of version 5 files. readsas takes it if
+  it starts with the name at offset 8.
 - The writer records release 9.4 and `Linux`.
 
-The short example of the `LABELV9` section in the paper has lengths of 1 byte. Its
-sample output, `%XPT2LOC` and SAS 9.4 have 2. The version 5 paper has 4 digits for
-the number of variables, SAS 9.4 writes 10001 variables with the 6 digits above.
+
+# CPORT transport files {#cport}
+
+`PROC CPORT` files are not published. This describes data sets as found in files
+of SAS 9.1 to 9.4, and catalogs as written by SAS 9.4. Integers are big
+endian, numbers and missing values are stored as in [XPORT files](#xpt_numbers).
+
+## Records and compression {#cport_records}
+
+A file is a sequence of 80 byte records. A compressed file starts with the
+record `**COMPRESSED** **COMPRESSED** ...`. In everything after it, the byte
+`0xBC` starts an escape: followed by 0 it stands for the byte `0xBC`, followed
+by another byte `n` for a run of `(n & 0x7F) + 2` bytes, blanks if `n & 0x80` is
+set and zero bytes otherwise. SAS compresses each record of 80 bytes on its own.
+
+## Data sets {#cport_data}
+
+The file starts with one record: `LIB CONTROL `, the system (8 bytes), its
+release (8) and at byte 29 the SAS release. For each data set follow
+
+| Bytes | First record |
+|---|---|
+| 0-3 | `D901` |
+| 4-11 | libref |
+| 12-43 | name |
+| 44-50 | `VC` and the number of variables |
+| 51-64 | `RC`, in compressed data sets `CC`, and the number of rows |
+| 65-78 | `RL` and the length of a row |
+
+and a second record with the data set type (bytes 0-7), `I` at byte 8 if there
+are indexes, the length of the label (17-19), `NO` or the compression of the data
+set (20-27) and the name of the encoding (64-71), e.g. `utf8`, `wlt1` or
+`zeuc`. Two blank records follow, then the label, if there is one, and spans up
+to the record `End of Data`.
+
+## Spans {#cport_spans}
+
+A span is a record `SPAN CONTROL ` with the type (byte 13), the length of the
+content (19), the number of records of the content (28), the bytes used in the
+last one (37), `L` (51) and the length again, right aligned up to byte 63. The
+content follows, padded with blanks.
+
+| Type | Content |
+|---|---|
+| -7 | 40 bytes, zero unless the data set has a password |
+| -1 | one variable |
+| -2 | one index |
+| -3 | sort order |
+| 0 | one row |
+| -8 | integrity constraints |
+
+A variable starts with `NAME`:
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 20 | 2 + 2 | format width and decimals |
+| 24 | 2 + 2 | informat width and decimals |
+| 38 | 2 | `0x01C0`, `0x0180` for names longer than 8 bytes, `0x0002` added for indexed variables |
+| 40 | 4 | position in the row |
+| 44 | 4 + 4 | length, twice |
+| 52 | 2 + 2 | length of name and label |
+| 56 | 1 | 1 numeric, 2 character |
+| 57 | 1 | position in the sort order, `0x80` added if descending |
+| 71 | 1 | 2 |
+| 72 | | name and label |
+
+Behind the label are the number of the variable (4 bytes), a width (2), 24 zero
+bytes, 2 bytes with the type or 0, the format name and the informat name, each
+after its length (2), and 6 bytes of no meaning. Format names of character
+variables start with `$`.
+
+The sort order is 20 zero bytes (18 in some files) if the data set is not
+sorted. Otherwise it holds the collating sequence (8 bytes, blank), `0x00020002`
+(`0x80` added for `nodupkey`, `0x40` for `noduprecs`), the number of keys (4), for each key the number of the variable, negative if
+descending (4), and 4 zero bytes.
+
+SAS puts numeric variables first in a row and pads rows with numbers to a
+multiple of 8 bytes.
+
+## Catalogs {#cport_catalogs}
+
+A catalog starts with a record of `C701`, the libref (bytes 4-11), the name
+(12-43), `OC0` (44), the number of entries (49) and `MAX LRECL =` (59). For each
+entry follow a record `OBJECT CONTROL ` with the name (15-46) and the type
+(48-55), a record without content, a record with the widths and the dates, spans
+and the record `End of Object`.
+
+The spans of formats and informats are those of a
+[catalog](#bcat_records): type 3 the header, 4 a range, 5 a label.
+
+| Offset | Bytes | Header |
+|---|---|---|
+| 0 | 8 | name, `$` first for character formats, `@` for informats |
+| 8 | 8 | created |
+| 16 | 2 | 1 numeric, 3 picture, 11 character format, 20 and 30 numeric and character informat |
+| 18 | 2 + 2 + 2 + 2 | minimum, maximum, default width and length |
+| 26 | 4 + 4 | number of ranges and labels |
+| 34 | 4 + 4 | size of the labels and ranges in memory |
+| 42 | 8 | fuzz of numeric formats |
+| 50 | 2 | 4, 6 for names longer than 8 bytes |
+| 52 | 2 | 1 for informats with `upcase` |
+| 56 | 4 | number of labels if there is `other`, else 0 |
+| 64 | 2 + 2 + 2 | length of the keys (start, end) and width |
+| 70 | 2 | 1 if sorted, 0 for `notsorted` and `multilabel` |
+| 72 | 2 | 1 for pictures with `round` |
+| 74 | 2 | 4; for character formats 2 single values, 4 ranges, 14 keys longer than 16 bytes |
+| 76 | 1 | `A` |
+
+The header has no further flag for `notsorted` and `multilabel`. Observed with
+SAS 9.4M9: `PROC CIMPORT` keeps the order of such ranges, the imported catalog
+does not have the flags, also for files of `PROC CPORT`. The reader derives them from the order and from
+overlapping ranges.
+
+| Kind (2) | Range |
+|---|---|
+| 1 | numeric: flags (2), label (4), start (8), end (8) |
+| 10 | single value of up to 16 bytes: label (4), value (16) |
+| 11 | flags (2), label (4), start (16), end (16) |
+| 3 | single value: length (2), label (4), 2 zero bytes, value |
+| 4 | flags (2), length of start and end (2 + 2), label (4), start, end |
+
+The label is the number of its record, starting at 0. The flags are 1 low, 2
+high, 4 start excluded and 8 end excluded. Labels which no range refers to belong
+to `other`.
+
+| Kind (2) | Label |
+|---|---|
+| 6 | length (2), text |
+| 9 | nested format: decimals or 255 (2), width (2), name (32) |
+| 5 | numeric informat: 1 `_same_`, 2 `_error_` (2), value (8) |
+| 7 | character informat: 1 `_same_`, 2 `_error_` (2), length (2), text |
+| 12 | picture: date type, fill, decimal and thousands separator (1 each), position and length of the prefix (2 + 2), at 12 the length of the template (2), at 20 the multiplier (8), at 30 the template and the prefix |

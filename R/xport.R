@@ -1,7 +1,7 @@
 #' Read SAS transport files
 #'
 #' @description Reads files in the SAS transport format XPORT, version 5 and 8,
-#' usually named `.xpt`. These are not the files of `PROC CPORT`.
+#' usually named `.xpt`. Files of `PROC CPORT` are read with [read_cport()].
 #'
 #' @param file path or URL of the file
 #' @param member number or name of the data set to read, a file can contain more
@@ -78,60 +78,87 @@ read_xpt <- function(file, convert_dates = TRUE, recode = TRUE,
   }
 
   columns <- NULL
-  if (is.numeric(select_cols)) {
-    columns <- seq_along(variables)[select_cols]
-    if (anyNA(columns)) stop("select_cols is out of range")
-    columns <- sort(unique(columns))
-  } else if (!is.null(select_cols)) {
-    wanted <- enc2utf8(select_cols)
-    pos <- as.list(match(wanted, variables))
-    # "from:to" selects all variables from one to the other
-    for (i in which(vapply(pos, anyNA, NA) & grepl(":", wanted, fixed = TRUE))) {
-      ends <- match(strsplit(wanted[i], ":", fixed = TRUE)[[1]], variables)
-      if (length(ends) == 2 && !anyNA(ends)) pos[[i]] <- seq(ends[1], ends[2])
-    }
-    unknown <- vapply(pos, anyNA, NA)
-    if (any(unknown))
-      warning("unknown variables in select_cols: ", paste(select_cols[unknown], collapse = ", "))
-    columns <- sort(unique(as.integer(unlist(pos[!unknown]))))
-  }
+  if (!is.null(select_cols)) columns <- transport_columns(select_cols, variables)
 
   if (!is.null(where)) {
-    named <- is.list(where) && length(where) && !is.null(names(where)) && !anyDuplicated(names(where))
-    if (!named || length(unique(lengths(where))) != 1)
-      stop("where must be a named list or data frame with values of equal length")
-    unknown <- setdiff(names(where), variables)
-    if (length(unknown)) stop("unknown variables: ", paste(unknown, collapse = ", "))
-
+    check_where(where, variables)
     keys <- read_xpt(input$path, convert_dates = FALSE, recode = recode, select_cols = names(where),
                      member = member, encoding = encoding)
-    # one code per combination of values, rows with other values become missing
-    code_data <- code_where <- 0
-    for (name in names(where)) {
-      value <- where[[name]]
-      if (is.factor(value)) value <- as.character(value)
-      column <- keys[[name]]
-      if (is.numeric(column)) {
-        if (inherits(value, "Date")) value <- as_date(value)
-        if (inherits(value, "POSIXt")) value <- as_datetime(value)
-        if (!is.numeric(value) && !all(is.na(value))) stop(name, " is a numeric variable")
-        value <- as.numeric(value)
-        value[is.na(value)] <- NA_real_
-        column <- as.numeric(column)
-      } else {
-        if (!is.character(value)) stop(name, " is a character variable")
-        value[is.na(value)] <- ""
-        value <- trimws(enc2utf8(value), "right", whitespace = " ")
-        column <- enc2utf8(column)
-      }
-      distinct <- unique(value)
-      code_data <- code_data * length(distinct) + match(column, distinct) - 1
-      code_where <- code_where * length(distinct) + match(value, distinct) - 1
-    }
-    select_rows <- as.numeric(which(code_data %in% code_where))
+    select_rows <- where_rows(where, keys)
   }
 
   xpt <- readxpt(input$path, number, wanted_member, convert, select_rows, columns)
+
+  if (isTRUE(catalog)) catalog <- paste0(file_stem(file, ".xpt"), ".sas7bcat")
+  data <- transport_frame(xpt, convert_dates, recode, rownames, empty_to_na, missing_type, select_rows,
+                          encoding, catalog)
+  attr(data, "xport_version") <- xpt$version
+  data
+}
+
+# the positions of the variables in select_cols
+transport_columns <- function(select_cols, variables) {
+
+  if (is.numeric(select_cols)) {
+    columns <- seq_along(variables)[select_cols]
+    if (anyNA(columns)) stop("select_cols is out of range")
+    return(sort(unique(columns)))
+  }
+
+  wanted <- enc2utf8(select_cols)
+  pos <- as.list(match(wanted, variables))
+  # "from:to" selects all variables from one to the other
+  for (i in which(vapply(pos, anyNA, NA) & grepl(":", wanted, fixed = TRUE))) {
+    ends <- match(strsplit(wanted[i], ":", fixed = TRUE)[[1]], variables)
+    if (length(ends) == 2 && !anyNA(ends)) pos[[i]] <- seq(ends[1], ends[2])
+  }
+  unknown <- vapply(pos, anyNA, NA)
+  if (any(unknown))
+    warning("unknown variables in select_cols: ", paste(select_cols[unknown], collapse = ", "))
+  sort(unique(as.integer(unlist(pos[!unknown]))))
+}
+
+check_where <- function(where, variables) {
+  named <- is.list(where) && length(where) && !is.null(names(where)) && !anyDuplicated(names(where))
+  if (!named || length(unique(lengths(where))) != 1)
+    stop("where must be a named list or data frame with values of equal length")
+  unknown <- setdiff(names(where), variables)
+  if (length(unknown)) stop("unknown variables: ", paste(unknown, collapse = ", "))
+}
+
+# the rows of keys holding one of the combinations of values of where
+where_rows <- function(where, keys) {
+  # one code per combination of values, rows with other values become missing
+  code_data <- code_where <- 0
+  for (name in names(where)) {
+    value <- where[[name]]
+    if (is.factor(value)) value <- as.character(value)
+    column <- keys[[name]]
+    if (is.numeric(column)) {
+      if (inherits(value, "Date")) value <- as_date(value)
+      if (inherits(value, "POSIXt")) value <- as_datetime(value)
+      if (!is.numeric(value) && !all(is.na(value))) stop(name, " is a numeric variable")
+      value <- as.numeric(value)
+      value[is.na(value)] <- NA_real_
+      column <- as.numeric(column)
+    } else {
+      if (!is.character(value)) stop(name, " is a character variable")
+      value[is.na(value)] <- ""
+      value <- trimws(enc2utf8(value), "right", whitespace = " ")
+      column <- enc2utf8(column)
+    }
+    distinct <- unique(value)
+    code_data <- code_data * length(distinct) + match(column, distinct) - 1
+    code_where <- code_where * length(distinct) + match(value, distinct) - 1
+  }
+  as.numeric(which(code_data %in% code_where))
+}
+
+# a data set as returned by the C++ readers of XPORT and CPORT files, with the
+# attributes of read_sas()
+transport_frame <- function(xpt, convert_dates, recode, rownames, empty_to_na, missing_type, select_rows,
+                            encoding, catalog = NULL) {
+
 
   data <- xpt$data
   type <- xpt$type
@@ -201,7 +228,6 @@ read_xpt <- function(file, convert_dates = TRUE, recode = TRUE,
   }
 
   if (!is.null(catalog) && !isFALSE(catalog)) {
-    if (isTRUE(catalog)) catalog <- paste0(file_stem(file, ".xpt"), ".sas7bcat")
     if (is.character(catalog)) catalog <- read_cat(catalog, encoding = if (recode) encoding)
     data <- apply_catalog(data, toupper(formats_stored[keep]), catalog)
   }
@@ -227,7 +253,6 @@ read_xpt <- function(file, convert_dates = TRUE, recode = TRUE,
   attr(data, "created") <- times[1]
   attr(data, "modified") <- times[2]
   attr(data, "members") <- members
-  attr(data, "xport_version") <- xpt$version
   if (!recode) attr(data, "recode") <- FALSE
   if (missing_type) {
     names(missing_types) <- names(data)
@@ -289,20 +314,39 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
   if (missing(encoding) && !inherits(try(sas_write_encoding(attr(dat, "encoding")), silent = TRUE), "try-error"))
     encoding <- attr(dat, "encoding")
 
-  check_string(filepath, "filepath")
   if (length(version) != 1 || !version %in% c(5, 8)) stop("version must be 5 or 8")
+  platform <- match.arg(platform)
+  write_transport(dat, filepath, as.integer(version), varlabels, encoding, formats, dataset_name, dataset_label,
+                  overwrite, in_place, catalog, platform, informats, keep_encoding = missing(encoding))
+}
+
+# XPORT version 5 and 8, version 0 is CPORT
+write_transport <- function(dat, filepath, version, varlabels, encoding, formats, dataset_name, dataset_label,
+                            overwrite, in_place, catalog, platform, informats, keep_encoding, compress = TRUE) {
+
+  # CPORT files hold catalogs as well, XPORT files only data sets
+  if (version == 0 && inherits(dat, "sas7bcat")) {
+    if (!missing(varlabels) || !missing(formats) || !missing(informats) || !missing(dataset_label))
+      stop("labels and formats can only be given for a data set")
+    dat <- list(dat)
+    names(dat) <- if (missing(dataset_name)) "FORMATS" else dataset_name
+    return(write_transport(dat, filepath, version, encoding = encoding, overwrite = overwrite, in_place = in_place,
+                           catalog = catalog, platform = platform, keep_encoding = keep_encoding, compress = compress))
+  }
+
+  extension <- if (version == 0) ".cpt" else ".xpt"
+  check_string(filepath, "filepath")
   check_flag(catalog, "catalog")
   check_flag(overwrite, "overwrite")
   check_flag(in_place, "in_place")
-  platform <- match.arg(platform)
   to <- sas_write_encoding(encoding)$name
   filepath <- path.expand(filepath)
-  catalog_path <- paste0(file_stem(filepath, ".xpt"), ".sas7bcat")
+  catalog_path <- paste0(file_stem(filepath, extension), ".sas7bcat")
   if (!overwrite && file.exists(filepath)) stop("file already exists: ", filepath)
-  if (catalog && file.exists(catalog_path) && !(overwrite && in_place))
+  if (version != 0 && catalog && file.exists(catalog_path) && !(overwrite && in_place))
     stop("catalog already exists, use in_place = TRUE to replace it: ", catalog_path)
   value_labels <- list()
-  limit_name <- if (version == 8) 32 else 8
+  limit_name <- if (version == 5) 8 else 32
 
   # strings read with recode = FALSE are written as they were stored
   sources <- if (is.data.frame(dat) || !is.list(dat)) list(dat) else dat
@@ -314,8 +358,17 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
       if (known) sas_write_encoding(attr(d, "encoding"))$name else "ISO-8859-1"
     }, "")
     # all bytes stay if no other encoding is asked for and no data set was converted
-    same <- all(raw) && length(unique(stored_in)) == 1 && (missing(encoding) || to == stored_in[1])
-    sources[raw] <- Map(stored_strings, sources[raw], stored_in, same)
+    same <- all(raw) && length(unique(stored_in)) == 1 && (keep_encoding || to == stored_in[1])
+    sources[raw] <- Map(function(d, from) {
+      if (!inherits(d, "sas7bcat")) return(stored_strings(d, from, same))
+      parts <- attributes(d)
+      d <- stored_strings(unclass(d), from, same)
+      for (part in intersect(c("pictures", "informats", "entries"), names(parts))) attr(d, part) <- parts[[part]]
+      names(d) <- stored_strings(parts$names, from, same)
+      structure(d, class = "sas7bcat")
+    }, sources[raw], stored_in)
+    # the encoding named in the file
+    named <- if (same) stored_in[1] else to
     if (same) {
       if (!missing(varlabels)) varlabels <- stored_strings(varlabels, stored_in[1], same)
       if (!missing(dataset_name)) dataset_name <- stored_strings(dataset_name, stored_in[1], same)
@@ -328,13 +381,16 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
     dat <- if (is.data.frame(dat) || !is.list(dat)) sources[[1]] else sources
   }
 
+  if (!any(raw)) named <- to
+  if (!length(named)) named <- to
+
   single <- is.data.frame(dat) || !is.list(dat)
   if (single) {
     # the name of the data read or of the file, as far as it fits
     if (missing(dataset_name)) {
       dataset_name <- attr(dat, "dataset")
       if (!isTRUE(nzchar(dataset_name)) || nchar(dataset_name, "bytes") > limit_name) {
-        if (!isTRUE(nzchar(dataset_name))) dataset_name <- file_stem(basename(filepath), ".xpt")
+        if (!isTRUE(nzchar(dataset_name))) dataset_name <- file_stem(basename(filepath), extension)
         chars <- strsplit(toupper(dataset_name), "")[[1]]
         chars[!chars %in% c(LETTERS, 0:9, "_")] <- "_"
         if (!length(chars) || chars[1] %in% 0:9) chars <- c("_", chars)
@@ -347,13 +403,13 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
   } else {
     if (!missing(varlabels) || !missing(formats) || !missing(informats) || !missing(dataset_name) || !missing(dataset_label))
       stop("labels, formats and names can only be given for a single data set")
-    sets <- lapply(dat, as.data.frame)
+    sets <- lapply(dat, function(d) if (version == 0 && inherits(d, "sas7bcat")) d else as.data.frame(d))
     if (!length(sets) || is.null(names(sets)) || any(!nzchar(names(sets))) || anyDuplicated(toupper(names(sets))))
       stop("dat must be a list of data sets with unique names")
   }
 
-  limit_label <- if (version == 8) 256 else 40
-  limit_string <- if (version == 8) 32767 else 200
+  limit_label <- if (version == 5) 40 else 256
+  limit_string <- if (version == 5) 200 else 32767
 
   now <- as.POSIXlt(Sys.time())
   stamp <- sprintf("%02d%s%02d:%02d:%02d:%02d", now$mday, toupper(month.abb[now$mon + 1]), now$year %% 100,
@@ -361,8 +417,22 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
 
   members <- vector("list", length(sets))
 
+  # new formats must not take the names of those in catalogs of the file
+  given_catalogs <- vapply(sets, inherits, NA, "sas7bcat")
+  if (catalog) for (d in sets[given_catalogs]) value_labels <- c(value_labels, unclass(d))
+  known_formats <- length(value_labels)
+
   for (m in seq_along(sets)) {
     d <- sets[[m]]
+    if (given_catalogs[m]) {
+      catalog_name <- to_sas_encoding(toupper(names(sets)[m]), to)
+      if (is.na(catalog_name) || nchar(catalog_name, "bytes") > limit_name)
+        stop("catalog names are limited to ", limit_name, " bytes: ", names(sets)[m])
+      if (length(attr(d, "pictures")) || length(attr(d, "informats")) || NROW(attr(d, "entries")))
+        warning("only value formats of ", names(sets)[m], " are written")
+      members[[m]] <- list(name = catalog_name, formats = prepare_formats(d, to))
+      next
+    }
     k <- ncol(d)
     n <- nrow(d)
     # without variables the format cannot hold any rows
@@ -378,8 +448,10 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
     check_string(label_set, "dataset_label")
     if (!validUTF8(enc2utf8(label_set))) stop("dataset_label cannot be represented in ", to)
     label_set <- replace_unknown(label_set, to)
-    if (nchar(to_sas_encoding(label_set, to), "bytes") > 40) warning("dataset_label is shortened to 40 bytes")
-    label_set <- to_sas_encoding(shorten_to(label_set, 40, to), to)
+    limit_set <- if (version == 0) 256 else 40
+    if (nchar(to_sas_encoding(label_set, to), "bytes") > limit_set)
+      warning("dataset_label is shortened to ", limit_set, " bytes")
+    label_set <- to_sas_encoding(shorten_to(label_set, limit_set, to), to)
 
     # attributes of data read from a file belong to its variables by name
     from <- match(names(d), attr(d, "varnames"))
@@ -488,8 +560,8 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
         full[j] <- to_sas_encoding(toupper(value[j]), to)
         w[j] <- parsed$width
         dec[j] <- parsed$decimals
-        if (is.na(name[j]) || nchar(name[j], "bytes") > if (version == 8) 32 else 8)
-          stop(given, " names are limited to ", if (version == 8) 32 else 8, " bytes: ", value[j])
+        if (is.na(name[j]) || nchar(name[j], "bytes") > limit_name)
+          stop(given, " names are limited to ", limit_name, " bytes: ", value[j])
       }
       parts[[given]] <- list(name = name, full = full, width = w, decimals = dec)
     }
@@ -516,8 +588,17 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
       }
     }
 
+    # the order of a sort by SAS, if the variables are still there
+    sort_position <- integer(k)
+    sorted <- attr(d, "sortedby")
+    if (version == 0 && isTRUE(sorted$validated) && identical(sorted$sortseq, "")) {
+      by <- match(sorted$by, names(d))
+      if (length(by) && length(by) <= 127 && !anyNA(by) && !anyDuplicated(by))
+        sort_position[by] <- seq_along(by) * ifelse(sorted$descending, -1L, 1L)
+    }
+
     members[[m]] <- list(
-      name = member_name, label = label_set, type = set_type, justify = as.integer(justify), rows = n, data = values, missing = kinds,
+      sort = sort_position, nodupkey = isTRUE(sorted$nodupkey), noduprecs = isTRUE(sorted$noduprecs), name = member_name, label = label_set, type = set_type, justify = as.integer(justify), rows = n, data = values, missing = kinds,
       names = names_enc, labels = labels_enc, colwidth = as.integer(colwidth),
       format = parts$format$name, format_full = parts$format$full,
       format_width = parts$format$width, format_decimals = parts$format$decimals,
@@ -525,6 +606,18 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
       informat_width = parts$informat$width, informat_decimals = parts$informat$decimals
     )
   }
+
+  # CPORT files hold the new formats in a catalog of their own
+  if (version == 0 && length(value_labels) > known_formats) {
+    new_formats <- value_labels[seq.int(known_formats + 1, length(value_labels))]
+    at <- which(given_catalogs & toupper(names(sets)) == "FORMATS")
+    if (length(at)) {
+      members[[at[1]]]$formats <- c(members[[at[1]]]$formats, prepare_formats(new_formats, to))
+    } else {
+      members <- c(members, list(list(name = "FORMATS", formats = prepare_formats(new_formats, to))))
+    }
+  }
+  if (version == 0) catalog <- FALSE
 
   # fail before anything is written
   if (catalog) {
@@ -536,7 +629,11 @@ write_xpt <- function(dat, filepath, version = 5, varlabels, encoding = "UTF-8",
   # an existing file is only replaced by a complete one
   out <- write_target(filepath, in_place)
   on.exit(unlink(out$target))
-  writexpt(out$target, as.integer(version), stamp, members)
+  if (version == 0) {
+    writecport(out$target, cport_encoding(named), compress, members, as_datetime(Sys.time()), stamp)
+  } else {
+    writexpt(out$target, version, stamp, members)
+  }
   finish_target(out)
   if (catalog) write_cat(value_labels, catalog_path, platform, in_place = in_place, encoding = to)
 

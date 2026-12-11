@@ -80,6 +80,12 @@ read_cat <- function(file, encoding = NULL, debug = FALSE) {
   if (file_encoding != "")
     encoding <- file_encoding
 
+  catalog_object(parsed, encoding)
+}
+
+# the sas7bcat object of what the C++ readers of catalogs return
+catalog_object <- function(parsed, encoding) {
+
   res <- list()
   pictures <- list()
   informats <- list()
