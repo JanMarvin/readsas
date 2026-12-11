@@ -51,7 +51,8 @@
 #' @param convert_dates if `TRUE` variables with a date, datetime or time format
 #' are converted, see details
 #' @param recode if `TRUE` strings are converted to UTF-8, using the encoding
-#' stored in the file
+#' stored in the file. Strings returned as stored are written back unchanged by
+#' [write_sas()] and [write_xpt()].
 #' @param select_rows integer vector of the rows to read. The rows are returned
 #' sorted and once, even if they are selected twice. If `0` is included, no rows
 #' are returned (only the structure of the data set). Rows are counted as stored
@@ -470,65 +471,14 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
     if (is.character(catalog))
       catalog <- read_cat(catalog, encoding = if (recode) encoding, debug = debug)
 
-    catalog_formats <- toupper(attr(data, "formats"))
-
-    for (var in which(catalog_formats %in% names(catalog))) {
-
-      fmt <- catalog[[catalog_formats[var]]]
-      x <- data[[var]]
-      values <- unique(x[!is.na(x)])
-
-      # SAS uses the first matching row of the format
-      single <- which(!fmt$other & is.na(fmt$missing) & fmt$start == fmt$end &
-                        !fmt$start_excl & !fmt$end_excl)
-      single <- single[!duplicated(fmt$start[single])]
-      fuzz <- 0
-
-      lo <- fmt$start
-      hi <- fmt$end
-      val <- values
-      if (is.character(values)) {
-        row <- single[match(values, fmt$start[single])]
-
-        # character ranges are compared bytewise as in SAS, not locale dependent
-        sorted <- sort(unique(c(values, lo, hi)), method = "radix")
-        val <- match(values, sorted)
-        lo <- match(lo, sorted)
-        hi <- match(hi, sorted)
-        lo[is.na(lo)] <- 0L
-        hi[is.na(hi)] <- length(sorted) + 1L
-      } else {
-        if (!is.null(attr(fmt, "fuzz"))) fuzz <- attr(fmt, "fuzz")
-
-        # the closest single value not larger than value plus fuzz
-        single <- single[order(fmt$start[single])]
-        found <- findInterval(values + fuzz, fmt$start[single])
-        found[found == 0L] <- NA_integer_
-        row <- single[found]
-        row[which(abs(values - fmt$start[row]) > fuzz)] <- NA_integer_
-      }
-
-      for (i in setdiff(which(!fmt$other & is.na(fmt$missing)), single)) {
-        above <- if (fmt$start_excl[i]) val > lo[i] else val >= lo[i] - fuzz
-        below <- if (fmt$end_excl[i]) val < hi[i] else val <= hi[i] + fuzz
-        row[above & below & (is.na(row) | row > i)] <- i
-      }
-
-      row[is.na(row)] <- which(fmt$other)[1]
-
-      label <- fmt$label[row]
-      label[is.na(label)] <- as.character(values)[is.na(label)]
-
-      data[[var]] <- factor(label[match(x, values)],
-                            levels = unique(label[order(values, method = "radix")]))
-    }
-
+    data <- apply_catalog(data, toupper(attr(data, "formats")), catalog)
   }
 
   # formats and informats as written in SAS, e.g. BEST12. or DATETIME22.3
   attr(data, "formats") <- format_string(formats, fmt_width, fmt_decim)
   attr(data, "informats") <- format_string(informats, ifmt_width, ifmt_decim)
   attr(data, "varnames") <- names(data)
+  if (!recode) attr(data, "recode") <- FALSE
 
   data
 }
@@ -666,4 +616,61 @@ file_passwords <- function(filepath) {
   # the bytes "LNoe" are no password, some files not written by SAS use 0
   stored[stored %in% c(0, sum(as.integer(charToRaw("LNoe")) * place))] <- NA
   stored
+}
+
+# variables with a format of the catalog become factors
+apply_catalog <- function(data, catalog_formats, catalog) {
+
+  for (var in which(catalog_formats %in% names(catalog))) {
+
+    fmt <- catalog[[catalog_formats[var]]]
+    x <- data[[var]]
+    values <- unique(x[!is.na(x)])
+
+    # SAS uses the first matching row of the format
+    single <- which(!fmt$other & is.na(fmt$missing) & fmt$start == fmt$end &
+                      !fmt$start_excl & !fmt$end_excl)
+    single <- single[!duplicated(fmt$start[single])]
+    fuzz <- 0
+
+    lo <- fmt$start
+    hi <- fmt$end
+    val <- values
+    if (is.character(values)) {
+      row <- single[match(values, fmt$start[single])]
+
+      # character ranges are compared bytewise as in SAS, not locale dependent
+      sorted <- sort(unique(c(values, lo, hi)), method = "radix")
+      val <- match(values, sorted)
+      lo <- match(lo, sorted)
+      hi <- match(hi, sorted)
+      lo[is.na(lo)] <- 0L
+      hi[is.na(hi)] <- length(sorted) + 1L
+    } else {
+      if (!is.null(attr(fmt, "fuzz"))) fuzz <- attr(fmt, "fuzz")
+
+      # the closest single value not larger than value plus fuzz
+      single <- single[order(fmt$start[single])]
+      found <- findInterval(values + fuzz, fmt$start[single])
+      found[found == 0L] <- NA_integer_
+      row <- single[found]
+      row[which(abs(values - fmt$start[row]) > fuzz)] <- NA_integer_
+    }
+
+    for (i in setdiff(which(!fmt$other & is.na(fmt$missing)), single)) {
+      above <- if (fmt$start_excl[i]) val > lo[i] else val >= lo[i] - fuzz
+      below <- if (fmt$end_excl[i]) val < hi[i] else val <= hi[i] + fuzz
+      row[above & below & (is.na(row) | row > i)] <- i
+    }
+
+    row[is.na(row)] <- which(fmt$other)[1]
+
+    label <- fmt$label[row]
+    label[is.na(label)] <- as.character(values)[is.na(label)]
+
+    data[[var]] <- factor(label[match(x, values)],
+                          levels = unique(label[order(values, method = "radix")]))
+  }
+
+  data
 }

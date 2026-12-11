@@ -51,7 +51,8 @@ lines show where reading stopped.}
 are converted, see details}
 
 \item{recode}{if \code{TRUE} strings are converted to UTF-8, using the encoding
-stored in the file}
+stored in the file. Strings returned as stored are written back unchanged by
+\code{\link[=write_sas]{write_sas()}} and \code{\link[=write_xpt]{write_xpt()}}.}
 
 \item{select_rows}{integer vector of the rows to read. The rows are returned
 sorted and once, even if they are selected twice. If \code{0} is included, no rows

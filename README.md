@@ -28,6 +28,10 @@ R package using Rcpp to read and write SAS files without SAS: data sets
   formats, with ranges, multiple labels and nested formats. Picture
   formats, informats and the names of other catalog entries are returned
   for information.
+- `read_xpt()` and `write_xpt()` read and write SAS transport files
+  (XPORT), version 5 and 8.
+- `read_cport()` and `write_cport()` read and write `PROC CPORT` files
+  with data sets and format catalogs.
 
 As with other releases of the `read` series, focus is on being as
 accurate as possible. Speed is welcome, but a secondary goal. The file

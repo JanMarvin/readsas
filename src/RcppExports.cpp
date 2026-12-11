@@ -10,6 +10,33 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// readcport
+Rcpp::List readcport(std::string filePath, bool convert);
+RcppExport SEXP _readsas_readcport(SEXP filePathSEXP, SEXP convertSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< bool >::type convert(convertSEXP);
+    rcpp_result_gen = Rcpp::wrap(readcport(filePath, convert));
+    return rcpp_result_gen;
+END_RCPP
+}
+// writecport
+void writecport(std::string filePath, std::string encoding, bool compress, Rcpp::List members, double created, std::string stamp);
+RcppExport SEXP _readsas_writecport(SEXP filePathSEXP, SEXP encodingSEXP, SEXP compressSEXP, SEXP membersSEXP, SEXP createdSEXP, SEXP stampSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< std::string >::type encoding(encodingSEXP);
+    Rcpp::traits::input_parameter< bool >::type compress(compressSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type members(membersSEXP);
+    Rcpp::traits::input_parameter< double >::type created(createdSEXP);
+    Rcpp::traits::input_parameter< std::string >::type stamp(stampSEXP);
+    writecport(filePath, encoding, compress, members, created, stamp);
+    return R_NilValue;
+END_RCPP
+}
 // sas_encoding
 std::string sas_encoding(uint8_t encval);
 RcppExport SEXP _readsas_sas_encoding(SEXP encvalSEXP) {
@@ -159,8 +186,39 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// readxpt
+Rcpp::List readxpt(std::string filePath, int number, std::string name, bool convert, SEXP rows_in, SEXP cols_in);
+RcppExport SEXP _readsas_readxpt(SEXP filePathSEXP, SEXP numberSEXP, SEXP nameSEXP, SEXP convertSEXP, SEXP rows_inSEXP, SEXP cols_inSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< int >::type number(numberSEXP);
+    Rcpp::traits::input_parameter< std::string >::type name(nameSEXP);
+    Rcpp::traits::input_parameter< bool >::type convert(convertSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type rows_in(rows_inSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type cols_in(cols_inSEXP);
+    rcpp_result_gen = Rcpp::wrap(readxpt(filePath, number, name, convert, rows_in, cols_in));
+    return rcpp_result_gen;
+END_RCPP
+}
+// writexpt
+void writexpt(std::string filePath, int version, std::string stamp, Rcpp::List members);
+RcppExport SEXP _readsas_writexpt(SEXP filePathSEXP, SEXP versionSEXP, SEXP stampSEXP, SEXP membersSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< std::string >::type filePath(filePathSEXP);
+    Rcpp::traits::input_parameter< int >::type version(versionSEXP);
+    Rcpp::traits::input_parameter< std::string >::type stamp(stampSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type members(membersSEXP);
+    writexpt(filePath, version, stamp, members);
+    return R_NilValue;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_readsas_readcport", (DL_FUNC) &_readsas_readcport, 2},
+    {"_readsas_writecport", (DL_FUNC) &_readsas_writecport, 6},
     {"_readsas_sas_encoding", (DL_FUNC) &_readsas_sas_encoding, 1},
     {"_readsas_recode_supported", (DL_FUNC) &_readsas_recode_supported, 1},
     {"_readsas_recode_strings", (DL_FUNC) &_readsas_recode_strings, 4},
@@ -171,6 +229,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readsas_password_hash", (DL_FUNC) &_readsas_password_hash, 1},
     {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 17},
     {"_readsas_writesas7bcat", (DL_FUNC) &_readsas_writesas7bcat, 5},
+    {"_readsas_readxpt", (DL_FUNC) &_readsas_readxpt, 6},
+    {"_readsas_writexpt", (DL_FUNC) &_readsas_writexpt, 4},
     {NULL, NULL, 0}
 };
 

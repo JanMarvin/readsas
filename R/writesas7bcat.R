@@ -73,6 +73,36 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
   if (!is.list(x) || is.data.frame(x) || (length(x) && is.null(names(x))))
     stop("x must be a named list of data frames")
 
+  formats <- prepare_formats(x, to, platform)
+
+  # the member name of a sequential catalog, the name of the file if it is a valid one
+  member <- toupper(basename(filepath))
+  if (endsWith(member, ".SAS7SCAT")) member <- substr(member, 1, nchar(member) - 9)
+  chars <- strsplit(member, "")[[1]]
+  if (!length(chars) || length(chars) > 32 || !all(chars %in% c(LETTERS, 0:9, "_")) || chars[1] %in% 0:9)
+    member <- "FORMATS"
+
+  out <- writesas7bcat(formats, platform, as_datetime(Sys.time()), sequential, member)
+
+  file <- write_target(filepath, in_place)
+  if (!in_place) on.exit(unlink(file$target))
+
+  writeBin(out, file$target)
+  if (!identical(file.size(file$target), as.double(length(out)))) stop("could not write file")
+
+  finish_target(file)
+  invisible()
+}
+
+#' @rdname write_cat
+#' @aliases write.cat
+#' @description `write.cat()` is the same function as `write_cat()`.
+#' @export
+write.cat <- write_cat
+
+# validated value formats in the order SAS keeps them, for the C++ writers
+prepare_formats <- function(x, to, platform = "linux") {
+
   fmt_names <- toupper(names(x))
   # letters, digits and underscores, neither starting nor ending with a digit
   plain <- substring(fmt_names, 1 + startsWith(fmt_names, "$"))
@@ -255,27 +285,5 @@ write_cat <- function(x, filepath, platform = c("linux", "windows", "windows32")
     )
   }
 
-  # the member name of a sequential catalog, the name of the file if it is a valid one
-  member <- toupper(basename(filepath))
-  if (endsWith(member, ".SAS7SCAT")) member <- substr(member, 1, nchar(member) - 9)
-  chars <- strsplit(member, "")[[1]]
-  if (!length(chars) || length(chars) > 32 || !all(chars %in% c(LETTERS, 0:9, "_")) || chars[1] %in% 0:9)
-    member <- "FORMATS"
-
-  out <- writesas7bcat(formats, platform, as_datetime(Sys.time()), sequential, member)
-
-  file <- write_target(filepath, in_place)
-  if (!in_place) on.exit(unlink(file$target))
-
-  writeBin(out, file$target)
-  if (!identical(file.size(file$target), as.double(length(out)))) stop("could not write file")
-
-  finish_target(file)
-  invisible()
+  formats
 }
-
-#' @rdname write_cat
-#' @aliases write.cat
-#' @description `write.cat()` is the same function as `write_cat()`.
-#' @export
-write.cat <- write_cat
