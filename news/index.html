@@ -48,6 +48,22 @@
     </div>
 
     <div class="section level2">
+<h2 class="page-header" data-toc-text="0.13" id="readsas-013">readsas 0.13<a class="anchor" aria-label="anchor" href="#readsas-013"></a></h2>
+<div class="section level3">
+<h3 id="new-features-0-13">New features<a class="anchor" aria-label="anchor" href="#new-features-0-13"></a></h3>
+<ul><li><p><code><a href="../reference/read_xpt.html">read_xpt()</a></code> and <code><a href="../reference/write_xpt.html">write_xpt()</a></code> read and write XPORT transport files of version 5 and 8.</p></li>
+<li><p><code><a href="../reference/read_cpt.html">read_cpt()</a></code> and <code><a href="../reference/write_cpt.html">write_cpt()</a></code> read and write <code>PROC CPORT</code> transport files with data sets and format catalogs. Pictures and informats are read, but not written.</p></li>
+<li><p><code>select_cols</code> accepts ranges of variables, e.g. <code>"var1:var9"</code>.</p></li>
+<li><p><code><a href="../reference/read_sas.html">read_sas()</a></code> returns the sort order of a data set as attribute <code>sortedby</code> and the integrity constraints of little endian files as attribute <code>constraints</code>.</p></li>
+<li><p><code><a href="../reference/write_sas.html">write_sas()</a></code> gained the argument <code>sortedby</code>. The sort order of a file read with <code><a href="../reference/read_sas.html">read_sas()</a></code> is written again.</p></li>
+<li><p><code><a href="../reference/write_sas.html">write_sas()</a></code> writes indexes of 64 bit Windows, <code><a href="../reference/sas_index.html">sas_index()</a></code> and <code><a href="../reference/sas_index.html">sas_index_rows()</a></code> read them.</p></li>
+</ul></div>
+<div class="section level3">
+<h3 id="minor-changes-0-13">Minor changes<a class="anchor" aria-label="anchor" href="#minor-changes-0-13"></a></h3>
+<ul><li>Data sets with a magic number of zero are read.</li>
+</ul></div>
+</div>
+    <div class="section level2">
 <h2 class="page-header" data-toc-text="0.12.4" id="readsas-0124">readsas 0.12.4<a class="anchor" aria-label="anchor" href="#readsas-0124"></a></h2>
 <div class="section level3">
 <h3 id="breaking-changes-0-12-4">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-12-4"></a></h3>
