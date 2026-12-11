@@ -128,7 +128,11 @@ read_cport <- function(file, convert_dates = TRUE, recode = TRUE,
     set$osname <- cport$osname
 
     rows <- NULL
-    if (!is.null(select_rows)) rows <- select_rows[select_rows >= 1 & select_rows <= set$rows]
+    if (!is.null(select_rows)) {
+      if (length(select_rows) && select_rows[length(select_rows)] > set$rows)
+        warning("row > ", set$rows, " selected. Reducing select_rows")
+      rows <- select_rows[select_rows >= 1 & select_rows <= set$rows]
+    }
     if (!is.null(where)) {
       check_where(where, enc2utf8(names_utf8))
       key_columns <- match(names(where), enc2utf8(names_utf8))

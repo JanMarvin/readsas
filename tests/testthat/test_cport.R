@@ -57,7 +57,10 @@ test_that("attributes, special missings and the sort order are kept", {
 test_that("members, rows and variables can be selected", {
   fl <- tempfile(fileext = ".cpt")
   write_cport(list(CARS = cars, IRIS = iris), fl)
-  res <- read_cport(fl, member = "iris", select_rows = c(2, 1, 500), select_cols = "Species")
+  expect_warning(
+    res <- read_cport(fl, member = "iris", select_rows = c(2, 1, 500), select_cols = "Species"),
+    "row > 150 selected", fixed = TRUE
+  )
   expect_identical(names(res), "IRIS")
   expect_identical(res$IRIS$Species, as.character(iris$Species[1:2]))
   expect_identical(names(read_cport(fl, member = 1)), "CARS")
