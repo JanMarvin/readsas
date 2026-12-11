@@ -1,3 +1,29 @@
+# readsas 0.13
+
+## New features
+
+* `read_xpt()` and `write_xpt()` read and write XPORT transport files of
+  version 5 and 8.
+
+* `read_cpt()` and `write_cpt()` read and write `PROC CPORT` transport files
+  with data sets and format catalogs. Pictures and informats are read, but not
+  written.
+
+* `select_cols` accepts ranges of variables, e.g. `"var1:var9"`.
+
+* `read_sas()` returns the sort order of a data set as attribute `sortedby` and
+  the integrity constraints of little endian files as attribute `constraints`.
+
+* `write_sas()` gained the argument `sortedby`. The sort order of a file read
+  with `read_sas()` is written again.
+
+* `write_sas()` writes indexes of 64 bit Windows, `sas_index()` and
+  `sas_index_rows()` read them.
+
+## Minor changes
+
+* Data sets with a magic number of zero are read.
+
 # readsas 0.12.4
 
 ## Breaking changes
