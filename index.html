@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.12.1/css/v4-shims.min.css" integrity="sha256-wZjR52fzng1pJHwx4aV2AO3yyTOXrcDW7jBpJtTwVxw=" crossorigin="anonymous">
 <!-- clipboard.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.6/clipboard.min.js" integrity="sha256-inc5kl9MA1hkeYUt+EC3BhlIgyp/2jDIyBLS6k3UxPI=" crossorigin="anonymous"></script><!-- headroom.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/headroom.min.js" integrity="sha256-AsUX4SJE1+yuDu5+mAVzJbuYNPHj/WroHuZ8Ir/CkE0=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/jQuery.headroom.min.js" integrity="sha256-ZX/yNShbjqsohH1k95liqY9Gd8uOiE1S4vZc+9KQ1K4=" crossorigin="anonymous"></script><!-- pkgdown --><link href="pkgdown.css" rel="stylesheet">
 <script src="pkgdown.js"></script><meta property="og:title" content="Read and Write SAS Files">
-<meta property="og:description" content="Reads and writes SAS data sets (sas7bdat), format catalogs (sas7bcat) and indexes (sas7bndx) without SAS.">
+<meta property="og:description" content="Reads and writes SAS data sets (sas7bdat), format catalogs (sas7bcat), indexes (sas7bndx) and transport files (XPORT) without SAS.">
 <!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
 <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
 <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="index.html">readsas</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.12.5</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.13</span>
       </span>
     </div>
 
@@ -77,6 +77,10 @@
 <code><a href="reference/write_sas.html">write_sas()</a></code> writes data frames as sas7bdat files, optionally compressed, 32 or 64 bit, in many encodings, with passwords, SAS formats, labels, a format catalog and indexes. A data set read with <code><a href="reference/read_sas.html">read_sas()</a></code> is written the way it was read.</li>
 <li>
 <code><a href="reference/read_cat.html">read_cat()</a></code> and <code><a href="reference/write_cat.html">write_cat()</a></code> read and write format catalogs: value formats, with ranges, multiple labels and nested formats. Picture formats, informats and the names of other catalog entries are returned for information.</li>
+<li>
+<code><a href="reference/read_xpt.html">read_xpt()</a></code> and <code><a href="reference/write_xpt.html">write_xpt()</a></code> read and write SAS transport files (XPORT), version 5 and 8.</li>
+<li>
+<code><a href="reference/read_cport.html">read_cport()</a></code> and <code><a href="reference/write_cport.html">write_cport()</a></code> read and write <code>PROC CPORT</code> files with data sets and format catalogs.</li>
 </ul>
 <p>As with other releases of the <code>read</code> series, focus is on being as accurate as possible. Speed is welcome, but a secondary goal. The file formats are described in <a href="inst/doc/sas_formats.html"><code>inst/doc/sas_formats.md</code></a>.</p>
 <div class="section level2">
