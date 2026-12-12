@@ -64,10 +64,12 @@ test_that("a transport file holds several data sets", {
   fl <- tempfile(fileext = ".xpt")
   for (version in c(5, 8)) {
     write_xpt(list(CARS = cars, MTCARS = mtcars), fl, version = version)
-    expect_equal(read_xpt(fl), cars, ignore_attr = TRUE)
+    expect_message(got <- read_xpt(fl), "returning member 1 of 2: CARS. Other members: MTCARS")
+    expect_equal(got, cars, ignore_attr = TRUE)
+    expect_identical(attr(got, "members"), c("CARS", "MTCARS"))
+    expect_no_message(read_xpt(fl, member = 1))
     expect_equal(read_xpt(fl, member = "mtcars"), read_xpt(fl, member = 2))
     expect_equal(read_xpt(fl, member = 2)$mpg, mtcars$mpg)
-    expect_identical(attr(read_xpt(fl), "members"), c("CARS", "MTCARS"))
   }
   expect_error(read_xpt(fl, member = 3), "no member")
   expect_error(read_xpt(system.file("extdata", "cars.sas7bdat", package = "readsas")), "not a SAS transport")

@@ -87,7 +87,8 @@ otherwise contain the kind of the missing value: \code{0} for \code{.}, \code{1}
 \code{convert} are not missing.}
 
 \item{member}{number or name of the data set to read, a file can contain more
-than one. The names of all of them are returned as attribute \code{members}.}
+than one. The names of all of them are returned as attribute \code{members}. A
+message points out files with several data sets if member is not given.}
 
 \item{encoding}{encoding of the strings. Transport files do not name it. The
 default is UTF-8 if all strings are valid UTF-8 and windows-1252 otherwise.}

@@ -5,7 +5,8 @@
 #'
 #' @param file path or URL of the file
 #' @param member number or name of the data set to read, a file can contain more
-#' than one. The names of all of them are returned as attribute `members`.
+#' than one. The names of all of them are returned as attribute `members`. A
+#' message points out files with several data sets if member is not given.
 #' @param convert_dates if `TRUE` numeric variables with a date, datetime or
 #' time format are converted. Times are returned as `hh:mm:ss`, without
 #' fractions of a second.
@@ -88,6 +89,10 @@ read_xpt <- function(file, convert_dates = TRUE, recode = TRUE,
   }
 
   xpt <- readxpt(input$path, number, wanted_member, convert, select_rows, columns)
+
+  if (missing(member) && length(xpt$members) > 1)
+    message("returning member 1 of ", length(xpt$members), ": ", xpt$members[1],
+            ". Other members: ", paste(xpt$members[-1], collapse = ", "))
 
   if (isTRUE(catalog)) catalog <- paste0(file_stem(file, ".xpt"), ".sas7bcat")
   data <- transport_frame(xpt, convert_dates, recode, rownames, empty_to_na, missing_type, select_rows,
