@@ -277,7 +277,10 @@ read.xpt <- read_xpt
 #'
 #' @description Writes the SAS transport format XPORT, version 5 or 8. Version 5
 #' limits names to 8 bytes, labels to 40 and strings to 200. Version 8 allows
-#' names of 32 bytes, labels of 256 and strings of 32767.
+#' names of 32 bytes, labels of 256 and strings of 32767. Longer variable names
+#' are shortened with a warning, in the way SAS does for `VALIDVARNAME=V6`: the
+#' name is cut and a number is appended to names that are not unique. The
+#' original name becomes the label of a variable without one.
 #'
 #' @param dat a `data.frame` or a named list of them, one per data set
 #' @param filepath path of the file to write
@@ -539,9 +542,26 @@ write_transport <- function(dat, filepath, version, varlabels, encoding, formats
       if (given == "formats") format[match(names(value), names(d))] <- value else informat[match(names(value), names(d))] <- value
     }
 
-    names_enc <- to_sas_encoding(names(d), to)
+    new_names <- names(d)
+    names_enc <- to_sas_encoding(new_names, to)
+    long_names <- which(!is.na(names_enc) & nchar(names_enc, "bytes") > limit_name)
+    for (j in long_names) {
+      candidate <- shorten_to(names(d)[j], limit_name, to)
+      suffix <- 1L
+      while (toupper(candidate) %in% toupper(new_names[-j])) {
+        suffix <- suffix + 1L
+        candidate <- paste0(shorten_to(names(d)[j], limit_name - nchar(suffix), to), suffix)
+      }
+      if (!nzchar(labels[j])) labels[j] <- names(d)[j]
+      new_names[j] <- candidate
+    }
+    if (length(long_names)) {
+      warning("variable names are shortened to ", limit_name, " bytes: ",
+              paste(names(d)[long_names], "->", new_names[long_names], collapse = ", "))
+      names_enc <- to_sas_encoding(new_names, to)
+    }
     if (anyNA(names_enc) || any(!nzchar(names_enc)) || any(nchar(names_enc, "bytes") > limit_name) ||
-          anyDuplicated(toupper(names(d))))
+          anyDuplicated(toupper(new_names)))
       stop("variable names must be unique and have 1 to ", limit_name, " bytes")
 
     labels_enc <- to_sas_encoding(labels, to)

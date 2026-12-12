@@ -81,7 +81,10 @@ the path of the file, invisibly
 \description{
 Writes the SAS transport format XPORT, version 5 or 8. Version 5
 limits names to 8 bytes, labels to 40 and strings to 200. Version 8 allows
-names of 32 bytes, labels of 256 and strings of 32767.
+names of 32 bytes, labels of 256 and strings of 32767. Longer variable names
+are shortened with a warning, in the way SAS does for \code{VALIDVARNAME=V6}: the
+name is cut and a number is appended to names that are not unique. The
+original name becomes the label of a variable without one.
 
 \code{write.xpt()} is the same function as \code{write_xpt()}.
 }

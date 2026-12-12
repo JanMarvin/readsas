@@ -30,8 +30,9 @@ test_that("long names, labels and formats need version 8", {
   d <- data.frame(a_long_variable_name = 1:3, y = c(strrep("z", 500), "", ""))
   labels <- c(strrep("L", 100), "short")
 
-  expect_error(write_xpt(d, fl), "1 to 8 bytes")
+  expect_warning(write_xpt(d["a_long_variable_name"], fl), "a_long_v")
   expect_error(write_xpt(d["y"], fl), "limited to 200 bytes")
+  expect_error(write_xpt(data.frame(a = 1, A = 2), fl), "1 to 8 bytes")
 
   for (format in c("8.2", "MY_VERY_LONG_FORMAT8.2")) {
     write_xpt(d, fl, version = 8, varlabels = labels, formats = c(a_long_variable_name = format))
@@ -292,4 +293,18 @@ test_that("the largest numbers of the format survive a round trip", {
   d <- data.frame(x = c(2^252, -2^252))
   expect_silent(write_xpt(d, fl))
   expect_identical(read_xpt(fl)$x, d$x)
+})
+
+test_that("long variable names are shortened", {
+  fl <- tempfile(fileext = ".xpt")
+  d <- as.data.frame(matrix(1:12, 1, 12))
+  names(d) <- sprintf("variable_%02d", 1:12)
+  expect_warning(write_xpt(d, fl), "shortened to 8 bytes: variable_01 -> variable, variable_02 -> variabl2")
+  got <- read_xpt(fl)
+  expect_identical(names(got), c("variable", paste0("variabl", 2:9), "variab10", "variab11", "variab12"))
+  expect_identical(attr(got, "labels")[c(1, 12)], c("variable_01", "variable_12"))
+  d <- data.frame(longname_one = 1, longname_two = 2, short = 3)
+  expect_warning(write_xpt(d, fl, varlabels = c("given", "", "")), "longname_one -> longname")
+  expect_identical(attr(read_xpt(fl), "labels"), c("given", "longname_two", ""))
+  expect_no_warning(write_xpt(d, fl, version = 8))
 })
