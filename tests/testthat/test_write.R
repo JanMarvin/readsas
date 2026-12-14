@@ -205,7 +205,7 @@ test_that("formats and durations are written", {
 
     expect_equal(attr(got, "formats"), c("YYMMN6.", "8.2", "$CHAR10.", "TIME8.", "TIME8.", ""))
     expect_equal(got$d, df$d, ignore_attr = TRUE)
-    if (isNamespaceLoaded("hms")) {
+    if (isNamespaceLoaded("hms") || isNamespaceLoaded("hmslite")) {
       expect_s3_class(got$h, "hms")
       expect_equal(as.numeric(got$h), c(90061, NA))
       expect_equal(as.numeric(got$m), c(120, 180))
@@ -320,7 +320,7 @@ test_that("raw columns are written with a hex format", {
 })
 
 test_that("times are formatted without the hms package", {
-  skip_if(isNamespaceLoaded("hms"))
+  skip_if(isNamespaceLoaded("hms") || isNamespaceLoaded("hmslite"))
   expect_equal(convert_to_time(c(14686, 90061.5, -61, NA)), c("04:04:46", "25:01:01", "-00:01:01", NA))
 })
 
