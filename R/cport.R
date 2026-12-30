@@ -32,7 +32,9 @@ cport_encoding <- function(encoding) {
 #'
 #' @return a named list of data frames with attributes like those of
 #' [read_sas()], among them `sortedby`, `indexes` and `constraints`, and of
-#' catalogs of class `sas7bcat`. Extended attributes are not read.
+#' catalogs of class `sas7bcat`. Extended attributes with character values are
+#' in the attribute `xattr`, a named character vector, of the data frame and of
+#' its columns. They are not written.
 #'
 #' @examples
 #' fl <- tempfile(fileext = ".cpt")
@@ -191,6 +193,27 @@ read_cpt <- function(file, convert_dates = TRUE, recode = TRUE,
       con
     })
     if (length(constraints)) attr(data, "constraints") <- constraints
+    # extended attributes of the data set and of the selected variables
+    attribute_names <- set$attribute_names
+    values <- set$attribute_values
+    if (recode && !is.null(from)) {
+      attribute_names <- to_utf8(attribute_names, from)
+      values <- to_utf8(values, from)
+    }
+    column <- set$attribute_columns
+    if (anyNA(column)) warning("extended attributes of unknown variables of ", members[i], " are not read")
+    repeated <- duplicated(data.frame(column, attribute_names))
+    if (any(repeated)) warning("repeated extended attributes of ", members[i], " are not read")
+    keep <- !is.na(column) & !repeated
+    for (position in unique(column[keep])) {
+      of_column <- keep & column %in% position
+      value <- structure(values[of_column], names = attribute_names[of_column])
+      if (position == 0) {
+        attr(data, "xattr") <- value
+      } else if (all_names[position] %in% names(data)) {
+        attr(data[[all_names[position]]], "xattr") <- value
+      }
+    }
     data
   })
   all_members <- members

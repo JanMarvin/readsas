@@ -2038,8 +2038,8 @@ have no span.
 
 An extended attribute is `0x0940` for one of the data set or `0x0540` for one of
 a variable, 2 zero bytes, the lengths of its name and value (4 each), name and
-value, and for a variable the length of its name (4) and the name. The reader
-does not read extended attributes.
+value, and for a variable the length of its name (4) and the name, which may
+differ in case from that of the variable. Only character values were seen.
 
 An integrity constraint starts with its type (4: 1 unique, 2 check, 4 not null, 8
 primary key, 16 foreign key), the length of its name (2) and the name, followed

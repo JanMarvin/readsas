@@ -1,6 +1,7 @@
 #include <Rcpp.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -117,6 +118,11 @@ static std::string cport_text(const std::string &buf, size_t pos, size_t len) {
   return out;
 }
 
+static std::string cport_bytes(const std::string &buf, size_t pos, size_t len) {
+  if (pos > buf.size() || len > buf.size() - pos) Rcpp::stop("invalid record in the file");
+  return buf.substr(pos, len);
+}
+
 // the number at the start of a field of a header record
 static int64_t cport_number(const std::string &buf, size_t pos, size_t len) {
   int64_t value = -1;
@@ -185,8 +191,10 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   std::vector<double *> numbers(nvar, nullptr);
   std::vector<int *> missing(nvar, nullptr);
   bool allocated = false, utf8 = true, unknown = false, unknown_span = false, unknown_sort = false;
-  bool unknown_constraint = false, nodupkey = false, noduprecs = false, extended = false;
+  bool unknown_constraint = false, nodupkey = false, noduprecs = false, unknown_attribute = false;
   std::vector<CportConstraint> constraints;
+  // the extended attributes and the variables they belong to, "" for the data set
+  std::vector<std::string> attribute_names, attribute_values, attribute_variables;
   int64_t done = 0;
   std::string record, content, buffer, sortseq;
   // the indexes: their names and the numbers of their variables
@@ -285,7 +293,27 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
         Rcpp::warning("unknown flags %d of an index of the data set %s", static_cast<int>(flags), member);
       index_flags.push_back(static_cast<int32_t>(flags & 0x6u));
     } else if (type == -6) {
-      extended = true;
+      // an extended attribute: 0x0940 of the data set or 0x0540 of a variable, 2 zero
+      // bytes, lengths of name and value (4 each), name, value and for a variable the
+      // length of its name (4) and the name. Only character values were seen
+      uint32_t const flags = cport_uint(content, 0, 4);
+      if (flags != 0x09400000u && flags != 0x05400000u) {
+        unknown_attribute = true;
+        continue;
+      }
+      size_t const name_length = cport_uint(content, 4, 4);
+      size_t const value_length = cport_uint(content, 8, 4);
+      std::string const name = cport_bytes(content, 12, name_length);
+      std::string const value = cport_bytes(content, 12 + name_length, value_length);
+      std::string variable;
+      if (flags == 0x05400000u) {
+        size_t const pos = 12 + name_length + value_length;
+        variable = cport_bytes(content, pos + 4, cport_uint(content, pos, 4));
+        if (variable.empty()) Rcpp::stop("invalid extended attribute of the data set %s", member);
+      }
+      attribute_names.push_back(name);
+      attribute_values.push_back(value);
+      attribute_variables.push_back(variable);
     } else if (type == -8) {
       // an integrity constraint: type (4), length of the name (2), name, number of
       // variables (4), flags (4), the numbers of the variables (4 each). A check has
@@ -346,7 +374,8 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   if (unknown_span) Rcpp::warning("%s contains unknown parts, which are not read", member);
   if (unknown_sort) Rcpp::warning("%s has an unknown kind of sort order", member);
   if (unknown_constraint) Rcpp::warning("%s has an unknown kind of integrity constraint, it is not read", member);
-  if (extended) Rcpp::warning("extended attributes of %s are not read", member);
+  if (unknown_attribute)
+    Rcpp::warning("%s has an unknown kind of extended attribute, it is not read", member);
 
   // the variables of indexes and constraints by their position, 0 if a number is unknown
   auto positions = [&](const std::vector<uint32_t> &wanted) {
@@ -358,6 +387,21 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
     }
     return columns;
   };
+
+  // 0 for the data set, NA if there is no such variable. Names ignore the case
+  Rcpp::IntegerVector attribute_columns(static_cast<R_xlen_t>(attribute_variables.size()));
+  for (size_t i = 0; i < attribute_variables.size(); ++i) {
+    std::string const &wanted = attribute_variables[i];
+    if (wanted.empty()) continue;
+    attribute_columns[static_cast<R_xlen_t>(i)] = NA_INTEGER;
+    for (size_t j = 0; j < vars.size(); ++j) {
+      if (vars[j].name.size() == wanted.size() &&
+          std::equal(wanted.begin(), wanted.end(), vars[j].name.begin(), [](char a, char b) {
+            return std::toupper(static_cast<unsigned char>(a)) == std::toupper(static_cast<unsigned char>(b));
+          }))
+        attribute_columns[static_cast<R_xlen_t>(i)] = static_cast<int>(j) + 1;
+    }
+  }
 
   Rcpp::List index_columns(static_cast<R_xlen_t>(index_numbers.size()));
   for (size_t i = 0; i < index_numbers.size(); ++i)
@@ -416,6 +460,9 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   out["sortseq"] = xpt_strings({sortseq}, utf8);
   out["index_names"] = xpt_strings(index_names, utf8);
   out["index_columns"] = index_columns;
+  out["attribute_names"] = xpt_strings(attribute_names, utf8);
+  out["attribute_values"] = xpt_strings(attribute_values, utf8);
+  out["attribute_columns"] = attribute_columns;
   out["index_flags"] = index_flags;
 
   // the actions of a foreign key: 1 restrict, 2 cascade, 4 set null
@@ -458,11 +505,6 @@ static std::string cport_tag(int kind) {
 
 static SEXP cport_string(const std::string &s) {
   return Rf_mkCharLenCE(s.data(), static_cast<int>(std::min(s.find('\0'), s.size())), CE_NATIVE);
-}
-
-static std::string cport_bytes(const std::string &buf, size_t pos, size_t len) {
-  if (pos > buf.size() || len > buf.size() - pos) Rcpp::stop("invalid record in the file");
-  return buf.substr(pos, len);
 }
 
 struct CportRange {

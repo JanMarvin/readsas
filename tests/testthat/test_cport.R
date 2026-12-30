@@ -171,8 +171,12 @@ test_that("indexes, constraints, the collating sequence and extended attributes 
     c(as.raw(c(0, nchar(name))), charToRaw(name), raw(32 - nchar(name)), as.raw(c(0, flags)),
       as.raw(c(0, 0, 0, length(variables), 0, 5)), as.raw(c(rbind(0, 0, 0, variables))))
   }
-  # an extended attribute of the data set: lengths of name and value, name, value
-  attribute <- c(as.raw(c(0x09, 0x40, 0, 0, 0, 0, 0, 4, 0, 0, 0, 5)), charToRaw("notevalue"))
+  # an extended attribute: 0x09 of the data set or 0x05 of a variable, lengths of name and
+  # value, name, value and the name of the variable behind its length
+  attribute <- function(kind, name, value, variable = NULL) {
+    c(as.raw(c(kind, 0x40, 0, 0, 0, 0, 0, nchar(name), 0, 0, 0, nchar(value))), charToRaw(paste0(name, value)),
+      if (length(variable)) c(as.raw(c(0, 0, 0, nchar(variable))), charToRaw(variable)))
+  }
   # an integrity constraint: type, length of the name, name, number of variables, flags
   # and the variables, then what is particular to its kind
   constraint <- function(type, name, variables, more = raw()) {
@@ -186,7 +190,9 @@ test_that("indexes, constraints, the collating sequence and extended attributes 
   foreign <- c(as.raw(c(0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 2)), charToRaw("pk"), raw(30), charToRaw("LIB     "),
                as.raw(c(0, 6)), charToRaw("PARENT"), raw(26), charToRaw("DATA    "))
   added <- c(
-    span(-2, index("a", 0x12, 1)), span(-2, index("bc", 0x10, 2:3)), span(-6, attribute),
+    span(-2, index("a", 0x12, 1)), span(-2, index("bc", 0x10, 2:3)), span(-6, attribute(0x09, "note", "value")),
+    span(-6, attribute(0x05, "unit", "years", "A")), span(-6, attribute(0x05, "role", "id", "a")),
+    span(-6, attribute(0x05, "unit", "m", "c")),
     span(-8, constraint(1, "uq", 1, message("unique a "))),
     span(-8, constraint(4, "nn", 3)),
     span(-8, constraint(2, "ck", integer(), c(where, message("check")))),
@@ -204,11 +210,13 @@ test_that("indexes, constraints, the collating sequence and extended attributes 
   raw_file[header + 80 + 68] <- charToRaw("X")
   writeBin(c(raw_file[seq_len(end - 1)], added, raw_file[end:length(raw_file)]), fl)
 
-  expect_warning(
-    expect_warning(res <- read_cpt(fl)$SET, "extended attributes of SET are not read"),
-    "SET has an unknown kind of integrity constraint"
-  )
+  expect_warning(res <- read_cpt(fl)$SET, "SET has an unknown kind of integrity constraint")
   expect_equal(res, d, ignore_attr = TRUE)
+  expect_identical(attr(res, "xattr"), c(note = "value"))
+  # the names of variables ignore the case
+  expect_identical(attr(res$a, "xattr"), c(unit = "years", role = "id"))
+  expect_identical(attr(res$c, "xattr"), c(unit = "m"))
+  expect_null(attr(res$b, "xattr"))
   constraints <- list(
     list(name = "uq", type = "unique", columns = "a", message = "unique a"),
     list(name = "nn", type = "not null", columns = "c", message = ""),
@@ -345,4 +353,31 @@ test_that("what cannot be written of constraints and sort orders warns", {
   attr(d, "indexes") <- NULL
   attr(d, "constraints") <- list(list(name = "x", type = "other", columns = "a"))
   expect_error(write_cpt(d, fl), "unknown type of integrity constraint")
+})
+
+test_that("extended attributes of unknown kinds, variables and repeated ones warn", {
+  fl <- tempfile(fileext = ".cpt")
+  on.exit(unlink(fl))
+  write_cpt(data.frame(a = 1), fl, compress = FALSE, dataset_name = "SET")
+  raw_file <- readBin(fl, "raw", file.size(fl))
+  # a span of an attribute "n" with the value "v" of the given kind, of a variable if given
+  attribute <- function(kind, variable = NULL) {
+    content <- c(as.raw(c(kind, 0x40, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1)), charToRaw("nv"),
+                 if (length(variable)) c(as.raw(c(0, 0, 0, nchar(variable))), charToRaw(variable)))
+    n <- length(content)
+    head <- sprintf("SPAN CONTROL %-6d%-9d%-9d%-14dL%12d", -6L, n, 1L, n, n)
+    c(charToRaw(formatC(head, width = -80)), content, rep(charToRaw(" "), 80 - n))
+  }
+  end <- grepRaw("End of Data", raw_file, fixed = TRUE)
+  read_with <- function(spans) {
+    writeBin(c(raw_file[seq_len(end - 1)], spans, raw_file[end:length(raw_file)]), fl)
+    read_cpt(fl)$SET
+  }
+
+  expect_warning(res <- read_with(attribute(0x0a)), "unknown kind of extended attribute")
+  expect_null(attr(res, "xattr"))
+  expect_warning(res <- read_with(attribute(0x05, "b")), "unknown variables of SET")
+  expect_null(attr(res$a, "xattr"))
+  expect_warning(res <- read_with(c(attribute(0x09), attribute(0x09))), "repeated extended attributes")
+  expect_identical(attr(res, "xattr"), c(n = "v"))
 })

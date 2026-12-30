@@ -5064,15 +5064,15 @@ the collating sequence is <code>_UCA_</code> and a length (4) and as
 many bytes with the collation rules follow.</p>
 <p>An index is the length of its name (2), the name (32 bytes, the bytes
 behind the name have no meaning), flags (2: <code>0x10</code>, + 2
-unique, + 4 <code>NOMISS</code>), the
-number of variables (4), 5 (2) and the numbers of the variables (4
-each). A simple index has the name of its variable. Indexes which belong
-to integrity constraints have no span.</p>
+unique, + 4 <code>NOMISS</code>), the number of variables (4), 5 (2) and
+the numbers of the variables (4 each). A simple index has the name of
+its variable. Indexes which belong to integrity constraints have no
+span.</p>
 <p>An extended attribute is <code>0x0940</code> for one of the data set
 or <code>0x0540</code> for one of a variable, 2 zero bytes, the lengths
 of its name and value (4 each), name and value, and for a variable the
-length of its name (4) and the name. The reader does not read extended
-attributes.</p>
+length of its name (4) and the name, which may differ in case from that
+of the variable. Only character values were seen.</p>
 <p>An integrity constraint starts with its type (4: 1 unique, 2 check, 4
 not null, 8 primary key, 16 foreign key), the length of its name (2) and
 the name, followed by the number of variables (4), flags (4:
@@ -5086,13 +5086,13 @@ cascade, 4 set null), 2 zero bytes, the length (2) and name (32) of the
 primary key, the libref (8), the length (2) and name (32) of the data
 set referred to and <code>DATA</code> with 4 blanks. SAS imports a
 foreign key into the library of the import, whatever the libref. A
-message follows
-as <code>DE AD BE EF</code>, its length (4) and the text with a blank behind it; a constraint without a message
-has none of them. 32 bytes of no meaning end the span, 24 that of a
-foreign key. A foreign key is only part of a file of a whole library, and
-a primary key does not name the foreign keys which refer to it. The
-second record of the data set has <code>I</code> and <code>C</code> also
-if the foreign key is left out.</p>
+message follows as <code>DE AD BE EF</code>, its length (4) and the text
+with a blank behind it; a constraint without a message has none of them.
+32 bytes of no meaning end the span, 24 that of a foreign key. A foreign
+key is only part of a file of a whole library, and a primary key does
+not name the foreign keys which refer to it. The second record of the
+data set has <code>I</code> and <code>C</code> also if the foreign key
+is left out.</p>
 <p>SAS puts numeric variables first in a row and pads rows with numbers
 to a multiple of 8 bytes.</p>
 <h2 id="cport_catalogs">Catalogs</h2>
