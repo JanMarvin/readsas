@@ -2002,12 +2002,13 @@ A variable starts with `NAME`:
 |---|---|---|
 | 20 | 2 + 2 | format width and decimals |
 | 24 | 2 + 2 | informat width and decimals |
-| 38 | 2 | `0x01C0`, `0x0180` for names longer than 8 bytes, `0x0002` added for indexed variables |
+| 38 | 2 | `0x01C0`, `0x0180` for names longer than 8 bytes; `0x0001` added without missing values, `0x0002` with a unique index |
 | 40 | 4 | position in the row |
 | 44 | 4 + 4 | length, twice |
 | 52 | 2 + 2 | length of name and label |
 | 56 | 1 | 1 numeric, 2 character |
 | 57 | 1 | position in the sort order, `0x80` added if descending |
+| 58 | 1 | 1 simple index, 2 part of a composite index |
 | 71 | 1 | 2 |
 | 72 | | name and label |
 
@@ -2015,6 +2016,12 @@ Behind the label are the number of the variable (4 bytes), a width (2), 24 zero
 bytes, 2 bytes with the type or 0, the format name and the informat name, each
 after its length (2), and 6 bytes of no meaning. Format names of character
 variables start with `$`.
+
+`0x0001` is set for the variables of not null and primary key constraints and of a
+simple `NOMISS` index, `0x0002` for a variable which alone has a unique index or
+constraint. Byte 58 counts the indexes of constraints as well, as the
+[column attributes](#bdat_attributes) do. The variables of a composite `NOMISS`
+index have neither.
 
 The sort order is 20 zero bytes (18 in some files) if the data set is not
 sorted. Otherwise it holds the collating sequence (8 bytes, blank by default),
@@ -2024,7 +2031,7 @@ keys (4), for each key the number of the variable, negative if descending (4), a
 length (4) and as many bytes with the collation rules follow.
 
 An index is the length of its name (2), the name (32 bytes, the bytes behind the
-name have no meaning), flags (2: `0x10`, `0x12` unique, `0x14` `NOMISS`), the
+name have no meaning), flags (2: `0x10`, + 2 unique, + 4 `NOMISS`), the
 number of variables (4), 5 (2) and the numbers of the variables (4 each). A simple
 index has the name of its variable. Indexes which belong to integrity constraints
 have no span.
@@ -2042,11 +2049,13 @@ and the numbers of the variables (4 each). A check has no variables: the length
 of a compiled `WHERE` clause (4) and the clause follow. A foreign key continues
 with on delete and on update (4 each: 1 restrict, 2 cascade, 4 set null), 2 zero
 bytes, the length (2) and name (32) of the primary key, the libref (8), the
-length (2) and name (32) of the data set referred to and `DATA` with 4 blanks. A
-message follows as `DE AD BE EF`, its length (4) and the text; a constraint
-without a message has none of them. The bytes behind have no meaning. A foreign
-key is only part of a file of a whole library, and a primary key does not name
-the foreign keys which refer to it.
+length (2) and name (32) of the data set referred to and `DATA` with 4 blanks.
+SAS imports a foreign key into the library of the import, whatever the libref. A
+message follows as `DE AD BE EF`, its length (4) and the text with a blank behind
+it; a constraint without a message has none of them. 32 bytes of no meaning end
+the span, 24 that of a foreign key. A foreign key is only part of a file of a whole
+library, and a primary key does not name the foreign keys which refer to it. The
+second record of the data set has `I` and `C` also if the foreign key is left out.
 
 SAS puts numeric variables first in a row and pads rows with numbers to a
 multiple of 8 bytes.

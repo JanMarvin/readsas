@@ -226,8 +226,13 @@ read.cpt <- read_cpt
 #'
 #' @details `dat` is a data frame, a catalog as returned by [read_cat()] or a
 #' named list of both. Of catalogs only value formats are written. Names are
-#' limited to 32 bytes, labels to 256 and strings to 32767. Indexes are not
-#' written.
+#' limited to 32 bytes, labels to 256 and strings to 32767.
+#'
+#' Indexes and integrity constraints are taken from the attributes `indexes`,
+#' with `unique` and `nomiss`, and `constraints` as [read_cpt()] returns them.
+#' Not written are check constraints, whose compiled condition is not known, and
+#' sort orders with a collating sequence. As SAS does, foreign keys are only
+#' written if the data set they refer to is part of the file.
 #'
 #' @return the path of the file, invisibly
 #'

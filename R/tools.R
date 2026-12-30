@@ -266,7 +266,7 @@ stored_strings <- function(x, encoding, same) {
     x[] <- lapply(x, stored_strings, encoding, same)
     names(x) <- stored_strings(names(x), encoding, same)
     for (name in c("labels", "formats", "informats", "varnames", "dataset", "dataset_label", "filetype",
-                   "sortedby", "indexes")) {
+                   "sortedby", "indexes", "constraints")) {
       if (!is.null(attr(x, name))) attr(x, name) <- stored_strings(attr(x, name), encoding, same)
     }
     if (!is.null(attr(x, "missing")))

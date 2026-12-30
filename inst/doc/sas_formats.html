@@ -4998,7 +4998,8 @@ with blanks.</p>
 <td>38</td>
 <td>2</td>
 <td><code>0x01C0</code>, <code>0x0180</code> for names longer than 8
-bytes, <code>0x0002</code> added for indexed variables</td>
+bytes; <code>0x0001</code> added without missing values,
+<code>0x0002</code> with a unique index</td>
 </tr>
 <tr>
 <td>40</td>
@@ -5027,6 +5028,11 @@ bytes, <code>0x0002</code> added for indexed variables</td>
 descending</td>
 </tr>
 <tr>
+<td>58</td>
+<td>1</td>
+<td>1 simple index, 2 part of a composite index</td>
+</tr>
+<tr>
 <td>71</td>
 <td>1</td>
 <td>2</td>
@@ -5042,6 +5048,12 @@ descending</td>
 (2), 24 zero bytes, 2 bytes with the type or 0, the format name and the
 informat name, each after its length (2), and 6 bytes of no meaning.
 Format names of character variables start with <code>$</code>.</p>
+<p><code>0x0001</code> is set for the variables of not null and primary
+key constraints and of a simple <code>NOMISS</code> index,
+<code>0x0002</code> for a variable which alone has a unique index or
+constraint. Byte 58 counts the indexes of constraints as well, as the <a
+href="#bdat_attributes">column attributes</a> do. The variables of a
+composite <code>NOMISS</code> index have neither.</p>
 <p>The sort order is 20 zero bytes (18 in some files) if the data set is
 not sorted. Otherwise it holds the collating sequence (8 bytes, blank by
 default), <code>0x00020002</code> (<code>0x80</code> added for
@@ -5051,8 +5063,8 @@ negative if descending (4), and 4 zero bytes. After a linguistic sort
 the collating sequence is <code>_UCA_</code> and a length (4) and as
 many bytes with the collation rules follow.</p>
 <p>An index is the length of its name (2), the name (32 bytes, the bytes
-behind the name have no meaning), flags (2: <code>0x10</code>,
-<code>0x12</code> unique, <code>0x14</code> <code>NOMISS</code>), the
+behind the name have no meaning), flags (2: <code>0x10</code>, + 2
+unique, + 4 <code>NOMISS</code>), the
 number of variables (4), 5 (2) and the numbers of the variables (4
 each). A simple index has the name of its variable. Indexes which belong
 to integrity constraints have no span.</p>
@@ -5072,11 +5084,15 @@ compiled <code>WHERE</code> clause (4) and the clause follow. A foreign
 key continues with on delete and on update (4 each: 1 restrict, 2
 cascade, 4 set null), 2 zero bytes, the length (2) and name (32) of the
 primary key, the libref (8), the length (2) and name (32) of the data
-set referred to and <code>DATA</code> with 4 blanks. A message follows
-as <code>DE AD BE EF</code>, its length (4) and the text; a constraint
-without a message has none of them. The bytes behind have no meaning. A
-foreign key is only part of a file of a whole library, and a primary key
-does not name the foreign keys which refer to it.</p>
+set referred to and <code>DATA</code> with 4 blanks. SAS imports a
+foreign key into the library of the import, whatever the libref. A
+message follows
+as <code>DE AD BE EF</code>, its length (4) and the text with a blank behind it; a constraint without a message
+has none of them. 32 bytes of no meaning end the span, 24 that of a
+foreign key. A foreign key is only part of a file of a whole library, and
+a primary key does not name the foreign keys which refer to it. The
+second record of the data set has <code>I</code> and <code>C</code> also
+if the foreign key is left out.</p>
 <p>SAS puts numeric variables first in a row and pads rows with numbers
 to a multiple of 8 bytes.</p>
 <h2 id="cport_catalogs">Catalogs</h2>

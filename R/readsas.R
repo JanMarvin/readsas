@@ -35,7 +35,8 @@
 #' `constraints`, a list with one list per constraint: `name`, `type` (`"primary
 #' key"`, `"unique"`, `"not null"`, `"check"`, `"foreign key"`, or `"referential"`
 #' for a foreign key of another data set referring to the primary key),
-#' `columns` and `message`. Foreign keys have `key`, the name of the primary key
+#' `columns` and `message`, and `msgtype` (`"user"`) if the message replaces the
+#' one of SAS. Foreign keys have `key`, the name of the primary key
 #' they refer to, and both have `references` (library and member of the other
 #' data set), `path` (of its library), `on_delete` and `on_update`. The condition
 #' of a check is not read.

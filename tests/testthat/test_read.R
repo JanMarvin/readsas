@@ -810,7 +810,9 @@ test_that("integrity constraints are read", {
   at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0x14)), raw, fixed = TRUE)
   raw[at + 29] <- as.raw(0x04)
   writeBin(raw, fl)
-  expect_identical(attr(read_sas(fl), "constraints"), got)
+  expected <- got
+  expected[[4]] <- c(got[[4]], msgtype = "user")
+  expect_identical(attr(read_sas(fl), "constraints"), expected)
 
   # an unknown type is ignored
   raw[at + 29] <- as.raw(0)

@@ -253,3 +253,96 @@ test_that("unique and nomiss indexes of CPORT files are read, unknown flags warn
   names(indexes) <- c("", "")
   expect_identical(attr(res, "indexes"), structure(indexes, unique = c(FALSE, TRUE), nomiss = c(TRUE, TRUE)))
 })
+
+test_that("indexes and integrity constraints are written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  fl <- file.path(dir, "written.cpt")
+
+  parent <- data.frame(a = 1:3, b = c("x", "y", "z"), c = c(1.5, 2.5, 3.5))
+  indexes <- list("c", bc = c("b", "c"))
+  names(indexes)[1] <- ""
+  attr(indexes, "unique") <- c(FALSE, TRUE)
+  attr(indexes, "nomiss") <- c(TRUE, FALSE)
+  attr(parent, "indexes") <- indexes
+  attr(parent, "constraints") <- list(
+    list(name = "uq", type = "unique", columns = "b", message = "unique b", msgtype = "user"),
+    list(name = "nn", type = "not null", columns = "c", message = ""),
+    list(name = "pk", type = "primary key", columns = "a", message = "")
+  )
+  child <- data.frame(a = c(1L, 3L))
+  attr(child, "constraints") <- list(
+    list(name = "fk", type = "foreign key", columns = "a", message = "no parent", key = "pk",
+         references = "SRC.PARENT", on_delete = "set null", on_update = "cascade")
+  )
+
+  expect_silent(write_cpt(list(CHILD = child, PARENT = parent), fl, compress = FALSE))
+  res <- read_cpt(fl)
+  for (name in c("indexes", "constraints")) {
+    expect_identical(attr(res$PARENT, name), attr(parent, name))
+    expect_identical(attr(res$CHILD, name), attr(child, name))
+  }
+
+  raw_file <- readBin(fl, "raw", file.size(fl))
+  # indexes of the second record: I at byte 8, constraints: C at byte 10
+  second <- grepRaw("D901", raw_file, fixed = TRUE, all = TRUE) + 80
+  expect_identical(vapply(second, function(at) rawToChar(raw_file[at + 8:10]), ""), c("ISC", "ISC"))
+  spans <- function(type) {
+    at <- grepRaw(paste0("SPAN CONTROL ", type), raw_file, fixed = TRUE, all = TRUE)
+    lapply(at, function(i) {
+      n <- as.integer(rawToChar(raw_file[i + 19:27]))
+      raw_file[i + 79 + seq_len(n)]
+    })
+  }
+  number <- function(x) as.raw(c(0, 0, 0, x))
+  # the composite index bc: name, flags, number of variables, 5 and their numbers
+  expect_identical(spans(-2)[[2]], c(as.raw(c(0, 2)), charToRaw("bc"), raw(30), as.raw(c(0, 0x12)), number(2),
+                                     as.raw(c(0, 5)), number(2), number(3)))
+  constraint <- spans(-8)
+  # the foreign key has 24 bytes at its end, the others have 32
+  expect_identical(constraint[[2]], c(number(1), as.raw(c(0, 2)), charToRaw("uq"), number(1),
+                                      as.raw(c(0, 0, 0x10, 0x81)), number(2), as.raw(c(0xde, 0xad, 0xbe, 0xef)),
+                                      number(9), charToRaw("unique b "), raw(32)))
+  expect_identical(constraint[[1]], c(number(16), as.raw(c(0, 2)), charToRaw("fk"), number(1), number(176),
+                                      number(1), number(4), number(2), raw(2), as.raw(c(0, 2)), charToRaw("pk"),
+                                      raw(30), charToRaw("SRC     "), as.raw(c(0, 6)), charToRaw("PARENT"), raw(26),
+                                      charToRaw("DATA    "), as.raw(c(0xde, 0xad, 0xbe, 0xef)), number(10),
+                                      charToRaw("no parent "), raw(24)))
+  # of the variables: 0x0001 no missing values, 0x0002 a unique index of its own,
+  # byte 58 is 1 for a simple and 2 for a part of a composite index
+  variables <- spans(-1)[-1]
+  expect_identical(vapply(variables, function(x) as.integer(x[40]), 1L), c(0xC3L, 0xC2L, 0xC1L))
+  expect_identical(vapply(variables, function(x) as.integer(x[59]), 1L), c(1L, 3L, 3L))
+})
+
+test_that("what cannot be written of constraints and sort orders warns", {
+  fl <- tempfile(fileext = ".cpt")
+  on.exit(unlink(fl))
+  d <- data.frame(a = 1:2)
+  attr(d, "constraints") <- list(
+    list(name = "ck", type = "check", columns = character(), message = ""),
+    list(name = "fk", type = "foreign key", columns = "a", message = "", key = "pk",
+         references = "SRC.OTHER", on_delete = "restrict", on_update = "restrict"),
+    list(name = "fk", type = "referential", columns = character(), message = "")
+  )
+  attr(d, "indexes") <- list("a")
+  expect_warning(expect_warning(write_cpt(d, fl), "check constraints are not written"),
+                 "foreign keys are only written together")
+  res <- read_cpt(fl)[[1]]
+  expect_null(attr(res, "constraints"))
+  # the index of a constraint has no span
+  expect_null(attr(res, "indexes"))
+
+  attr(d, "constraints") <- NULL
+  attr(d, "sortedby") <- list(by = "a", descending = FALSE, validated = TRUE, sortseq = "_UCA_")
+  expect_warning(write_cpt(d, fl), "collating sequence are not written")
+  expect_null(attr(read_cpt(fl)[[1]], "sortedby"))
+
+  attr(d, "sortedby") <- NULL
+  attr(d, "indexes") <- list(c("a", "a"))
+  expect_error(write_cpt(d, fl), "list of variable names")
+  attr(d, "indexes") <- NULL
+  attr(d, "constraints") <- list(list(name = "x", type = "other", columns = "a"))
+  expect_error(write_cpt(d, fl), "unknown type of integrity constraint")
+})

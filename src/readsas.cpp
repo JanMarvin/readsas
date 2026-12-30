@@ -2292,6 +2292,7 @@ Rcpp::List readsas(const char * filePath,
             ic.message.LEN = readbin(ic.message.LEN, sas, swapit);
             type = readbin(type, sas, swapit);
             // 0x400 is set if the message replaces the one of SAS (MSGTYPE=USER)
+            ic.user_message = (type & 0x400) != 0;
             type = static_cast<uint16_t>(type & ~0x400);
             if (ncols < 0 || ncols > 32767)
               break;
@@ -2808,6 +2809,7 @@ Rcpp::List readsas(const char * filePath,
                                         Rcpp::Named("type") = ic.type,
                                         Rcpp::Named("columns") = columns,
                                         Rcpp::Named("message") = text[1]);
+    if (ic.user_message) con["msgtype"] = "user";
     if (ic.type == "foreign key" || ic.type == "referential") {
       std::string action[2];
       uint16_t const codes[2] = {ic.on_delete, ic.on_update};
