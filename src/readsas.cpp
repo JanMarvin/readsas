@@ -986,8 +986,9 @@ Rcpp::List readsas(const char * filePath,
 
     /* one record per variable, 160 bytes with 8 byte words, 120 with 4 byte words
      * and an alignment to 8 bytes, otherwise 104. With 8 byte words:
-     *   0: "NAME", 8: length of a long format name, 16: of a long informat name,
-     *   24: format width and decimals, 28: informat width and decimals (16 bit),
+     *   0: "NAME", 8: length of a long format name, 16: of a long informat name
+     *   (words), 24: format width and decimals, 28: informat width and decimals
+     *   (16 bit),
      *   48: offset in the row, 56: width, 64: length of the name, 66: of the label,
      *   68: format name, 76: informat name (8 bytes, blank padded), 84: type (1 byte),
      *   86: 1 if the variable has a simple index (1 byte)
@@ -1002,11 +1003,9 @@ Rcpp::List readsas(const char * filePath,
         Rcpp::stop("invalid variable record in the sequential file");
       std::istringstream rec(record);
 
-      uint32_t fmtlen = 0, ifmtlen = 0;
       rec.seekg(static_cast<std::streamoff>(wordsize));
-      fmtlen = readbin(fmtlen, rec, swapit);
-      rec.seekg(static_cast<std::streamoff>(2 * wordsize));
-      ifmtlen = readbin(ifmtlen, rec, swapit);
+      int64_t const fmtlen = number(rec);
+      int64_t const ifmtlen = number(rec);
 
       int16_t fw = 0, fd = 0, ifw = 0, ifd = 0;
       rec.seekg(static_cast<std::streamoff>(3 * wordsize));
@@ -1042,9 +1041,9 @@ Rcpp::List readsas(const char * filePath,
       if (lablen > 0)
         label = heap_string(1, label_no++, lablen);
       if (fmtlen > 0)
-        fmtname = heap_string(2, i, fmtlen);
+        fmtname = heap_string(2, i, static_cast<uint64_t>(fmtlen));
       if (ifmtlen > 0)
-        ifmtname = heap_string(3, i, ifmtlen);
+        ifmtname = heap_string(3, i, static_cast<uint64_t>(ifmtlen));
 
 
       CN_Poi cnpoi;
@@ -1079,8 +1078,9 @@ Rcpp::List readsas(const char * filePath,
                     static_cast<int>(nlabels), static_cast<int>(label_no));
 
     /* items up to the start of the rows (-2). Index declarations begin with
-     * "#IDX    ", followed by the name (32 bytes, nul padded), 40: 5, 46: number of
-     * columns, 48: the columns, from 1 (16 bit each)
+     * "#IDX    ", followed by the name (32 bytes, nul padded), 40: 5, 42: length of
+     * the name, 44: 2 unique, 4 nomiss, 46: number of columns, 48: the columns, from
+     * 1 (16 bit each)
      */
     for (;;) {
       uint64_t next = at;

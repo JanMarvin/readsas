@@ -1052,7 +1052,7 @@ bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 | 56     | 44           | word | position of the directory in the stream, from 1: 361 or 329 |
 | 64     | 48           | word | version: 301 if the heap counts follow the directory, else 201 |
 | 72     | 52           | word | number of index declarations                            |
-| 80     | 56           | word | summed length of the index declarations, without length words |
+| 80     | 56           | word | length of the longest index declaration, without its length word |
 | 88     | 60           | 2    | number of key columns of the sort order                 |
 | 90     | 62           | 2    | sort flags                                              |
 | 92     | 64           | 2    | length of the data set label                            |
@@ -1124,13 +1124,13 @@ structures are aligned to 8. Unlisted bytes are 0.
 | Offset | 4 byte words | Size | Content                                                 |
 |--------|--------------|------|---------------------------------------------------------|
 | 0      | 0            | 4    | `NAME`                                                  |
-| 8      | 4            | 4    | length of a format name longer than 8 bytes, else 0     |
-| 16     | 8            | 4    | length of an informat name longer than 8 bytes, else 0  |
+| 8      | 4            | word | length of a format name longer than 8 bytes, else 0     |
+| 16     | 8            | word | length of an informat name longer than 8 bytes, else 0  |
 | 24     | 12           | 2    | format width                                            |
 | 26     | 14           | 2    | format decimals                                         |
 | 28     | 16           | 2    | informat width                                          |
 | 30     | 18           | 2    | informat decimals                                       |
-| 40     | 28           | 4    | `0x1c0` if the name has at most 8 bytes, else `0x180`   |
+| 40     | 28           | word | `0x1c0` if the name has at most 8 bytes, else `0x180`   |
 | 48     | 32           | word | offset in the row                                       |
 | 56     | 36           | 4    | width                                                   |
 | 60     | 40           | 4    | width                                                   |
@@ -1156,24 +1156,26 @@ Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows
 
 A sequential file has no index, but it keeps the declarations of the indexes of the
 data set it was copied from. SAS creates the indexes again when the data set is
-copied to a disk library. A declaration is a length word and as many bytes, 52 for
-the one simple index seen:
+copied to a disk library. A declaration is a length word and as many bytes, a multiple
+of 4: 52 for one or two columns, 56 for three:
 
 | Offset | Size   | Content                                                         |
 |--------|--------|-----------------------------------------------------------------|
 | 0      | 8      | `#IDX` and 4 blanks                                             |
 | 8      | 32     | name of the index, nul padded                                   |
 | 40     | 2      | 5                                                               |
-| 42     | 2      | 3, unknown                                                      |
+| 42     | 2      | length of the name                                              |
+| 44     | 2      | 2 unique, 4 `NOMISS`, else 0                                    |
 | 46     | 2      | number of columns                                               |
-| 48     | 2 each | columns, from 1, followed by 2 zeros                            |
+| 48     | 2 each | columns, from 1, followed by zeros up to a multiple of 4 bytes  |
 
 The declarations are in the order of the indexes, the name of a simple index is that of
-its column. The writer writes the length of the name at 42 and the flag at 86 of the
-variable records as in the [column attributes](#bdat_attributes) of data sets: 1 for a
-simple index, 2 for a part of a composite one. SAS 9.4 creates simple and composite
-indexes from such declarations when it copies the data set to a disk library. The
-meaning of the value at 42 and the declaration of unique indexes are not confirmed.
+its column. The flag at 86 of the variable records is that of the
+[column attributes](#bdat_attributes) of data sets: 1 for a simple index, 2 for a part
+of a composite one. SAS 9.4 creates simple and composite indexes from such declarations
+when it copies the data set to a disk library. `PROC COPY` writes the declarations; a
+data step with `INDEX=` into a tape library writes none. The writer writes 0 at 44,
+its indexes are neither unique nor `NOMISS`.
 
 
 ## Catalogs {#scat_file}

@@ -1094,13 +1094,14 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
     std::vector<std::string> declarations;
     /* index declarations: "#IDX    ", name (32 bytes, nul padded), 40 5, 42 length
-     * of the name, 46 number of columns, 48 the columns from 1, then 2 zeros
+     * of the name, 44 0 (neither unique nor nomiss), 46 number of columns, 48 the
+     * columns from 1, then zeros up to a multiple of 4 bytes
      */
     for (size_t i = 0; i < index_columns.size(); ++i) {
       std::string name = Rcpp::as<std::string>(indexnames[static_cast<R_xlen_t>(i)]);
       if (index_columns[i].size() == 1)
         name = names[index_columns[i][0]];
-      std::string decl(48 + 2 * index_columns[i].size() + 2, '\0');
+      std::string decl((48 + 2 * index_columns[i].size() + 3) / 4 * 4, '\0');
       decl.replace(0, 8, "#IDX    ");
       decl.replace(8, std::min<size_t>(name.size(), 32), name.substr(0, 32));
       put<uint16_t>(decl, 40, 5);
@@ -1113,9 +1114,9 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
     /* member header (with 4 byte words): 40 (36) variables, 48 (40) row length, 56
      * (44) 361 (329), 64 (48) version (301 with long format names), 72 (52) number
-     * and 80 (56) summed length of the index declarations, 92 (64) length of the
-     * data set label, 94 (66) label. Its size is 352 (324), the check value is its
-     * last word
+     * of index declarations and 80 (56) length of the longest one, 92 (64) length
+     * of the data set label, 94 (66) label. Its size is 352 (324), the check value
+     * is its last word
      */
     size_t const member_size = ws == 8 ? 352 : 324;
     std::string member(member_size, '\0');
@@ -1127,7 +1128,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     put_word(member, ws + 32 + 3 * ws, long_formats || long_informats ? 301 : 201);
     uint64_t declared = 0;
     for (const std::string &decl : declarations)
-      declared += decl.size();
+      declared = std::max<uint64_t>(declared, decl.size());
     put_word(member, ws + 32 + 4 * ws, static_cast<int64_t>(declarations.size()));
     put_word(member, ws + 32 + 5 * ws, static_cast<int64_t>(declared));
     std::string const dslabel = dataset_label.substr(0, 256);
@@ -1280,7 +1281,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       seq_item(seq_meta, list);
 
     /* one record per variable: 0 "NAME", 8 / 16 length of a long format / informat
-     * name, 24 widths and decimals, 40 0x1c0 (0x180 for longer names), 48 offset,
+     * name (words), 24 widths and decimals, 40 0x1c0 (0x180 for longer names, a
+     * word), 48 offset,
      * 56 and 60 width, 64 length of name and label, 68 format, 76 informat (blank
      * padded, nul for long names), 84 type, 85 position in the sort order (+ 128 if
      * descending), 86 index flag, 136 number of the variable.
@@ -1293,13 +1295,13 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     for (uint32_t i = 0; i < k; ++i) {
       std::string rec(record_size, '\0');
       rec.replace(0, 4, "NAME");
-      if (fmts[i].size() > 8) put<uint32_t>(rec, ws, static_cast<uint32_t>(fmts[i].size()));
-      if (ifmts[i].size() > 8) put<uint32_t>(rec, 2 * ws, static_cast<uint32_t>(ifmts[i].size()));
+      if (fmts[i].size() > 8) put_word(rec, ws, static_cast<int64_t>(fmts[i].size()));
+      if (ifmts[i].size() > 8) put_word(rec, 2 * ws, static_cast<int64_t>(ifmts[i].size()));
       put<uint16_t>(rec, 3 * ws, static_cast<uint16_t>(width[static_cast<R_xlen_t>(i)]));
       put<uint16_t>(rec, 3 * ws + 2, static_cast<uint16_t>(decim[static_cast<R_xlen_t>(i)]));
       put<uint16_t>(rec, 3 * ws + 4, static_cast<uint16_t>(iwidth[static_cast<R_xlen_t>(i)]));
       put<uint16_t>(rec, 3 * ws + 6, static_cast<uint16_t>(idecim[static_cast<R_xlen_t>(i)]));
-      put<uint32_t>(rec, ws == 8 ? 40 : 28, names[i].size() > 8 ? 0x180U : 0x1c0U);
+      put_word(rec, ws == 8 ? 40 : 28, names[i].size() > 8 ? 0x180 : 0x1c0);
       put_word(rec, ws == 8 ? 48 : 32, static_cast<int64_t>(col_offset[i]));
       put<int32_t>(rec, 56 - record_shift, colwidth[static_cast<R_xlen_t>(i)]);
       put<int32_t>(rec, 60 - record_shift, colwidth[static_cast<R_xlen_t>(i)]);

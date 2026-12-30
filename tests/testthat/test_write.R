@@ -1419,6 +1419,55 @@ test_that("sequential files of 32 bit SAS and of Windows are written", {
   }
 })
 
+test_that("variable records and index declarations of sequential files are laid out as SAS does", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+
+  # the lengths of long format and informat names and the name flag are words in the
+  # byte order of the file
+  dat <- data.frame(x = 1:2, a_long_variable_name = 3:4)
+  tmp <- file.path(dir, "words.sas7bdat")
+  expect_warning(write_sas(dat, tmp, formats = c(x = "LONGFORMATX.")), "LONGFORMATX")
+  dat <- read_sas(tmp)
+  attr(dat, "informats")[1] <- "LONGINFORMATX."
+  tmp <- file.path(dir, "words.sas7sdat")
+  expect_warning(write_sas(dat, tmp, endian = "big"), "LONGFORMATX")
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw("NAME", raw_file, fixed = TRUE, all = TRUE)
+  expect_length(at, 2L)
+  expect_equal(readBin(raw_file[at[1] + 8:15], "integer", n = 2, endian = "big"), c(0L, 11L))
+  expect_equal(readBin(raw_file[at[1] + 16:23], "integer", n = 2, endian = "big"), c(0L, 13L))
+  expect_equal(readBin(raw_file[at[1] + 40:47], "integer", n = 2, endian = "big"), c(0L, 448L))
+  expect_equal(readBin(raw_file[at[2] + 40:47], "integer", n = 2, endian = "big"), c(0L, 384L))
+  got <- read_sas(tmp)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_equal(attr(got, "formats")[1], "LONGFORMATX.")
+  expect_equal(attr(got, "informats")[1], "LONGINFORMATX.")
+  for (a in c("formats", "informats"))
+    expect_identical(attr(got, a), attr(dat, a))
+
+  # a declaration holds the length of its name and is padded to a multiple of 4 bytes
+  dat <- data.frame(x = 1:3, y = c("a", "b", "c"), z = 4:6)
+  indexes <- list("x", xy = c("x", "y"), xyz = c("x", "y", "z"))
+  names(indexes)[1] <- ""
+  tmp <- file.path(dir, "declarations.sas7sdat")
+  write_sas(dat, tmp, indexes = indexes)
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw("#IDX    ", raw_file, fixed = TRUE, all = TRUE)
+  expect_length(at, 3L)
+  sizes <- vapply(at, function(i) readBin(raw_file[i - 8:1], "integer", n = 2)[1], 1L)
+  name_lengths <- vapply(at, function(i) readBin(raw_file[i + 42:43], "integer", size = 2), 1L)
+  columns <- vapply(at, function(i) readBin(raw_file[i + 46:47], "integer", size = 2), 1L)
+  expect_equal(sizes[order(columns)], c(52L, 52L, 56L))
+  expect_equal(name_lengths[order(columns)], 1:3)
+  # the member header holds their number and the length of the longest one
+  member <- 131072
+  expect_equal(readBin(raw_file[member + 72 + 1:8], "integer", n = 2), c(3L, 0L))
+  expect_equal(readBin(raw_file[member + 80 + 1:8], "integer", n = 2), c(56L, 0L))
+  expect_identical(attr(read_sas(tmp), "indexes"), indexes)
+})
+
 test_that("sequential catalogs are read and written", {
   cat <- list(LONGFORMATNAME = data.frame(start = 0:1, label = c("zero", "one")),
               "$CHR" = data.frame(start = c("a", "b"), label = c("first", "second")))
