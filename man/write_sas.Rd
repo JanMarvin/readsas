@@ -176,9 +176,10 @@ original. These are stored as attributes of the data frame. Selecting columns
 with \code{[} removes them, selecting rows keeps them. Arguments of \code{write_sas()}
 take precedence over the attributes.
 
-Not carried over are sort information, constraints, passwords of the
-original, deleted rows, fractions of seconds of times and the date part of
-values with a \code{TOD} format.
+Not carried over are constraints, passwords of the original, deleted rows,
+fractions of seconds of times and the date part of values with a \code{TOD}
+format. Of the sort information only the key variables and their direction
+are written again, see \code{sortedby}.
 
 \code{Date}, \code{POSIXct} and \code{hms} columns get a SAS date, datetime and time format.
 \code{POSIXct} columns are written as UTC times. Other columns use a format

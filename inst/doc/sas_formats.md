@@ -169,9 +169,12 @@ SAS 8 leaves these bytes 0.
 | 66   | `0x01`, 0 for VAX, unknown            |
 | 67   | `0x23` if byte 35 is `0x33`, else `0x22` |
 | 68   | byte 36                               |
-| 73   | usually `0x20` Unix, `0x10` Windows   |
+| 73   | `0x20` Unix, `0x10` Windows, see below |
 | 74   | byte 50                               |
 | 75   | byte 51                               |
+
+Byte 73 is `0x21` in the files seen of SAS 9.1 on 64 bit SunOS (`sun4u`). Files of
+SAS 9.1 on 32 bit Linux and files of later releases on SunOS (`sun4v`) have `0x20`.
 
 z/OS files store the strings of the header and the data in EBCDIC.
 
@@ -334,9 +337,9 @@ are skipped.
 With `il` = 8 the signatures starting with `FFFF` are 64 bit integers with the high
 half `FFFFFFFF`. Row size and column size are the bytes `f7 f7 f7 f7` and
 `f6 f6 f6 f6` in either byte order. With `il` = 8 four bytes follow, 0 or in big endian
-files of SAS also `ff ff fb fe`; the writer writes 0. The reader also accepts the
-signature in the high half of a 64 bit integer whose low half is 0, `FFFFFFFF` or
-`FFFFFBFE`.
+files of SAS also `ff ff fb fe`; the writer writes 0. The reader accepts the
+signature in either half of the 64 bit integer: in the low half with a high half of 0
+or `FFFFFFFF`, in the high half with a low half of 0 or `FFFFFBFE`.
 
 A text reference is three 16 bit integers {text block, offset, length}. Blocks
 count from 0 in the order of the text subheaders, the offset is relative to byte `il`
@@ -367,8 +370,10 @@ of the text subheader. A length of 0 means no text.
 Index 3 is 0. Index 14 is 0, in sorted data sets the update cycle.
 
 Feature level: 205 and 230 (older releases and SAS 8), 240 uncompressed, 305
-compressed, 410 format or informat name longer than 8 characters, 651 extended
-observation counter, 685 extended attributes. If several apply, the highest is
+compressed, 410 format or informat name longer than 8 characters, 625 in a file with a
+check constraint (not with unique, not null or key constraints alone, and 240 again
+once the check constraint is deleted), 651 extended observation counter, 685 extended
+attributes. If several apply, the highest is
 stored (651 and 685 both over 410; 651 with 685 was not tested). SAS 9.4 refuses
 files with 0, 1 or 100. The writer writes 240 or 305. SAS writes 32 bit files with
 `OUTREP=` with 651 and flag bit 26, but accepts them without.
@@ -385,6 +390,7 @@ files with 0, 1 or 100. The writer writes 240 or 305. SAS writes 32 bit files wi
 | 20        | seen once, in a file written by PROC MIGRATE              |
 | 21        | set since SAS 9.1, unknown                                |
 | 26        | extended observation counter                              |
+| 27        | seen once, in a file with the release `5.1TK`             |
 
 The writer writes the flags `0x00223011` uncompressed, `0x0022301A` compressed and
 `0x0022303A` (`0x0422303A` with `il` = 4) compressed with an observation index.
@@ -405,7 +411,9 @@ Then at fixed offsets:
 | Offset (il 8 \| 4) | Size    | Content                                                      |
 |--------------------|---------|--------------------------------------------------------------|
 | 440 \| 220         | 4       | page mask XOR 1                                              |
-| 512 \| 264         | 10 il   | five pairs {page, position}, see below                       |
+| 472                | il      | page of the sixth pair, see below. Seen with `il` = 8 only   |
+| 480                | il      | free bytes of that page, see below                           |
+| 512 \| 264         | 12 il   | six pairs {page, position}, see below                        |
 | 672 \| 344         | 6       | text reference: three zeros and the encoding {0, 8, 4}       |
 | 678 \| 350         | 6       | text reference: data set label       |
 | 684 \| 356         | 6       | text reference: presumably the data set type (`TYPE=`), e.g. `LOGISMOD`, 8 blanks by default |
@@ -423,6 +431,13 @@ numbers on the page, for rows of uncompressed files block numbers (the rows of a
 page follow its pointers). In uncompressed files the writer writes as last row the
 last page and its block count. Without rows, compressed or not, the first row is the
 block after the pointers of the last metadata page, and the last row as just given.
+
+The sixth pair is 0 in most files. `PROC APPEND` sets it: the pair then holds the page
+and position of the last row the file had before the latest append, and 472 and 480
+hold the same page and the free bytes this page had at that time. Rows inserted with
+`PROC SQL` leave it 0. It was seen in files of 64 bit Linux only: SAS does not append
+to a file of another data representation (`OUTREP=`), so only a native 32 bit or big
+endian session could set it there. The writer writes 0.
 
 The text references point into the first text block (see [Column text](#bdat_text)),
 with s = 8 if compressed, else 0: {0, 8, 4}, the label {0, 28 + s + p, length} or
@@ -462,8 +477,9 @@ All other bytes are 0 in files of the writer.
 ## Column size {#bdat_colsize}
 
 
-3 `il` bytes: signature, number of columns, number of indexes (19 in a big endian file
-with 3 columns and no index, unknown why).
+3 `il` bytes: signature, number of columns, number of indexes. Big endian files with
+`il` = 8 which SAS wrote through CEDA (`OUTREP=`) have no index, but hold the update
+cycle - 1 there (19, 108 and 117 in the files seen). Files of big endian hosts have 0.
 
 
 ## Column counts {#bdat_counts}
@@ -551,8 +567,9 @@ the next subheader of the same kind. The same holds for attributes.
 | il + 6       | 1    | type, 1 numeric, 2 character                               |
 
 Flags: 1 simple index, 2 part of a composite index, 4 in files of SAS 7, 8 unique
-index, 16 not null or part of the primary key, 512 unknown (numeric columns of width 8
-only), 1024 name of up to 8 bytes, 2048 longer name.
+index, 16 not null or part of the primary key, 512 set by some procedures on numeric
+columns of width 8 (see [Unknown](#bdat_unknown)), 1024 name of up to 8 bytes, 2048
+longer name.
 
 
 ## Column list {#bdat_list}
@@ -834,13 +851,18 @@ has an index in the index file.
 ## Unknown {#bdat_unknown}
 
 
-Constant in all files checked, so the meaning could not be derived: header bytes
-66 and 73, row size 744 \| 416 and 746 \| 418, column list 2 il + 12, row size
-flags 12 and 13. Column attribute flag 512 is set only on numeric columns of width 8,
-for reasons not found. Further bytes of the row size subheader with `il` = 8 (472 -
-511, 592 - 670, 784) are set in a few files with varying values. The column list bytes
-from 2 `il` + 16 to 2 `il` + 21 are not 0 in a good part of the files, with varying
-values; the writer writes 0.
+Constant in all files checked, so the meaning could not be derived: header byte 66
+and, per platform, 73, row size 744 \| 416 and 746 \| 418, column list 2 il + 12, row
+size flags 12 and 13. Column attribute flag 512 is set only on numeric columns of
+width 8. SAS sets it on the numeric columns of an XLSX import, on the columns
+`PROC RANK` and `PROC FREQ` take over from their input and on the mean and standard
+deviation, but not the count, of a `PROC MEANS` or `PROC SUMMARY` output. A data step
+or `PROC SQL` reading such a column keeps the flag. Formats, informats and labels set
+in a data step, `PROC SQL` or `PROC DATASETS` do not set it. What it stands for was
+not found. Three big endian files written through CEDA have the bytes
+`04 00 01 00` or `04 00 02 00` after some positions of the row size subheader. The
+column list bytes from 2 `il` + 16 to 2 `il` + 21 are not 0 in a good part of the
+files, with varying values; the writer writes 0.
 
 Bytes that are 0 in most files may hold leftover memory: SAS leaves stray memory in
 unused bytes, e.g. in text subheaders, page headers and the bytes after the type of

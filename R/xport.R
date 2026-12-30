@@ -7,8 +7,9 @@
 #' @param member number or name of the data set to read, a file can contain more
 #' than one. The names of all of them are returned as attribute `members`.
 #' @param convert_dates if `TRUE` numeric variables with a date, datetime or
-#' time format are converted. Times are returned as `hh:mm:ss`, without
-#' fractions of a second.
+#' time format are converted. Times are returned as text like `hh:mm:ss`,
+#' without fractions of a second, or as an `hms` object if the package hms is
+#' loaded.
 #' @param encoding encoding of the strings. Transport files do not name it. The
 #' default is UTF-8 if all strings are valid UTF-8 and windows-1252 otherwise.
 #' @param recode if `FALSE` strings are returned as stored and written back

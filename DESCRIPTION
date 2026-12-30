@@ -8,7 +8,8 @@ Authors@R: c(
     )
 Maintainer: Jan Marvin Garbuszus <jan.garbuszus@ruhr-uni-bochum.de>
 Description: Reads and writes 'SAS' data sets (sas7bdat), format catalogs
-    (sas7bcat), indexes (sas7bndx) and transport files (XPORT) without 'SAS'.
+    (sas7bcat), indexes (sas7bndx), sequential files of the tape engine
+    (sas7sdat, sas7scat) and transport files (XPORT, CPORT) without 'SAS'.
 License: GPL (>= 2)
 URL: https://github.com/JanMarvin/readsas
 BugReports: https://github.com/JanMarvin/readsas/issues

@@ -1387,26 +1387,32 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   writebin(pkt3, sas, swapit);
   writebin(PLATFORM, sas, swapit);
 
-  // byte 40 and its copy at 64: 4 on Windows
-  pkt1 = windows ? 4 : 1, pkt2 = 0, pkt3 = 0, pkt4 = 0;
-  writebin(pkt1, sas, swapit);
+  // byte 40 and its copy at 64: 1 Unix, 4 Windows
+  int8_t const os_family = windows ? 4 : 1;
+  pkt2 = 0, pkt3 = 0, pkt4 = 0;
+  writebin(os_family, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
   writebin(pkt4, sas, swapit);
 
-  pkt1 = 0, pkt2 = 0, pkt3 = 0, pkt4 = 20;
+  // byte 47 and its copy at 71: a class of multibyte encoding, 20 for UTF-8
+  int8_t const multibyte_class = 20;
+  pkt1 = 0, pkt2 = 0, pkt3 = 0;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
-  writebin(pkt4, sas, swapit);
+  writebin(multibyte_class, sas, swapit);
 
-  // byte 50 and its copy at 74: 2 in files of 32 bit Linux
-  pkt1 = 0, pkt2 = 0, pkt3 = bit32 && !windows && !big_endian ? 2 : 3, pkt4 = 1;
+  // byte 50 and its copy at 74: 3, 2 in files of 32 bit Linux, apparently the
+  // alignment of a double. Byte 51 is 1, unknown
+  int8_t const double_align = bit32 && !windows && !big_endian ? 2 : 3;
+  pkt1 = 0, pkt2 = 0, pkt4 = 1;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
-  writebin(pkt3, sas, swapit);
+  writebin(double_align, sas, swapit);
   writebin(pkt4, sas, swapit);
 
+  // bytes 28 to 31 of the magic number again
   pkt1 = 24, pkt2 = 31, pkt3 = 16, pkt4 = 17;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
@@ -1430,27 +1436,28 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   writebin(pkt3, sas, swapit);
   writebin(PLATFORM, sas, swapit);
 
-  pkt1 = windows ? 4 : 1, pkt2 = 51, pkt3 = 1, pkt4 = 35;
+  // byte 65 is byte 35 again, 66 and 67 are unknown
+  pkt2 = 51, pkt3 = 1, pkt4 = 35;
   if (header_align4) pkt2 = 50, pkt4 = 34;
-  writebin(pkt1, sas, swapit);
+  writebin(os_family, sas, swapit);
   writebin(pkt2, sas, swapit);
   writebin(pkt3, sas, swapit);
   writebin(pkt4, sas, swapit);
 
-  pkt1 = 51, pkt2 = 0, pkt3 = 0, pkt4 = 20;
+  pkt1 = 51, pkt2 = 0, pkt3 = 0;
   if (align4) pkt1 = 34;
   // byte 70: file encoding
   writebin(pkt1, sas, swapit);
   writebin(unk8, sas, swapit);
   writebin(encoding, sas, swapit);
-  writebin(pkt4, sas, swapit);
+  writebin(multibyte_class, sas, swapit);
 
-  // byte 73: 16 on Windows, 0 in 32 bit big endian files
+  // byte 73: 16 on Windows, 0 in 32 bit big endian files, unknown
   pkt1 = 0, pkt2 = windows ? 16 : (big_endian && bit32 ? 0 : 32);
-  pkt3 = bit32 && !windows && !big_endian ? 2 : 3, pkt4 = 1;
+  pkt4 = 1;
   writebin(pkt1, sas, swapit);
   writebin(pkt2, sas, swapit);
-  writebin(pkt3, sas, swapit);
+  writebin(double_align, sas, swapit);
   writebin(pkt4, sas, swapit);
 
   writebin(unk32, sas, swapit);
@@ -1496,7 +1503,10 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       writebin(static_cast<int64_t>(total_pages), sas, swapit);
   }
 
-  writebin(unkdub, sas, swapit);
+  // 1 if a file was written through CEDA, for another platform or encoding
+  int32_t const ceda = 0;
+  writebin(ceda, sas, swapit);
+  writebin(unk32, sas, swapit);
 
   std::string sasrel = "9.0401M7";
   sasrel.resize(8);
@@ -1531,12 +1541,17 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     writebin(stored, sas, false);
   }
 
-  writebin(unkdub, sas, swapit);
+  // 1 in files written by SAS Explorer
+  int32_t const sas_explorer = 0;
+  writebin(unk32, sas, swapit);
+  writebin(sas_explorer, sas, swapit);
   writebin(unkdub, sas, swapit);
 
   // page mask at 320 | 328
   writebin(pageseqnum32, sas, swapit);
-  writebin(unk32, sas, swapit);
+  // 1 in files with integrity constraints
+  int32_t const has_constraints = 0;
+  writebin(has_constraints, sas, swapit);
 
   writebin(thrdts, sas, swapit);
 

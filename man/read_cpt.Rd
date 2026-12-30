@@ -41,8 +41,9 @@ read.cpt(
 \item{file}{path or URL of the file}
 
 \item{convert_dates}{if \code{TRUE} numeric variables with a date, datetime or
-time format are converted. Times are returned as \code{hh:mm:ss}, without
-fractions of a second.}
+time format are converted. Times are returned as text like \code{hh:mm:ss},
+without fractions of a second, or as an \code{hms} object if the package hms is
+loaded.}
 
 \item{recode}{if \code{FALSE} strings are returned as stored and written back
 unchanged by \code{\link[=write_xpt]{write_xpt()}} and \code{\link[=write_sas]{write_sas()}}}
