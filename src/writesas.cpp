@@ -296,6 +296,8 @@ uint32_t password_hash(const std::string& pw) {
 //' @param dateval timestamp
 //' @param indexes list of 0 based column numbers, one entry per index
 //' @param indexnames names of the indexes
+//' @param indexflags 2 unique, 4 nomiss for every index, for declarations of
+//' sequential files
 //' @param indexpath index file to write, if there are indexes
 //' @param sequential write a sequential file
 //' @param windows write a file of 64 bit Windows, or of 32 bit Windows with
@@ -307,7 +309,8 @@ uint32_t password_hash(const std::string& pw) {
 void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
               bool debug, bool bit32, int32_t headersize, int32_t pagesize,
               double dateval, int32_t encoding32, Rcpp::CharacterVector passwords,
-              Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath,
+              Rcpp::List indexes, Rcpp::CharacterVector indexnames, Rcpp::IntegerVector indexflags,
+              const char * indexpath,
               bool sequential, bool windows, bool big_endian, Rcpp::IntegerVector sortkeys) {
 
   put_swapped = big_endian;
@@ -1100,7 +1103,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
     std::vector<std::string> declarations;
     /* index declarations: "#IDX    ", name (32 bytes, nul padded), 40 5, 42 length
-     * of the name, 44 0 (neither unique nor nomiss), 46 number of columns, 48 the
+     * of the name, 44 2 unique, 4 nomiss, 46 number of columns, 48 the
      * columns from 1, then zeros up to a multiple of 4 bytes
      */
     for (size_t i = 0; i < index_columns.size(); ++i) {
@@ -1112,6 +1115,7 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       decl.replace(8, std::min<size_t>(name.size(), 32), name.substr(0, 32));
       put<uint16_t>(decl, 40, 5);
       put<uint16_t>(decl, 42, static_cast<uint16_t>(name.size()));
+      put<uint16_t>(decl, 44, static_cast<uint16_t>(indexflags.at(static_cast<R_xlen_t>(i))));
       put<uint16_t>(decl, 46, static_cast<uint16_t>(index_columns[i].size()));
       for (size_t c = 0; c < index_columns[i].size(); ++c)
         put<uint16_t>(decl, 48 + 2 * c, static_cast<uint16_t>(index_columns[i][c] + 1));

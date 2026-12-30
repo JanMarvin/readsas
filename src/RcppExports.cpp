@@ -146,8 +146,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // writesas
-void writesas(const char * filePath, Rcpp::List dat, uint8_t compress, bool debug, bool bit32, int32_t headersize, int32_t pagesize, double dateval, int32_t encoding32, Rcpp::CharacterVector passwords, Rcpp::List indexes, Rcpp::CharacterVector indexnames, const char * indexpath, bool sequential, bool windows, bool big_endian, Rcpp::IntegerVector sortkeys);
-RcppExport SEXP _readsas_writesas(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP bit32SEXP, SEXP headersizeSEXP, SEXP pagesizeSEXP, SEXP datevalSEXP, SEXP encoding32SEXP, SEXP passwordsSEXP, SEXP indexesSEXP, SEXP indexnamesSEXP, SEXP indexpathSEXP, SEXP sequentialSEXP, SEXP windowsSEXP, SEXP big_endianSEXP, SEXP sortkeysSEXP) {
+void writesas(const char * filePath, Rcpp::List dat, uint8_t compress, bool debug, bool bit32, int32_t headersize, int32_t pagesize, double dateval, int32_t encoding32, Rcpp::CharacterVector passwords, Rcpp::List indexes, Rcpp::CharacterVector indexnames, Rcpp::IntegerVector indexflags, const char * indexpath, bool sequential, bool windows, bool big_endian, Rcpp::IntegerVector sortkeys);
+RcppExport SEXP _readsas_writesas(SEXP filePathSEXP, SEXP datSEXP, SEXP compressSEXP, SEXP debugSEXP, SEXP bit32SEXP, SEXP headersizeSEXP, SEXP pagesizeSEXP, SEXP datevalSEXP, SEXP encoding32SEXP, SEXP passwordsSEXP, SEXP indexesSEXP, SEXP indexnamesSEXP, SEXP indexflagsSEXP, SEXP indexpathSEXP, SEXP sequentialSEXP, SEXP windowsSEXP, SEXP big_endianSEXP, SEXP sortkeysSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const char * >::type filePath(filePathSEXP);
@@ -162,12 +162,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type passwords(passwordsSEXP);
     Rcpp::traits::input_parameter< Rcpp::List >::type indexes(indexesSEXP);
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type indexnames(indexnamesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type indexflags(indexflagsSEXP);
     Rcpp::traits::input_parameter< const char * >::type indexpath(indexpathSEXP);
     Rcpp::traits::input_parameter< bool >::type sequential(sequentialSEXP);
     Rcpp::traits::input_parameter< bool >::type windows(windowsSEXP);
     Rcpp::traits::input_parameter< bool >::type big_endian(big_endianSEXP);
     Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type sortkeys(sortkeysSEXP);
-    writesas(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian, sortkeys);
+    writesas(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexflags, indexpath, sequential, windows, big_endian, sortkeys);
     return R_NilValue;
 END_RCPP
 }
@@ -227,7 +228,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_readsas_readsasndx", (DL_FUNC) &_readsas_readsasndx, 2},
     {"_readsas_readsasndx_rids", (DL_FUNC) &_readsas_readsasndx_rids, 8},
     {"_readsas_password_hash", (DL_FUNC) &_readsas_password_hash, 1},
-    {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 17},
+    {"_readsas_writesas", (DL_FUNC) &_readsas_writesas, 18},
     {"_readsas_writesas7bcat", (DL_FUNC) &_readsas_writesas7bcat, 5},
     {"_readsas_readxpt", (DL_FUNC) &_readsas_readxpt, 6},
     {"_readsas_writexpt", (DL_FUNC) &_readsas_writexpt, 4},

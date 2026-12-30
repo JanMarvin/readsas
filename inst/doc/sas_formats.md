@@ -782,13 +782,16 @@ columns bytes long.
 |-----------------|------------|--------------------------------------------------|
 | il              | 4          | number of the index, from 1                      |
 | 2 il            | 6          | text reference of the name, zeros if simple      |
-| 2 il + 6        | 2          | flags: 0x10 (written by the writer), 0x12 unique, 0x4002 primary key |
+| 2 il + 6        | 2          | flags: 0x10 index, + 2 unique, + 4 `NOMISS`; constraints, see below |
 | 2 il + 10       | 2          | 5 (0 in two files)                               |
 | 2 il + 12       | 2          | number of columns                                |
 | 2 il + 14       | 2 each     | columns, from 1, followed by `il` + 4 zeros      |
 
 The writer writes indexes only into little endian data sets of 64 bit Linux and 64
 bit Windows with rows. No big endian file with an index was seen.
+
+The writer writes 0x10. Indexes of integrity constraints have 0x4002 (primary key
+and unique) or 0x4000 (foreign key).
 
 A simple index has one column and its name is the name of the column. Names of
 composite indexes are in a further text block, in which SAS manages the space:
@@ -1188,8 +1191,8 @@ its column. The flag at 86 of the variable records is that of the
 [column attributes](#bdat_attributes) of data sets: 1 for a simple index, 2 for a part
 of a composite one. SAS 9.4 creates simple and composite indexes from such declarations
 when it copies the data set to a disk library. `PROC COPY` writes the declarations; a
-data step with `INDEX=` into a tape library writes none. The writer writes 0 at 44,
-its indexes are neither unique nor `NOMISS`.
+data step with `INDEX=` into a tape library writes none. The writer writes unique and
+`NOMISS` at 44 as given with the indexes, it does not check the values.
 
 
 ## Catalogs {#scat_file}

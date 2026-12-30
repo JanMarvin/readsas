@@ -153,6 +153,9 @@ they refer to, and both have \code{references} (library and member of the other
 data set), \code{path} (of its library), \code{on_delete} and \code{on_update}. The condition
 of a check is not read.
 
+The attribute \code{indexes} lists the variables of every index, composite indexes
+are named. It has the attributes \code{unique} and \code{nomiss}, one value per index.
+
 Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as \code{catalog} to get factors, see \code{\link[=read_cat]{read_cat()}}.
 }

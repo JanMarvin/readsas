@@ -551,6 +551,7 @@ test_that("sequential files are read", {
   expect_equal(dat$Weight[c(1, 19)], c(112.5, 112))
   indexes <- list("Age")
   names(indexes) <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(1)
   expect_identical(attr(dat, "indexes"), indexes)
 
   sel <- read_sas(fl, select_rows = c(1, 19), select_cols = c("Name", "Weight"))

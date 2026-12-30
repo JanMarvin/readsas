@@ -77,7 +77,10 @@
 #' variables needs a name. The indexes are written into a file next to the data
 #' set, with the extension `.sas7bndx`. Indexes are written for 64 bit Linux and,
 #' with `platform = "windows"`, for 64 bit Windows. SAS does not use the indexes
-#' of the other platform. All are ordinary indexes, neither unique nor `nomiss`.
+#' of the other platform. All indexes of these files are ordinary ones, neither
+#' unique nor `nomiss`. Declarations of sequential files take both properties from
+#' the logical attributes `unique` and `nomiss` of the list, with one value per
+#' index. The values of the variables are not checked against them.
 #' The indexes of a file read with [read_sas()] are written again. An existing
 #' index file of the data set is removed if the new one has no indexes.
 #' @param sequential if `TRUE` a sequential file is written, as SAS writes with
@@ -227,7 +230,9 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   index_wanted <- !missing(indexes)
   if (!index_wanted && from_file) {
     # indexes of the file, as far as their variables are still there
-    indexes <- Filter(function(x) all(x %in% names(dat)), as.list(attr(dat, "indexes")))
+    indexes <- as.list(attr(dat, "indexes"))
+    keep <- vapply(indexes, function(x) all(x %in% names(dat)), NA)
+    indexes <- structure(indexes[keep], unique = attr(indexes, "unique")[keep], nomiss = attr(indexes, "nomiss")[keep])
     unusable <- bit32 || (sequential && windows) || endian == "big" || (!sequential && (NROW(dat) == 0 || !has_ext))
     if (length(indexes) && unusable) {
       warning("indexes are only written into little endian sas7bdat files of 64 bit Linux or Windows with rows")
@@ -246,6 +251,11 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     unknown <- setdiff(unlist(indexes), names(dat))
     if (length(unknown)) stop("indexes refer to unknown columns: ", paste(unknown, collapse = ", "))
     if (anyDuplicated(unname(indexes))) stop("an index is listed twice")
+    for (property in c("unique", "nomiss")) {
+      value <- attr(indexes, property)
+      if (!is.null(value) && (!is.logical(value) || length(value) != length(indexes) || anyNA(value)))
+        stop("the attributes unique and nomiss of indexes need TRUE or FALSE for every index")
+    }
   }
 
   # the sort order, taken from a file read with read_sas() unless given
@@ -372,6 +382,10 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   index_columns <- lapply(unname(indexes), function(x) match(x, names(dat)) - 1L)
   index_names <- names(indexes)
   if (is.null(index_names)) index_names <- character(length(indexes))
+  # 2 unique, 4 nomiss, only declarations of sequential files hold them
+  index_flags <- integer(length(indexes))
+  if (!is.null(attr(indexes, "unique"))) index_flags <- index_flags + 2L * attr(indexes, "unique")
+  if (!is.null(attr(indexes, "nomiss"))) index_flags <- index_flags + 4L * attr(indexes, "nomiss")
 
   # convert from factor
   ff <- vapply(dat, is.factor, logical(1))
@@ -662,7 +676,8 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   writesas(out$target, dat, compress = as.integer(compress), debug = debug, bit32 = bit32,
            headersize = size[1], pagesize = size[2],
            dateval = as_datetime(Sys.time()), encoding32 = encoding, passwords = passwords,
-           indexes = index_columns, indexnames = index_names, indexpath = index_target,
+           indexes = index_columns, indexnames = index_names, indexflags = index_flags,
+           indexpath = index_target,
            sequential = sequential, windows = windows, big_endian = endian == "big", sortkeys = sortkeys)
 
   finish_target(out)

@@ -220,12 +220,36 @@ test_that("indexes, constraints, the collating sequence and extended attributes 
   expect_identical(attr(res, "constraints"), constraints)
   indexes <- list("a", bc = c("b", "c"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- c(TRUE, FALSE)
+  attr(indexes, "nomiss") <- c(FALSE, FALSE)
   expect_identical(attr(res, "indexes"), indexes)
   expect_identical(attr(res, "sortedby")$sortseq, "_UCA_")
   expect_identical(attr(res, "encoding"), "UTF-8")
 
   # only indexes of selected columns are kept, the constraints are kept as they are
   res <- suppressWarnings(read_cpt(fl, select_cols = c("a", "c")))$SET
-  expect_identical(attr(res, "indexes"), indexes[1])
+  expect_identical(attr(res, "indexes"), structure(indexes[1], unique = TRUE, nomiss = FALSE))
   expect_identical(attr(res, "constraints"), constraints)
+})
+
+test_that("unique and nomiss indexes of CPORT files are read, unknown flags warn", {
+  d <- data.frame(a = 1:3, b = 4:6)
+  fl <- tempfile(fileext = ".cpt")
+  on.exit(unlink(fl))
+  write_cpt(d, fl, compress = FALSE, dataset_name = "SET")
+  raw_file <- readBin(fl, "raw", file.size(fl))
+  # a span of an index of one variable with the given flags
+  index <- function(name, flags, variable) {
+    content <- c(as.raw(c(0, 1)), charToRaw(name), raw(31), as.raw(c(0, flags, 0, 0, 0, 1, 0, 5, 0, 0, 0, variable)))
+    head <- sprintf("SPAN CONTROL %-6d%-9d%-9d%-14dL%12d", -2L, 46L, 1L, 46L, 46L)
+    c(charToRaw(formatC(head, width = -80)), content, rep(charToRaw(" "), 80 - 46))
+  }
+  end <- grepRaw("End of Data", raw_file, fixed = TRUE)
+  writeBin(c(raw_file[seq_len(end - 1)], index("a", 0x14, 1), index("b", 0x36, 2),
+             raw_file[end:length(raw_file)]), fl)
+
+  expect_warning(res <- read_cpt(fl)$SET, "unknown flags 54 of an index of the data set SET")
+  indexes <- list("a", "b")
+  names(indexes) <- c("", "")
+  expect_identical(attr(res, "indexes"), structure(indexes, unique = c(FALSE, TRUE), nomiss = c(TRUE, TRUE)))
 })

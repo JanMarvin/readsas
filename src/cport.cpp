@@ -192,6 +192,8 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   // the indexes: their names and the numbers of their variables
   std::vector<std::string> index_names;
   std::vector<std::vector<uint32_t>> index_numbers;
+  // 2 unique, 4 nomiss
+  std::vector<int32_t> index_flags;
 
   for (;;) {
     if (!stream.read(record, 80)) Rcpp::stop("the file is truncated");
@@ -278,6 +280,10 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
         variables.push_back(cport_uint(content, 42 + 4 * static_cast<size_t>(c), 4));
       index_names.push_back(cport_text(content, 2, name_length));
       index_numbers.push_back(variables);
+      uint32_t const flags = cport_uint(content, 34, 2);
+      if (flags & ~0x16u)
+        Rcpp::warning("unknown flags %d of an index of the data set %s", static_cast<int>(flags), member);
+      index_flags.push_back(static_cast<int32_t>(flags & 0x6u));
     } else if (type == -6) {
       extended = true;
     } else if (type == -8) {
@@ -405,6 +411,7 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   out["sortseq"] = xpt_strings({sortseq}, utf8);
   out["index_names"] = xpt_strings(index_names, utf8);
   out["index_columns"] = index_columns;
+  out["index_flags"] = index_flags;
 
   // the actions of a foreign key: 1 restrict, 2 cascade, 4 set null
   std::vector<std::string> const actions = {"", "restrict", "cascade", "", "set null"};

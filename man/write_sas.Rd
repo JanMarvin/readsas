@@ -125,7 +125,10 @@ e.g. \code{list("id", gi = c("grp", "id"))}. A composite index of several
 variables needs a name. The indexes are written into a file next to the data
 set, with the extension \code{.sas7bndx}. Indexes are written for 64 bit Linux and,
 with \code{platform = "windows"}, for 64 bit Windows. SAS does not use the indexes
-of the other platform. All are ordinary indexes, neither unique nor \code{nomiss}.
+of the other platform. All indexes of these files are ordinary ones, neither
+unique nor \code{nomiss}. Declarations of sequential files take both properties from
+the logical attributes \code{unique} and \code{nomiss} of the list, with one value per
+index. The values of the variables are not checked against them.
 The indexes of a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing
 index file of the data set is removed if the new one has no indexes.}
 

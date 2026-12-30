@@ -40,6 +40,9 @@
 #' data set), `path` (of its library), `on_delete` and `on_update`. The condition
 #' of a check is not read.
 #'
+#' The attribute `indexes` lists the variables of every index, composite indexes
+#' are named. It has the attributes `unique` and `nomiss`, one value per index.
+#'
 #' Value labels are not part of a data set, SAS keeps them in a format catalog.
 #' Pass it as `catalog` to get factors, see [read_cat()].
 #'
@@ -232,7 +235,8 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
   in_file <- which(attr(data, "cvec") >= 0)
   indexes <- lapply(declared[by_number], function(x) names(data)[match(x[-1], in_file)])
   names(indexes) <- attr(data, "indexnames")[by_number]
-  attr(data, "indexes") <- attr(data, "indexnames") <- NULL
+  index_flags <- attr(data, "indexflags")[by_number]
+  attr(data, "indexes") <- attr(data, "indexnames") <- attr(data, "indexflags") <- NULL
 
   # key columns of the sort order, also if they are not selected
   sortedby <- attr(data, "sortedby")
@@ -384,8 +388,13 @@ read_sas <- function(file, debug = FALSE, convert_dates = TRUE, recode = TRUE,
 
   if (length(constraints)) attr(data, "constraints") <- constraints
 
-  indexes <- Filter(function(x) all(x %in% names(data)), indexes)
-  if (length(indexes)) attr(data, "indexes") <- indexes
+  keep <- vapply(indexes, function(x) all(x %in% names(data)), NA)
+  indexes <- indexes[keep]
+  if (length(indexes)) {
+    attr(indexes, "unique") <- bitwAnd(index_flags[keep], 2L) > 0
+    attr(indexes, "nomiss") <- bitwAnd(index_flags[keep], 4L) > 0
+    attr(data, "indexes") <- indexes
+  }
 
   created    <- attr(data, "created")
   modified   <- attr(data, "modified")

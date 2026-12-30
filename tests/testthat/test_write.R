@@ -778,6 +778,7 @@ test_that("indexes are written and read back", {
   )
   indexes <- list("id", "grp", gi = c("grp", "id"), "one", "k")
   names(indexes)[names(indexes) != "gi"] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(5)
 
   for (compress in 0:2) {
     write.sas(dat, fil, compress = compress, indexes = indexes)
@@ -802,7 +803,7 @@ test_that("indexes are written and read back", {
   expect_true(file.exists(sub(".sas7bdat", ".sas7bndx", copy, fixed = TRUE)))
   write.sas(got, copy, indexes = NULL)
   expect_null(attr(read.sas(copy), "indexes"))
-  expect_identical(attr(read.sas(fil, select.cols = c("id", "k")), "indexes"), indexes[c(1, 5)])
+  expect_identical(attr(read.sas(fil, select.cols = c("id", "k")), "indexes"), structure(indexes[c(1, 5)], unique = logical(2), nomiss = logical(2)))
 
   expect_error(write.sas(dat, fil, indexes = "nope"), "unknown columns")
   expect_error(write.sas(dat, fil, indexes = list(c("id", "grp"))), "need a name")
@@ -851,6 +852,7 @@ test_that("index names are mapped with rownames", {
   )
   indexes <- list("id", g = c("grp", "id"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(2)
 
   write.sas(dat, fil, indexes = indexes)
   got <- read.sas(fil, rownames = TRUE)
@@ -1191,6 +1193,7 @@ test_that("sequential files are written", {
   expect_equal(got, dat, ignore_attr = TRUE)
   indexes <- list("id", ids = c("id", "s"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(2)
   expect_identical(attr(got, "indexes"), indexes)
 
   # no rows and a single column
@@ -1450,6 +1453,7 @@ test_that("variable records and index declarations of sequential files are laid 
   dat <- data.frame(x = 1:3, y = c("a", "b", "c"), z = 4:6)
   indexes <- list("x", xy = c("x", "y"), xyz = c("x", "y", "z"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(3)
   tmp <- file.path(dir, "declarations.sas7sdat")
   write_sas(dat, tmp, indexes = indexes)
   raw_file <- readBin(tmp, "raw", file.size(tmp))
@@ -1619,6 +1623,7 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   dat <- read_sas(tmp)
   indexes <- list("cyl")
   names(indexes) <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(1)
   expect_identical(attr(dat, "indexes"), indexes)
   expect_equal(read_sas(tmp, where = list(cyl = 4, am = 1))$name, car$name[car$cyl == 4 & car$am == 1])
   attr(dat, "headersize") <- 512L
@@ -1796,4 +1801,63 @@ test_that("the sort order is written", {
   expect_true(attr(read_sas(tmp), "sortedby")$validated)
 
   unlink(c(fl, tmp))
+})
+
+test_that("declarations of sequential files hold unique and nomiss indexes", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  tmp <- file.path(dir, "properties.sas7sdat")
+  d <- data.frame(id = 1:3, g = c("a", "b", "c"), x = c(1, 2, 3))
+  indexes <- list("id", gx = c("g", "x"), "x")
+  names(indexes)[c(1, 3)] <- ""
+  attr(indexes, "unique") <- c(TRUE, TRUE, FALSE)
+  attr(indexes, "nomiss") <- c(FALSE, TRUE, TRUE)
+
+  write_sas(d, tmp, indexes = indexes)
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw("#IDX    ", raw_file, fixed = TRUE, all = TRUE)
+  expect_equal(vapply(at, function(i) readBin(raw_file[i + 44:45], "integer", size = 2), 1L), c(2L, 6L, 4L))
+  res <- read_sas(tmp)
+  expect_identical(attr(res, "indexes"), indexes)
+  # the properties are kept when the file is written again, also without recoding
+  write_sas(res, tmp)
+  expect_identical(attr(read_sas(tmp), "indexes"), indexes)
+  write_sas(read_sas(tmp, recode = FALSE), tmp)
+  expect_identical(attr(read_sas(tmp), "indexes"), indexes)
+  # indexes of columns which were removed are dropped together with their properties
+  res$id <- NULL
+  write_sas(res, tmp)
+  expect_identical(attr(read_sas(tmp), "indexes"),
+                   structure(indexes[2:3], unique = c(TRUE, FALSE), nomiss = c(TRUE, TRUE)))
+
+  raw_file[at[1] + 44] <- as.raw(10)
+  writeBin(raw_file, tmp)
+  expect_warning(read_sas(tmp), "unknown flags 10 of an index declaration")
+  attr(indexes, "unique") <- TRUE
+  expect_error(write_sas(d, tmp, indexes = indexes), "unique and nomiss")
+})
+
+test_that("unique and nomiss are read from the index declarations of data sets", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  tmp <- file.path(dir, "declared.sas7bdat")
+  write_sas(data.frame(id = 1:3), tmp, indexes = list("id"))
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  # a declaration: signature, number, name (6 bytes, zeros), flags
+  declaration <- c(as.raw(c(0xfa, rep(0xff, 7), 1)), raw(13), as.raw(c(0x10, 0)))
+  at <- grepRaw(declaration, raw_file, fixed = TRUE)
+  expect_length(at, 1L)
+  properties <- function(flags) {
+    raw_file[at + 22:23] <- as.raw(flags)
+    writeBin(raw_file, tmp)
+    indexes <- attr(read_sas(tmp), "indexes")
+    c(attr(indexes, "unique"), attr(indexes, "nomiss"))
+  }
+  expect_identical(properties(c(0x10, 0)), c(FALSE, FALSE))
+  expect_identical(properties(c(0x12, 0)), c(TRUE, FALSE))
+  expect_identical(properties(c(0x14, 0)), c(FALSE, TRUE))
+  expect_identical(properties(c(0x02, 0x40)), c(TRUE, FALSE))
+  expect_warning(properties(c(0x30, 0)), "unknown flags 48 of an index declaration")
 })

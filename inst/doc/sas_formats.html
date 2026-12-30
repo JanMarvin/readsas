@@ -2015,8 +2015,8 @@ index first, 3 <code>il</code> + 18 + 2 columns bytes long.</p>
 <tr>
 <td>2 il + 6</td>
 <td>2</td>
-<td>flags: 0x10 (written by the writer), 0x12 unique, 0x4002 primary
-key</td>
+<td>flags: 0x10 index, + 2 unique, + 4 <code>NOMISS</code>; constraints,
+see below</td>
 </tr>
 <tr>
 <td>2 il + 10</td>
@@ -2038,6 +2038,8 @@ key</td>
 <p>The writer writes indexes only into little endian data sets of 64 bit
 Linux and 64 bit Windows with rows. No big endian file with an index was
 seen.</p>
+<p>The writer writes 0x10. Indexes of integrity constraints have 0x4002
+(primary key and unique) or 0x4000 (foreign key).</p>
 <p>A simple index has one column and its name is the name of the column.
 Names of composite indexes are in a further text block, in which SAS
 manages the space: {length, free bytes, used bytes, 0} (16 bit each),
@@ -3083,8 +3085,8 @@ of data sets: 1 for a simple index, 2 for a part of a composite one. SAS
 9.4 creates simple and composite indexes from such declarations when it
 copies the data set to a disk library. <code>PROC COPY</code> writes the
 declarations; a data step with <code>INDEX=</code> into a tape library
-writes none. The writer writes 0 at 44, its indexes are neither unique
-nor <code>NOMISS</code>.</p>
+writes none. The writer writes unique and <code>NOMISS</code> at 44 as
+given with the indexes, it does not check the values.</p>
 <h2 id="scat_file">Catalogs</h2>
 <p>Sequential catalogs (<code>.sas7scat</code>) have the <a
 href="#bcat_file">header of a catalog</a> with byte 15

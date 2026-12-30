@@ -174,8 +174,13 @@ read_cpt <- function(file, convert_dates = TRUE, recode = TRUE,
     indexes <- lapply(set$index_columns, function(x) all_names[x])
     index_names <- if (recode && !is.null(from)) to_utf8(set$index_names, from) else set$index_names
     names(indexes) <- ifelse(lengths(indexes) == 1, "", index_names)
-    indexes <- Filter(function(x) all(x %in% names(data)), indexes)
-    if (length(indexes)) attr(data, "indexes") <- indexes
+    keep <- vapply(indexes, function(x) all(x %in% names(data)), NA)
+    indexes <- indexes[keep]
+    if (length(indexes)) {
+      attr(indexes, "unique") <- bitwAnd(set$index_flags[keep], 2L) > 0
+      attr(indexes, "nomiss") <- bitwAnd(set$index_flags[keep], 4L) > 0
+      attr(data, "indexes") <- indexes
+    }
     # the constraints with the names of their variables, whether selected or not
     constraints <- lapply(set$constraints, function(con) {
       con$columns <- all_names[con$columns]

@@ -733,6 +733,8 @@ Rcpp::List readsas(const char * filePath,
   Rcpp::NumericVector ridrows(rids.size());
   Rcpp::List indexes;
   std::vector<idxofflen> index_ref;
+  // 2 unique, 4 nomiss
+  std::vector<int32_t> index_flags;
   std::vector<uint16_t> page_sc(npages);
   auto keep_row = [&](size_t page_index, size_t pointer) {
     int64_t const row = outrow++;
@@ -1120,6 +1122,12 @@ Rcpp::List readsas(const char * filePath,
       }
       indexes.push_back(declared);
       index_ref.push_back(idxofflen());
+      uint16_t flags = 0;
+      decl.seekg(44);
+      flags = readbin(flags, decl, swapit);
+      if (flags & ~0x6)
+        Rcpp::warning("unknown flags %d of an index declaration", static_cast<int>(flags));
+      index_flags.push_back(flags & 0x6);
       // a simple index has the name of its column
       seq_indexnames.push_back(ncols == 1 ? std::string() : name);
 
@@ -2220,6 +2228,14 @@ Rcpp::List readsas(const char * filePath,
             indexes.push_back(declared);
             index_ref.push_back(name);
 
+            // 0x10 index, 2 unique, 4 nomiss, 0x4000 of an integrity constraint
+            uint16_t flags = 0;
+            sas.seekg(static_cast<std::streamoff>(pagepos + 2 * word + 6), sas.beg);
+            flags = readbin(flags, sas, swapit);
+            if (flags & ~0x4016)
+              Rcpp::warning("unknown flags %d of an index declaration", static_cast<int>(flags));
+            index_flags.push_back(flags & 0x6);
+
             // #nocov start
             if (debug) {
               std::string columns;
@@ -3201,6 +3217,7 @@ Rcpp::List readsas(const char * filePath,
   df.attr("ridrows") = ridrows;
   df.attr("indexes") = indexes;
   df.attr("indexnames") = indexnames;
+  df.attr("indexflags") = index_flags;
   df.attr("sortedby") = sortedby;
   df.attr("sort_descending") = sort_descending;
   df.attr("sort_flags") = static_cast<int>(sort_flags);
