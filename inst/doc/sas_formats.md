@@ -435,7 +435,9 @@ block after the pointers of the last metadata page, and the last row as just giv
 The sixth pair is 0 in most files. `PROC APPEND` sets it: the pair then holds the page
 and position of the last row the file had before the latest append, and 472 and 480
 hold the same page and the free bytes this page had at that time. Rows inserted with
-`PROC SQL` leave it 0. It was seen in files of 64 bit Linux only. The writer writes 0.
+`PROC SQL` leave it 0. It was seen in files of 64 bit Linux only: SAS does not append
+to a file of another data representation (`OUTREP=`), so only a native 32 bit or big
+endian session could set it there. The writer writes 0.
 
 The text references point into the first text block (see [Column text](#bdat_text)),
 with s = 8 if compressed, else 0: {0, 8, 4}, the label {0, 28 + s + p, length} or
