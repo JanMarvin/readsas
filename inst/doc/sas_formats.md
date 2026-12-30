@@ -334,9 +334,9 @@ are skipped.
 With `il` = 8 the signatures starting with `FFFF` are 64 bit integers with the high
 half `FFFFFFFF`. Row size and column size are the bytes `f7 f7 f7 f7` and
 `f6 f6 f6 f6` in either byte order. With `il` = 8 four bytes follow, 0 or in big endian
-files of SAS also `ff ff fb fe`; the writer writes 0. The reader also accepts the
-signature in the high half of a 64 bit integer whose low half is 0, `FFFFFFFF` or
-`FFFFFBFE`.
+files of SAS also `ff ff fb fe`; the writer writes 0. The reader accepts the
+signature in either half of the 64 bit integer: in the low half with a high half of 0
+or `FFFFFFFF`, in the high half with a low half of 0 or `FFFFFBFE`.
 
 A text reference is three 16 bit integers {text block, offset, length}. Blocks
 count from 0 in the order of the text subheaders, the offset is relative to byte `il`
@@ -367,8 +367,10 @@ of the text subheader. A length of 0 means no text.
 Index 3 is 0. Index 14 is 0, in sorted data sets the update cycle.
 
 Feature level: 205 and 230 (older releases and SAS 8), 240 uncompressed, 305
-compressed, 410 format or informat name longer than 8 characters, 651 extended
-observation counter, 685 extended attributes. If several apply, the highest is
+compressed, 410 format or informat name longer than 8 characters, 625 in a file with a
+check constraint (not with unique, not null or key constraints alone, and 240 again
+once the check constraint is deleted), 651 extended observation counter, 685 extended
+attributes. If several apply, the highest is
 stored (651 and 685 both over 410; 651 with 685 was not tested). SAS 9.4 refuses
 files with 0, 1 or 100. The writer writes 240 or 305. SAS writes 32 bit files with
 `OUTREP=` with 651 and flag bit 26, but accepts them without.
@@ -838,7 +840,7 @@ Constant in all files checked, so the meaning could not be derived: header bytes
 66 and 73, row size 744 \| 416 and 746 \| 418, column list 2 il + 12, row size
 flags 12 and 13. Column attribute flag 512 is set only on numeric columns of width 8,
 for reasons not found. Further bytes of the row size subheader with `il` = 8 (472 -
-511, 592 - 670, 784) are set in a few files with varying values. The column list bytes
+511, 592 - 670) are set in a few files with varying values. The column list bytes
 from 2 `il` + 16 to 2 `il` + 21 are not 0 in a good part of the files, with varying
 values; the writer writes 0.
 
