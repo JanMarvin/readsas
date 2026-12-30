@@ -1691,9 +1691,10 @@ Rcpp::List readsas(const char * filePath,
             // positions: page and position on the page of the second subheader, the last
             // metadata subheader, the first row, the last row and the first format. A
             // position is 16 bits, followed by a byte which is 1 for the format of a
-            // compressed file
-            uint64_t positions[10] = {0};
-            for (size_t z = 0; z < 10; ++z) {
+            // compressed file. A sixth one, 0 in most files, appears to be the last row
+            // before rows were appended
+            uint64_t positions[12] = {0};
+            for (size_t z = 0; z < 12; ++z) {
               size_t const at = il == 4 ? 264 + 4 * z : 512 + 8 * z;
               if (z % 2 == 0) {
                 positions[z] = get_il(rowsize, at, il, swapit);
@@ -1775,9 +1776,10 @@ Rcpp::List readsas(const char * filePath,
               Rcpp::Rcout << tfm::format("    %-28s compression %d, procedure %d at %d, label %d at %d\n",
                                          "text lengths", compression_len, proc_len, proc_offset, label_len,
                                          label_offset);
-              const char* const position_names[5] = {"second subheader", "last metadata subheader", "first row",
-                                                     "last row", "first format subheader"};
-              for (size_t z = 0; z < 5; ++z)
+              const char* const position_names[6] = {"second subheader", "last metadata subheader", "first row",
+                                                     "last row", "first format subheader",
+                                                     "last row before an append"};
+              for (size_t z = 0; z < 6; ++z)
                 Rcpp::Rcout << tfm::format("    %-28s page %d, position %d\n", position_names[z],
                                            positions[2 * z], positions[2 * z + 1]);
             }
