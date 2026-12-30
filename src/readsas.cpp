@@ -1351,7 +1351,7 @@ Rcpp::List readsas(const char * filePath,
       data_pos[pg] = sh_end_pos;
 
 
-      std::istringstream page;
+      std::string pagebuf;
       bool haspage = 0;
 
       // from now on, we will seek to every position inside the sas file
@@ -1457,12 +1457,11 @@ Rcpp::List readsas(const char * filePath,
                            potabs[sc].SH_TYPE == 1 && potabs[sc].SH_LEN == rowlength));
 
         if (isrow && !haspage) {
-          std::string pagebuf(static_cast<size_t>(pagesize), '\0');
+          pagebuf.assign(static_cast<size_t>(pagesize), '\0');
           sas.seekg(static_cast<std::streamoff>(pagenumx), sas.beg);
           sas.read(&pagebuf[0], static_cast<std::streamsize>(pagebuf.size()));
           pagebuf.resize(static_cast<size_t>(sas.gcount()));
           sas.clear();
-          page.str(pagebuf);
           haspage = 1;
         }
 
@@ -1474,61 +1473,86 @@ Rcpp::List readsas(const char * filePath,
         }
         // #nocov end
 
-        std::istream& src = isrow ? static_cast<std::istream&>(page) : static_cast<std::istream&>(sas);
-        std::streamoff const srcpos = static_cast<std::streamoff>(isrow ? potabs[sc].SH_OFF : pagepos);
-        src.seekg(srcpos, src.beg);
+        if (!isrow)
+          sas.seekg(static_cast<std::streamoff>(pagepos), sas.beg);
 
         int64_t sas_offset = alignval;
         // rows can be shorter than a signature
         if (! ((potabs[sc].COMPRESSION == 4) ||
             (PAGE_TYPE == -28672) ||
             (isrow && potabs[sc].SH_LEN < static_cast<uint64_t>(alignval)) ) ) {
-          if (u64 == 4) {
-            sas_offset = readbin(sas_offset, src, swapit);
+          if (isrow) {
+            if (potabs[sc].SH_OFF > pagebuf.size() || pagebuf.size() - potabs[sc].SH_OFF < alignval)
+              Rcpp::stop("the file ends unexpectedly");
+            const char* const sig = pagebuf.data() + potabs[sc].SH_OFF;
+            if (u64 == 4) {
+              std::memcpy(&sas_offset, sig, sizeof(sas_offset));
+              if (swapit) sas_offset = swap_endian(sas_offset);
+            } else {
+              int32_t sig32 = 0;
+              std::memcpy(&sig32, sig, sizeof(sig32));
+              sas_offset = swapit ? swap_endian(sig32) : sig32;
+            }
+          } else if (u64 == 4) {
+            sas_offset = readbin(sas_offset, sas, swapit);
           } else {
-            sas_offset = readbin((int32_t)sas_offset, src, swapit);
+            sas_offset = readbin((int32_t)sas_offset, sas, swapit);
           }
         }
 
-        // compressed rows have no signature, formatting one for each of them is slow
-        std::string const sas_hex = potabs[sc].COMPRESSION == 4 ? std::string() : int_to_hex(sas_offset);
-
-
+        // the signature of 4 byte integers is sign extended. Row size and column size
+        // are the same bytes in either byte order, in the low or the high half
         int32_t sas_offset_table = 0;
-        if (sas_hex.compare("f7f7f7f7") == 0 ||
-            sas_hex.compare("fffffffff7f7f7f7") == 0 ||
-            sas_hex.compare("f7f7f7f700000000") == 0 ||
-            sas_hex.compare("f7f7f7f7fffffbfe") == 0 )
-          sas_offset_table = 1;
-        if (sas_hex.compare("fffffc00") == 0 ||
-            sas_hex.compare("fffffffffffffc00") == 0 )
-          sas_offset_table = 2;
-        if (sas_hex.compare("fffffbfe") == 0 ||
-            sas_hex.compare("fffffffffffffbfe") == 0)
-          sas_offset_table = 3;
-        if (sas_hex.compare("f6f6f6f6") == 0 ||
-            sas_hex.compare("fffffffff6f6f6f6") == 0 ||
-            sas_hex.compare("f6f6f6f600000000") == 0 ||
-            sas_hex.compare("f6f6f6f6fffffbfe") == 0 )
-          sas_offset_table = 4;
-        if (sas_hex.compare("fffffffd") == 0 ||
-            sas_hex.compare("fffffffffffffffd") == 0)
-          sas_offset_table = 5;
-        if (sas_hex.compare("ffffffff") == 0 ||
-            sas_hex.compare("ffffffffffffffff") == 0)
-          sas_offset_table = 6;
-        if (sas_hex.compare("fffffffc") == 0 ||
-            sas_hex.compare("fffffffffffffffc") == 0)
-          sas_offset_table = 7;
-        if (sas_hex.compare("fffffffe") == 0 ||
-            sas_hex.compare("fffffffffffffffe") == 0)
-          sas_offset_table = 8;
-        if (sas_hex.compare("fffffffa") == 0 ||
-            sas_hex.compare("fffffffffffffffa") == 0)
-          sas_offset_table = 11;
-        if (sas_hex.compare("fffffffb") == 0 ||
-            sas_hex.compare("fffffffffffffffb") == 0)
-          sas_offset_table = 12;
+        if (potabs[sc].COMPRESSION != 4) {
+          switch (static_cast<uint64_t>(sas_offset)) {
+          case 0x00000000F7F7F7F7ULL:
+          case 0xFFFFFFFFF7F7F7F7ULL:
+          case 0xF7F7F7F700000000ULL:
+          case 0xF7F7F7F7FFFFFBFEULL:
+            sas_offset_table = 1;
+            break;
+          case 0x00000000FFFFFC00ULL:
+          case 0xFFFFFFFFFFFFFC00ULL:
+            sas_offset_table = 2;
+            break;
+          case 0x00000000FFFFFBFEULL:
+          case 0xFFFFFFFFFFFFFBFEULL:
+            sas_offset_table = 3;
+            break;
+          case 0x00000000F6F6F6F6ULL:
+          case 0xFFFFFFFFF6F6F6F6ULL:
+          case 0xF6F6F6F600000000ULL:
+          case 0xF6F6F6F6FFFFFBFEULL:
+            sas_offset_table = 4;
+            break;
+          case 0x00000000FFFFFFFDULL:
+          case 0xFFFFFFFFFFFFFFFDULL:
+            sas_offset_table = 5;
+            break;
+          case 0x00000000FFFFFFFFULL:
+          case 0xFFFFFFFFFFFFFFFFULL:
+            sas_offset_table = 6;
+            break;
+          case 0x00000000FFFFFFFCULL:
+          case 0xFFFFFFFFFFFFFFFCULL:
+            sas_offset_table = 7;
+            break;
+          case 0x00000000FFFFFFFEULL:
+          case 0xFFFFFFFFFFFFFFFEULL:
+            sas_offset_table = 8;
+            break;
+          case 0x00000000FFFFFFFAULL:
+          case 0xFFFFFFFFFFFFFFFAULL:
+            sas_offset_table = 11;
+            break;
+          case 0x00000000FFFFFFFBULL:
+          case 0xFFFFFFFFFFFFFFFBULL:
+            sas_offset_table = 12;
+            break;
+          default:
+            break;
+          }
+        }
 
         // there can be uncompressed rows in the data. metadata of the same length has a known signature
         if (sas_offset_table == 0 && potabs[sc].COMPRESSION == 0 && potabs[sc].SH_TYPE == 1 &&
@@ -1564,7 +1588,7 @@ Rcpp::List readsas(const char * filePath,
               sas_offset_table == 6 ? "column names" : sas_offset_table == 7 ? "column attributes" :
               sas_offset_table == 8 ? "column list" : sas_offset_table == 11 ? "index declaration" :
               sas_offset_table == 12 ? "integrity constraint" :
-              "unknown subheader, signature 0x" + sas_hex;
+              "unknown subheader, signature 0x" + int_to_hex(sas_offset);
             show_page();
             Rcpp::Rcout << tfm::format("  pointer %d at %d, %d bytes, flags %d/%d: %s\n", sc + 1, pagepos,
                                        potabs[sc].SH_LEN, potabs[sc].COMPRESSION, potabs[sc].SH_TYPE, name);
