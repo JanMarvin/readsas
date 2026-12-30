@@ -11,7 +11,9 @@ badge](https://janmarvin.r-universe.dev/badges/readsas)](https://janmarvin.r-uni
 <!-- badges: end -->
 
 R package using Rcpp to read and write SAS files without SAS: data sets
-(`sas7bdat`), format catalogs (`sas7bcat`) and indexes (`sas7bndx`).
+(`sas7bdat`), format catalogs (`sas7bcat`), indexes (`sas7bndx`), the
+sequential files of the tape engine (`sas7sdat`, `sas7scat`) and
+transport files (XPORT and `PROC CPORT`).
 
 - `read_sas()` reads data sets written by SAS on Windows, Linux and Unix
   (32 and 64 bit, both byte orders), uncompressed or compressed
