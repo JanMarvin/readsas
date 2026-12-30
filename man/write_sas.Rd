@@ -61,7 +61,8 @@ write.sas(
 \item{compress}{\code{0} writes an uncompressed file, \code{1} uses run length encoding
 (SAS \code{compress=char}), \code{2} uses Ross data compression (SAS
 \code{compress=binary}). Like SAS, the file is not compressed if the rows are too
-short to benefit from it.}
+short to benefit from it. In a sequential file every row is compressed on its
+own.}
 
 \item{debug}{print debug information}
 
@@ -124,13 +125,16 @@ e.g. \code{list("id", gi = c("grp", "id"))}. A composite index of several
 variables needs a name. The indexes are written into a file next to the data
 set, with the extension \code{.sas7bndx}. Indexes are written for 64 bit Linux and,
 with \code{platform = "windows"}, for 64 bit Windows. SAS does not use the indexes
-of the other platform. All are ordinary indexes, neither unique nor \code{nomiss}.
+of the other platform. All indexes of these files are ordinary ones, neither
+unique nor \code{nomiss}. Declarations of sequential files take both properties from
+the logical attributes \code{unique} and \code{nomiss} of the list, with one value per
+index. The values of the variables are not checked against them.
 The indexes of a file read with \code{\link[=read_sas]{read_sas()}} are written again. An existing
 index file of the data set is removed if the new one has no indexes.}
 
 \item{sequential}{if \code{TRUE} a sequential file is written, as SAS writes with
 its tape engine (\code{V9TAPE}). It is the default for the extension \code{.sas7sdat}.
-Such files are read from the start to the end. They are written uncompressed. They
+Such files are read from the start to the end. They
 are written for 64 bit Linux, with \code{bit32} for 32 bit Linux, and for Windows,
 see \code{platform}. Indexes are not written, only their declarations, and only
 into files of 64 bit Linux: SAS creates the indexes when it copies the data

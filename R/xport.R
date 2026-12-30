@@ -597,6 +597,114 @@ write_transport <- function(dat, filepath, version, varlabels, encoding, formats
       if (length(by) && length(by) <= 127 && !anyNA(by) && !anyDuplicated(by))
         sort_position[by] <- seq_along(by) * ifelse(sorted$descending, -1L, 1L)
     }
+    # the collation rules of a linguistic sort are not known
+    if (version == 0 && isTRUE(sorted$validated) && isTRUE(nzchar(sorted$sortseq)))
+      warning("sort orders with a collating sequence are not written")
+
+    # integrity constraints and indexes of CPORT files
+    constraints <- list()
+    constraint_columns <- list()
+    indexes <- list()
+    index_columns <- list()
+    index_names <- character()
+    index_flags <- integer()
+    # column attributes: 1 simple index, 2 part of a composite index
+    indexed <- integer(k)
+    # 1 no missing values, 2 unique index of this variable alone
+    variable_flags <- integer(k)
+    has_constraints <- has_indexes <- FALSE
+    if (version == 0) {
+      set_names <- toupper(names(sets)[!given_catalogs])
+      has_check <- has_foreign <- FALSE
+      for (con in attr(sets[[m]], "constraints")) {
+        type <- con$type
+        # a foreign key of another data set, which is written with that one
+        if (identical(type, "referential")) next
+        if (identical(type, "check")) {
+          has_check <- TRUE
+          next
+        }
+        codes <- c("unique" = 1L, "not null" = 4L, "primary key" = 8L, "foreign key" = 16L)
+        flags <- c("unique" = 129L, "not null" = 4L, "primary key" = 136L, "foreign key" = 176L)
+        if (!isTRUE(type %in% names(codes))) stop("unknown type of integrity constraint: ", type)
+        columns <- match(con$columns, names(d))
+        if (anyNA(columns)) next
+        if (!length(columns) || (type == "not null" && length(columns) != 1))
+          stop("invalid columns of the integrity constraint ", con$name)
+        flags <- flags[[type]]
+        if (!is.null(con$msgtype)) {
+          if (!identical(con$msgtype, "user")) stop("msgtype of an integrity constraint must be \"user\"")
+          flags <- flags + 4096L
+        }
+        has_constraints <- TRUE
+        if (type %in% c("not null", "primary key")) variable_flags[columns] <- bitwOr(variable_flags[columns], 1L)
+        if (type != "not null") {
+          # these constraints have an index, which has no span of its own
+          has_indexes <- TRUE
+          indexed[columns] <- bitwOr(indexed[columns], if (length(columns) > 1) 2L else 1L)
+          constraint_columns <- c(constraint_columns, list(con$columns))
+          if (type != "foreign key" && length(columns) == 1) variable_flags[columns] <- bitwOr(variable_flags[columns], 2L)
+        }
+        message <- if (is.null(con$message)) "" else con$message
+        strings <- to_sas_encoding(c(con$name, message), to)
+        if (length(strings) != 2 || anyNA(strings) || !nzchar(strings[1]) || nchar(strings[1], "bytes") > 32)
+          stop("integrity constraints need a name of up to 32 bytes and a message which can be represented in ", to)
+        prepared <- list(type = codes[[type]], flags = flags, name = strings[1], message = strings[2],
+                         columns = columns, on_delete = 0L, on_update = 0L, key = "", libref = "", member = "")
+        if (type == "foreign key") {
+          references <- strsplit(to_sas_encoding(as.character(con$references), to), ".", fixed = TRUE)
+          actions <- c("restrict" = 1L, "cascade" = 2L, "set null" = 4L)
+          key <- to_sas_encoding(as.character(con$key), to)
+          if (length(references) != 1 || length(references[[1]]) != 2 || length(key) != 1 ||
+                !isTRUE(con$on_delete %in% names(actions)) || !isTRUE(con$on_update %in% names(actions)) ||
+                any(nchar(c(key, references[[1]]), "bytes") > c(32, 8, 32)))
+            stop("invalid foreign key: ", con$name)
+          # as SAS, which writes them only into files of a whole library
+          if (!toupper(strsplit(con$references, ".", fixed = TRUE)[[1]][2]) %in% set_names) {
+            has_foreign <- TRUE
+            next
+          }
+          prepared$on_delete <- actions[[con$on_delete]]
+          prepared$on_update <- actions[[con$on_update]]
+          prepared$key <- key
+          prepared$libref <- references[[1]][1]
+          prepared$member <- references[[1]][2]
+        }
+        constraints <- c(constraints, list(prepared))
+      }
+      if (has_check) warning("check constraints are not written")
+      if (has_foreign) warning("foreign keys are only written together with the data set they refer to")
+
+      indexes <- as.list(attr(sets[[m]], "indexes"))
+      for (property in c("unique", "nomiss")) {
+        value <- attr(indexes, property)
+        if (!is.null(value) && (!is.logical(value) || length(value) != length(indexes) || anyNA(value)))
+          stop("the attributes unique and nomiss of indexes need TRUE or FALSE for every index")
+      }
+      given_names <- names(indexes)
+      if (is.null(given_names)) given_names <- character(length(indexes))
+      for (i in seq_along(indexes)) {
+        variables <- indexes[[i]]
+        if (!is.character(variables) || !length(variables) || anyDuplicated(variables))
+          stop("indexes must be a list of variable names")
+        columns <- match(variables, names(d))
+        if (anyNA(columns) || any(vapply(constraint_columns, identical, NA, variables))) next
+        index_name <- to_sas_encoding(if (length(columns) == 1) variables else given_names[i], to)
+        if (is.na(index_name) || !nzchar(index_name) || nchar(index_name, "bytes") > 32)
+          stop("composite indexes need a name of up to 32 bytes")
+        unique_index <- isTRUE(attr(indexes, "unique")[i])
+        nomiss_index <- isTRUE(attr(indexes, "nomiss")[i])
+        index_columns <- c(index_columns, list(columns))
+        index_names <- c(index_names, index_name)
+        index_flags <- c(index_flags, 16L + 2L * unique_index + 4L * nomiss_index)
+        has_indexes <- TRUE
+        indexed[columns] <- bitwOr(indexed[columns], if (length(columns) > 1) 2L else 1L)
+        if (length(columns) == 1) variable_flags[columns] <- bitwOr(variable_flags[columns], 2L * unique_index + nomiss_index)
+      }
+      # SAS marks a data set with a foreign key, also if it is not written
+      has_constraints <- has_constraints || has_foreign
+      has_indexes <- has_indexes || has_foreign
+    }
 
     members[[m]] <- list(
       sort = sort_position, nodupkey = isTRUE(sorted$nodupkey), noduprecs = isTRUE(sorted$noduprecs), name = member_name, label = label_set, type = set_type, justify = as.integer(justify), rows = n, data = values, missing = kinds,
@@ -604,7 +712,10 @@ write_transport <- function(dat, filepath, version, varlabels, encoding, formats
       format = parts$format$name, format_full = parts$format$full,
       format_width = parts$format$width, format_decimals = parts$format$decimals,
       informat = parts$informat$name, informat_full = parts$informat$full,
-      informat_width = parts$informat$width, informat_decimals = parts$informat$decimals
+      informat_width = parts$informat$width, informat_decimals = parts$informat$decimals,
+      indexed = indexed, variable_flags = variable_flags, has_indexes = has_indexes,
+      has_constraints = has_constraints, constraints = constraints, index_columns = index_columns,
+      index_names = index_names, index_flags = index_flags
     )
   }
 

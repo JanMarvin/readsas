@@ -551,6 +551,7 @@ test_that("sequential files are read", {
   expect_equal(dat$Weight[c(1, 19)], c(112.5, 112))
   indexes <- list("Age")
   names(indexes) <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(1)
   expect_identical(attr(dat, "indexes"), indexes)
 
   sel <- read_sas(fl, select_rows = c(1, 19), select_cols = c("Name", "Weight"))
@@ -803,9 +804,18 @@ test_that("integrity constraints are read", {
   # also of columns not selected
   expect_identical(attr(read_sas(fl, select_cols = "y"), "constraints"), got)
 
-  # an unknown type is ignored, the type of the check at 28 of its subheader
+  # the type of the check at 28 of its subheader: 0x400 is added for a message with
+  # MSGTYPE=USER
   raw <- readBin(fl, "raw", file.size(fl))
   at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0x14)), raw, fixed = TRUE)
+  raw[at + 29] <- as.raw(0x04)
+  writeBin(raw, fl)
+  expected <- got
+  expected[[4]] <- c(got[[4]], msgtype = "user")
+  expect_identical(attr(read_sas(fl), "constraints"), expected)
+
+  # an unknown type is ignored
+  raw[at + 29] <- as.raw(0)
   raw[at + 28] <- as.raw(0x40)
   writeBin(raw, fl)
   expect_warning(got <- attr(read_sas(fl), "constraints"), "unknown type 64 of an integrity constraint")
@@ -829,9 +839,15 @@ test_that("integrity constraints are read", {
                    list(name = "fk", type = "foreign key", columns = "a", key = "pk",
                         references = "IC.C_PARENT", on_delete = "set null", on_update = "restrict"))
 
-  # an unknown action, on delete at 40 of the subheader of the foreign key
+  # the actions of the foreign key, on delete at 40 and on update at 42 of its
+  # subheader: 2 is cascade
   raw <- readBin(fl4, "raw", file.size(fl4))
   at <- grepRaw(as.raw(c(0xfb, rep(0xff, 7), 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8)), raw, fixed = TRUE)
+  raw[at + 42] <- as.raw(2)
+  writeBin(raw, fl4)
+  expect_identical(attr(read_sas(fl4), "constraints")[[1]]$on_update, "cascade")
+
+  # an unknown action
   raw[at + 40] <- as.raw(9)
   writeBin(raw, fl4)
   expect_warning(got <- attr(read_sas(fl4), "constraints")[[1]], "unknown action 9 of the integrity constraint fk")

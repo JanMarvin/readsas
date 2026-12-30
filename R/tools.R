@@ -266,14 +266,18 @@ stored_strings <- function(x, encoding, same) {
     x[] <- lapply(x, stored_strings, encoding, same)
     names(x) <- stored_strings(names(x), encoding, same)
     for (name in c("labels", "formats", "informats", "varnames", "dataset", "dataset_label", "filetype",
-                   "sortedby", "indexes")) {
+                   "sortedby", "indexes", "constraints")) {
       if (!is.null(attr(x, name))) attr(x, name) <- stored_strings(attr(x, name), encoding, same)
     }
     if (!is.null(attr(x, "missing")))
       names(attr(x, "missing")) <- stored_strings(names(attr(x, "missing")), encoding, same)
     return(x)
   }
-  if (is.list(x)) return(lapply(x, stored_strings, encoding, same))
+  if (is.list(x)) {
+    # keeps the attributes of the list, as unique and nomiss of indexes
+    x[] <- lapply(x, stored_strings, encoding, same)
+    return(x)
+  }
   if (is.factor(x)) levels(x) <- stored_strings(levels(x), encoding, same)
   if (!is.character(x)) return(x)
   stored <- Encoding(x) == "unknown" & !is.na(x)

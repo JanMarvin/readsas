@@ -82,8 +82,13 @@ where a published format is wanted.
 \details{
 \code{dat} is a data frame, a catalog as returned by \code{\link[=read_cat]{read_cat()}} or a
 named list of both. Of catalogs only value formats are written. Names are
-limited to 32 bytes, labels to 256 and strings to 32767. Indexes are not
-written.
+limited to 32 bytes, labels to 256 and strings to 32767.
+
+Indexes and integrity constraints are taken from the attributes \code{indexes},
+with \code{unique} and \code{nomiss}, and \code{constraints} as \code{\link[=read_cpt]{read_cpt()}} returns them.
+Not written are check constraints, whose compiled condition is not known, and
+sort orders with a collating sequence. As SAS does, foreign keys are only
+written if the data set they refer to is part of the file.
 }
 \examples{
 fl <- tempfile(fileext = ".cpt")

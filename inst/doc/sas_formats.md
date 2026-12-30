@@ -782,13 +782,16 @@ columns bytes long.
 |-----------------|------------|--------------------------------------------------|
 | il              | 4          | number of the index, from 1                      |
 | 2 il            | 6          | text reference of the name, zeros if simple      |
-| 2 il + 6        | 2          | flags: 0x10 (written by the writer), 0x12 unique, 0x4002 primary key |
+| 2 il + 6        | 2          | flags: 0x10 index, + 2 unique, + 4 `NOMISS`; constraints, see below |
 | 2 il + 10       | 2          | 5 (0 in two files)                               |
 | 2 il + 12       | 2          | number of columns                                |
 | 2 il + 14       | 2 each     | columns, from 1, followed by `il` + 4 zeros      |
 
 The writer writes indexes only into little endian data sets of 64 bit Linux and 64
 bit Windows with rows. No big endian file with an index was seen.
+
+The writer writes 0x10. Indexes of integrity constraints have 0x4002 (primary key
+and unique) or 0x4000 (foreign key).
 
 A simple index has one column and its name is the name of the column. Names of
 composite indexes are in a further text block, in which SAS manages the space:
@@ -822,7 +825,7 @@ further text block, like the names of [composite indexes](#bdat_indexdecl).
 | il        | il   | number of columns of the index, 0 for not null and check              |
 | 2 il      | 6    | text reference of the name                                            |
 | 2 il + 6  | 6    | text reference of the message, zeros without one                      |
-| 2 il + 12 | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key |
+| 2 il + 12 | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key; + 0x400 if the message replaces that of SAS (`MSGTYPE=USER`) |
 | 2 il + 14 | 2    | length of the data (not the size of the data of a foreign key)        |
 | 3 il + 16 |      | data                                                                  |
 
@@ -838,7 +841,7 @@ library, member and path of the library of the other data set, 6 bytes
 clause (232 bytes for `y > 0`) not decoded. A foreign key has on delete and on update at
 40, text references of the primary key, library, member and path of the library of the
 data set referred to at 44, then 6 zeros and the columns at 74. The actions are 1
-restrict and 4 set null.
+restrict, 2 cascade and 4 set null.
 
 The byte at L - 14 of the row size has a bit per kind of constraint present: 1
 unique, 2 check, 4 not null, 8 primary key, 16 foreign key, and 32 if a foreign key
@@ -1160,7 +1163,9 @@ Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows
 a compressed file a row is stored [compressed](#bdat_compression) if that makes it
 shorter, with run length encoding for `CHAR` and `YES` and with Ross data compression
 for `BINARY`. Its length word has the stored length; a record of the full row length
-holds the row as it is. The writer does not compress sequential files.
+holds the row as it is. In the `BINARY` files seen, with rows of 33 to 56 bytes, SAS
+kept every row as it is whose compressed form needs more than one control mask. The
+writer stores `CHAR` or `BINARY` and compresses every row that gets shorter.
 
 
 ## Index declarations {#sdat_index}
@@ -1186,8 +1191,8 @@ its column. The flag at 86 of the variable records is that of the
 [column attributes](#bdat_attributes) of data sets: 1 for a simple index, 2 for a part
 of a composite one. SAS 9.4 creates simple and composite indexes from such declarations
 when it copies the data set to a disk library. `PROC COPY` writes the declarations; a
-data step with `INDEX=` into a tape library writes none. The writer writes 0 at 44,
-its indexes are neither unique nor `NOMISS`.
+data step with `INDEX=` into a tape library writes none. The writer writes unique and
+`NOMISS` at 44 as given with the indexes, it does not check the values.
 
 
 ## Catalogs {#scat_file}
@@ -1957,7 +1962,7 @@ release (8) and at byte 29 the SAS release. For each data set follow
 
 | Bytes | First record |
 |---|---|
-| 0-3 | `D901` |
+| 0-3 | `D901`, `T904` if the data set has extended attributes |
 | 4-11 | libref |
 | 12-43 | name |
 | 44-50 | `VC` and the number of variables |
@@ -1965,10 +1970,14 @@ release (8) and at byte 29 the SAS release. For each data set follow
 | 65-78 | `RL` and the length of a row |
 
 and a second record with the data set type (bytes 0-7), `I` at byte 8 if there
-are indexes, the length of the label (17-19), `NO` or the compression of the data
-set (20-27) and the name of the encoding (64-71), e.g. `utf8`, `wlt1` or
-`zeuc`. Two blank records follow, then the label, if there is one, and spans up
-to the record `End of Data`.
+are indexes, `S` at byte 9, `C` at byte 10 if there are integrity constraints, the
+length of the label (17-19), `NO` or the compression of the data set (20-27) and
+the name of the encoding (64-67), e.g. `utf8`, `wlt1` or `zeuc`, followed by `X`
+in a data set with extended attributes. Two blank records follow, the first of
+them holds three numbers in a data set with extended attributes. Then come the
+label, if there is one, and spans up to the record `End of Data`. A data set in
+another encoding than that of the session was stored in the encoding of the
+session.
 
 ## Spans {#cport_spans}
 
@@ -1984,7 +1993,8 @@ content follows, padded with blanks.
 | -2 | one index |
 | -3 | sort order |
 | 0 | one row |
-| -8 | integrity constraints |
+| -6 | one extended attribute |
+| -8 | one integrity constraint |
 
 A variable starts with `NAME`:
 
@@ -1992,12 +2002,13 @@ A variable starts with `NAME`:
 |---|---|---|
 | 20 | 2 + 2 | format width and decimals |
 | 24 | 2 + 2 | informat width and decimals |
-| 38 | 2 | `0x01C0`, `0x0180` for names longer than 8 bytes, `0x0002` added for indexed variables |
+| 38 | 2 | `0x01C0`, `0x0180` for names longer than 8 bytes; `0x0001` added without missing values, `0x0002` with a unique index |
 | 40 | 4 | position in the row |
 | 44 | 4 + 4 | length, twice |
 | 52 | 2 + 2 | length of name and label |
 | 56 | 1 | 1 numeric, 2 character |
 | 57 | 1 | position in the sort order, `0x80` added if descending |
+| 58 | 1 | 1 simple index, 2 part of a composite index |
 | 71 | 1 | 2 |
 | 72 | | name and label |
 
@@ -2006,10 +2017,45 @@ bytes, 2 bytes with the type or 0, the format name and the informat name, each
 after its length (2), and 6 bytes of no meaning. Format names of character
 variables start with `$`.
 
+`0x0001` is set for the variables of not null and primary key constraints and of a
+simple `NOMISS` index, `0x0002` for a variable which alone has a unique index or
+constraint. Byte 58 counts the indexes of constraints as well, as the
+[column attributes](#bdat_attributes) do. The variables of a composite `NOMISS`
+index have neither.
+
 The sort order is 20 zero bytes (18 in some files) if the data set is not
-sorted. Otherwise it holds the collating sequence (8 bytes, blank), `0x00020002`
-(`0x80` added for `nodupkey`, `0x40` for `noduprecs`), the number of keys (4), for each key the number of the variable, negative if
-descending (4), and 4 zero bytes.
+sorted. Otherwise it holds the collating sequence (8 bytes, blank by default),
+`0x00020002` (`0x80` added for `nodupkey`, `0x40` for `noduprecs`), the number of
+keys (4), for each key the number of the variable, negative if descending (4), and
+4 zero bytes. After a linguistic sort the collating sequence is `_UCA_` and a
+length (4) and as many bytes with the collation rules follow.
+
+An index is the length of its name (2), the name (32 bytes, the bytes behind the
+name have no meaning), flags (2: `0x10`, + 2 unique, + 4 `NOMISS`), the
+number of variables (4), 5 (2) and the numbers of the variables (4 each). A simple
+index has the name of its variable. Indexes which belong to integrity constraints
+have no span.
+
+An extended attribute is `0x0940` for one of the data set or `0x0540` for one of
+a variable, 2 zero bytes, the lengths of its name and value (4 each), name and
+value, and for a variable the length of its name (4) and the name, which may
+differ in case from that of the variable. Only character values were seen.
+
+An integrity constraint starts with its type (4: 1 unique, 2 check, 4 not null, 8
+primary key, 16 foreign key), the length of its name (2) and the name, followed
+by the number of variables (4), flags (4: `0x81` unique, `0x02` check, `0x04` not
+null, `0x88` primary key, `0xb0` foreign key, `0x1000` added for `MSGTYPE=USER`)
+and the numbers of the variables (4 each). A check has no variables: the length
+of a compiled `WHERE` clause (4) and the clause follow. A foreign key continues
+with on delete and on update (4 each: 1 restrict, 2 cascade, 4 set null), 2 zero
+bytes, the length (2) and name (32) of the primary key, the libref (8), the
+length (2) and name (32) of the data set referred to and `DATA` with 4 blanks.
+SAS imports a foreign key into the library of the import, whatever the libref. A
+message follows as `DE AD BE EF`, its length (4) and the text with a blank behind
+it; a constraint without a message has none of them. 32 bytes of no meaning end
+the span, 24 that of a foreign key. A foreign key is only part of a file of a whole
+library, and a primary key does not name the foreign keys which refer to it. The
+second record of the data set has `I` and `C` also if the foreign key is left out.
 
 SAS puts numeric variables first in a row and pads rows with numbers to a
 multiple of 8 bytes.

@@ -111,6 +111,7 @@ struct integrity {
   idxofflen name, message, key, lib, member, path;
   std::vector<uint16_t> cols;
   uint16_t on_delete = 0, on_update = 0;
+  bool user_message = false;
 };
 
 

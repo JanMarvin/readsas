@@ -69,6 +69,8 @@ password_hash <- function(pw) {
 #' @param dateval timestamp
 #' @param indexes list of 0 based column numbers, one entry per index
 #' @param indexnames names of the indexes
+#' @param indexflags 2 unique, 4 nomiss for every index, for declarations of
+#' sequential files
 #' @param indexpath index file to write, if there are indexes
 #' @param sequential write a sequential file
 #' @param windows write a file of 64 bit Windows, or of 32 bit Windows with
@@ -76,8 +78,8 @@ password_hash <- function(pw) {
 #' @param big_endian write a big endian file
 #' @keywords internal
 #' @noRd
-writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian, sortkeys) {
-    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexpath, sequential, windows, big_endian, sortkeys))
+writesas <- function(filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexflags, indexpath, sequential, windows, big_endian, sortkeys) {
+    invisible(.Call(`_readsas_writesas`, filePath, dat, compress, debug, bit32, headersize, pagesize, dateval, encoding32, passwords, indexes, indexnames, indexflags, indexpath, sequential, windows, big_endian, sortkeys))
 }
 
 writesas7bcat <- function(formats, platform, created, sequential, member) {

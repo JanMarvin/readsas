@@ -1,6 +1,7 @@
 #include <Rcpp.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -117,6 +118,11 @@ static std::string cport_text(const std::string &buf, size_t pos, size_t len) {
   return out;
 }
 
+static std::string cport_bytes(const std::string &buf, size_t pos, size_t len) {
+  if (pos > buf.size() || len > buf.size() - pos) Rcpp::stop("invalid record in the file");
+  return buf.substr(pos, len);
+}
+
 // the number at the start of a field of a header record
 static int64_t cport_number(const std::string &buf, size_t pos, size_t len) {
   int64_t value = -1;
@@ -143,10 +149,18 @@ static bool cport_span(CportStream &stream, const std::string &record, int &type
 struct CportVariable {
   std::string name, label, format, informat;
   int type = 0, width = 0, fwidth = 0, fdecimals = 0, iwidth = 0, idecimals = 0, sort = 0;
+  uint32_t number = 0;
   size_t offset = 0;
 };
 
-// one data set, header is its first record
+struct CportConstraint {
+  std::string name, message, key, references;
+  uint32_t type = 0, flags = 0, on_delete = 0, on_update = 0;
+  std::vector<uint32_t> variables;
+};
+
+// one data set, header is its first record: D901, or T904 if the data set has
+// extended attributes. Then a record follows in place of the first blank one
 static Rcpp::List cport_data(CportStream &stream, const std::string &header, bool convert) {
 
   std::string const member = cport_text(header, 12, 32);
@@ -177,9 +191,17 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   std::vector<double *> numbers(nvar, nullptr);
   std::vector<int *> missing(nvar, nullptr);
   bool allocated = false, utf8 = true, unknown = false, unknown_span = false, unknown_sort = false;
-  bool constraints = false, nodupkey = false, noduprecs = false;
+  bool unknown_constraint = false, nodupkey = false, noduprecs = false, unknown_attribute = false;
+  std::vector<CportConstraint> constraints;
+  // the extended attributes and the variables they belong to, "" for the data set
+  std::vector<std::string> attribute_names, attribute_values, attribute_variables;
   int64_t done = 0;
-  std::string record, content, buffer;
+  std::string record, content, buffer, sortseq;
+  // the indexes: their names and the numbers of their variables
+  std::vector<std::string> index_names;
+  std::vector<std::vector<uint32_t>> index_numbers;
+  // 2 unique, 4 nomiss
+  std::vector<int32_t> index_flags;
 
   for (;;) {
     if (!stream.read(record, 80)) Rcpp::stop("the file is truncated");
@@ -203,6 +225,7 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
       v.sort = static_cast<int>(sort & 0x7F) * ((sort & 0x80) ? -1 : 1);
       v.name = cport_text(content, 72, name_length);
       v.label = cport_text(content, 72 + name_length, label_bytes);
+      v.number = cport_uint(content, 72 + name_length + label_bytes, 4);
       // behind the number of the variable, its width and its type follow
       size_t pos = 72 + name_length + label_bytes + 32;
       size_t const format_length = cport_uint(content, pos, 2);
@@ -248,14 +271,89 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
     } else if (type == -3) {
       // blanks or the collating sequence, flags and the sort keys, 0x80 is nodupkey, 0x40 noduprecs
       if (content.size() >= 24) {
+        sortseq = cport_text(content, 0, 8);
         uint32_t const flags = cport_uint(content, 8, 4);
         nodupkey = (flags & 0x80) != 0;
         noduprecs = (flags & 0x40) != 0;
         if ((flags & ~0xC0u) != 0x00020002) unknown_sort = true;
       }
+    } else if (type == -2) {
+      // an index: length of the name (2), name (32), flags (2), number of variables
+      // (4), 5 (2), the numbers of the variables (4 each)
+      size_t const name_length = cport_uint(content, 0, 2);
+      uint32_t const count = cport_uint(content, 36, 4);
+      if (name_length > 32 || count > nvar) Rcpp::stop("invalid index of the data set %s", member);
+      std::vector<uint32_t> variables;
+      for (uint32_t c = 0; c < count; ++c)
+        variables.push_back(cport_uint(content, 42 + 4 * static_cast<size_t>(c), 4));
+      index_names.push_back(cport_text(content, 2, name_length));
+      index_numbers.push_back(variables);
+      uint32_t const flags = cport_uint(content, 34, 2);
+      if (flags & ~0x16u)
+        Rcpp::warning("unknown flags %d of an index of the data set %s", static_cast<int>(flags), member);
+      index_flags.push_back(static_cast<int32_t>(flags & 0x6u));
+    } else if (type == -6) {
+      // an extended attribute: 0x0940 of the data set or 0x0540 of a variable, 2 zero
+      // bytes, lengths of name and value (4 each), name, value and for a variable the
+      // length of its name (4) and the name. Only character values were seen
+      uint32_t const flags = cport_uint(content, 0, 4);
+      if (flags != 0x09400000u && flags != 0x05400000u) {
+        unknown_attribute = true;
+        continue;
+      }
+      size_t const name_length = cport_uint(content, 4, 4);
+      size_t const value_length = cport_uint(content, 8, 4);
+      std::string const name = cport_bytes(content, 12, name_length);
+      std::string const value = cport_bytes(content, 12 + name_length, value_length);
+      std::string variable;
+      if (flags == 0x05400000u) {
+        size_t const pos = 12 + name_length + value_length;
+        variable = cport_bytes(content, pos + 4, cport_uint(content, pos, 4));
+        if (variable.empty()) Rcpp::stop("invalid extended attribute of the data set %s", member);
+      }
+      attribute_names.push_back(name);
+      attribute_values.push_back(value);
+      attribute_variables.push_back(variable);
     } else if (type == -8) {
-      constraints = true;
-    } else if (type != -2 && type != -7) {
+      // an integrity constraint: type (4), length of the name (2), name, number of
+      // variables (4), flags (4), the numbers of the variables (4 each). A check has
+      // a compiled where clause behind its length (4). A foreign key has on delete
+      // and on update (4 each), 2 bytes, length (2) and name (32) of the primary key,
+      // the libref (8), length (2) and name (32) of the data set referred to and its
+      // type (8). A message follows 0xDEADBEEF and its length (4)
+      CportConstraint ic;
+      ic.type = cport_uint(content, 0, 4);
+      size_t const name_length = cport_uint(content, 4, 2);
+      ic.name = cport_text(content, 6, name_length);
+      size_t pos = 6 + name_length;
+      uint32_t const count = cport_uint(content, pos, 4);
+      if (count > nvar) Rcpp::stop("invalid integrity constraint of the data set %s", member);
+      // 0x81 unique, 0x02 check, 0x04 not null, 0x88 primary key, 0xb0 foreign key,
+      // 0x1000 is added for MSGTYPE=USER
+      ic.flags = cport_uint(content, pos + 4, 4);
+      if (ic.flags & ~0x10BFu)
+        Rcpp::warning("unknown flags %d of the integrity constraint %s", static_cast<int>(ic.flags), ic.name);
+      pos += 8;
+      for (uint32_t c = 0; c < count; ++c)
+        ic.variables.push_back(cport_uint(content, pos + 4 * static_cast<size_t>(c), 4));
+      pos += 4 * static_cast<size_t>(count);
+      if (ic.type == 2) {
+        pos += 4 + static_cast<size_t>(cport_uint(content, pos, 4));
+      } else if (ic.type == 16) {
+        ic.on_delete = cport_uint(content, pos, 4);
+        ic.on_update = cport_uint(content, pos + 4, 4);
+        ic.key = cport_text(content, pos + 12, cport_uint(content, pos + 10, 2));
+        ic.references = cport_text(content, pos + 44, 8) + "." +
+          cport_text(content, pos + 54, cport_uint(content, pos + 52, 2));
+        pos += 94;
+      }
+      if (pos + 8 <= content.size() && cport_uint(content, pos, 4) == 0xDEADBEEF)
+        ic.message = cport_text(content, pos + 8, cport_uint(content, pos + 4, 4));
+      if (ic.type == 1 || ic.type == 2 || ic.type == 4 || ic.type == 8 || ic.type == 16)
+        constraints.push_back(ic);
+      else
+        unknown_constraint = true;
+    } else if (type != -7) {
       unknown_span = true;
     }
   }
@@ -275,7 +373,39 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   if (unknown) Rcpp::warning("the file contains unknown kinds of missing values, they are read as NA");
   if (unknown_span) Rcpp::warning("%s contains unknown parts, which are not read", member);
   if (unknown_sort) Rcpp::warning("%s has an unknown kind of sort order", member);
-  if (constraints) Rcpp::warning("integrity constraints of %s are not read", member);
+  if (unknown_constraint) Rcpp::warning("%s has an unknown kind of integrity constraint, it is not read", member);
+  if (unknown_attribute)
+    Rcpp::warning("%s has an unknown kind of extended attribute, it is not read", member);
+
+  // the variables of indexes and constraints by their position, 0 if a number is unknown
+  auto positions = [&](const std::vector<uint32_t> &wanted) {
+    Rcpp::IntegerVector columns(static_cast<R_xlen_t>(wanted.size()));
+    for (size_t c = 0; c < wanted.size(); ++c) {
+      for (size_t j = 0; j < vars.size(); ++j) {
+        if (vars[j].number == wanted[c]) columns[static_cast<R_xlen_t>(c)] = static_cast<int>(j) + 1;
+      }
+    }
+    return columns;
+  };
+
+  // 0 for the data set, NA if there is no such variable. Names ignore the case
+  Rcpp::IntegerVector attribute_columns(static_cast<R_xlen_t>(attribute_variables.size()));
+  for (size_t i = 0; i < attribute_variables.size(); ++i) {
+    std::string const &wanted = attribute_variables[i];
+    if (wanted.empty()) continue;
+    attribute_columns[static_cast<R_xlen_t>(i)] = NA_INTEGER;
+    for (size_t j = 0; j < vars.size(); ++j) {
+      if (vars[j].name.size() == wanted.size() &&
+          std::equal(wanted.begin(), wanted.end(), vars[j].name.begin(), [](char a, char b) {
+            return std::toupper(static_cast<unsigned char>(a)) == std::toupper(static_cast<unsigned char>(b));
+          }))
+        attribute_columns[static_cast<R_xlen_t>(i)] = static_cast<int>(j) + 1;
+    }
+  }
+
+  Rcpp::List index_columns(static_cast<R_xlen_t>(index_numbers.size()));
+  for (size_t i = 0; i < index_numbers.size(); ++i)
+    index_columns[static_cast<R_xlen_t>(i)] = positions(index_numbers[i]);
 
   std::vector<std::string> names, labels, format, informat;
   std::vector<int> type, width, fwidth, fdecimals, iwidth, idecimals, sort;
@@ -318,7 +448,8 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
     Rcpp::Named("dataset_label") = out_label,
     Rcpp::Named("filetype") = cport_text(second, 0, 8),
     Rcpp::Named("compression") = cport_text(second, 20, 8),
-    Rcpp::Named("encoding") = cport_text(second, 64, 8),
+    // an X follows the encoding of a data set with extended attributes
+    Rcpp::Named("encoding") = cport_text(second, 64, header.compare(0, 4, "T904") == 0 ? 4 : 8),
     Rcpp::Named("rowlength") = static_cast<double>(row_length),
     Rcpp::Named("utf8") = utf8
   );
@@ -326,6 +457,43 @@ static Rcpp::List cport_data(CportStream &stream, const std::string &header, boo
   out["sort"] = sort;
   out["nodupkey"] = nodupkey;
   out["noduprecs"] = noduprecs;
+  out["sortseq"] = xpt_strings({sortseq}, utf8);
+  out["index_names"] = xpt_strings(index_names, utf8);
+  out["index_columns"] = index_columns;
+  out["attribute_names"] = xpt_strings(attribute_names, utf8);
+  out["attribute_values"] = xpt_strings(attribute_values, utf8);
+  out["attribute_columns"] = attribute_columns;
+  out["index_flags"] = index_flags;
+
+  // the actions of a foreign key: 1 restrict, 2 cascade, 4 set null
+  std::vector<std::string> const actions = {"", "restrict", "cascade", "", "set null"};
+  Rcpp::List integrity(static_cast<R_xlen_t>(constraints.size()));
+  for (size_t i = 0; i < constraints.size(); ++i) {
+    CportConstraint const &ic = constraints[i];
+    std::string const kind = ic.type == 1 ? "unique" : ic.type == 2 ? "check" : ic.type == 4 ? "not null" :
+      ic.type == 8 ? "primary key" : "foreign key";
+    Rcpp::List con = Rcpp::List::create(Rcpp::Named("name") = xpt_strings({ic.name}, utf8),
+                                        Rcpp::Named("type") = kind,
+                                        Rcpp::Named("columns") = positions(ic.variables),
+                                        Rcpp::Named("message") = xpt_strings({ic.message}, utf8));
+    if (ic.flags & 0x1000) con["msgtype"] = "user";
+    if (ic.type == 16) {
+      con["key"] = xpt_strings({ic.key}, utf8);
+      con["references"] = xpt_strings({ic.references}, utf8);
+      uint32_t const codes[2] = {ic.on_delete, ic.on_update};
+      const char *const fields[2] = {"on_delete", "on_update"};
+      for (size_t a = 0; a < 2; ++a) {
+        if (codes[a] < actions.size() && !actions[codes[a]].empty()) {
+          con[fields[a]] = actions[codes[a]];
+        } else {
+          Rcpp::warning("unknown action %d of the integrity constraint %s", static_cast<int>(codes[a]), ic.name);
+          con[fields[a]] = Rcpp::CharacterVector::create(NA_STRING);
+        }
+      }
+    }
+    integrity[static_cast<R_xlen_t>(i)] = con;
+  }
+  out["constraints"] = integrity;
   return out;
 }
 
@@ -337,11 +505,6 @@ static std::string cport_tag(int kind) {
 
 static SEXP cport_string(const std::string &s) {
   return Rf_mkCharLenCE(s.data(), static_cast<int>(std::min(s.find('\0'), s.size())), CE_NATIVE);
-}
-
-static std::string cport_bytes(const std::string &buf, size_t pos, size_t len) {
-  if (pos > buf.size() || len > buf.size() - pos) Rcpp::stop("invalid record in the file");
-  return buf.substr(pos, len);
 }
 
 struct CportRange {
@@ -653,7 +816,7 @@ Rcpp::List readcport(std::string filePath, bool convert) {
   bool catalog = false;
 
   while (stream.read(record, 80)) {
-    if (record.compare(0, 4, "D901") == 0) {
+    if (record.compare(0, 4, "D901") == 0 || record.compare(0, 4, "T904") == 0) {
       sets.push_back(cport_data(stream, record, convert));
       is_catalog.push_back(false);
       catalog = false;
@@ -1079,6 +1242,8 @@ void writecport(std::string filePath, std::string encoding, bool compress, Rcpp:
     std::string second(80, ' ');
     field(second, 0, 8, set_type);
     field(second, 9, 10, "S 0  0  " );
+    if (Rcpp::as<bool>(member["has_indexes"])) second[8] = 'I';
+    if (Rcpp::as<bool>(member["has_constraints"])) second[10] = 'C';
     field(second, 17, 3, std::to_string(label.size()));
     field(second, 20, 8, "NO");
     second[28] = '0';
@@ -1090,6 +1255,26 @@ void writecport(std::string filePath, std::string encoding, bool compress, Rcpp:
     if (!label.empty()) file.records(label);
 
     file.span(-7, std::string(40, '\0'));
+
+    // length of the name (2), name (32), flags (2), number of variables (4), 5 (2),
+    // the numbers of the variables (4 each)
+    Rcpp::List const index_columns = member["index_columns"];
+    Rcpp::CharacterVector const index_names = member["index_names"];
+    Rcpp::IntegerVector const index_flags = member["index_flags"];
+    for (R_xlen_t i = 0; i < index_columns.size(); ++i) {
+      Rcpp::IntegerVector const columns(static_cast<SEXP>(index_columns[i]));
+      std::string index_name = CHAR(STRING_ELT(index_names, i));
+      std::string index;
+      cport_be(index, index_name.size(), 2);
+      index_name.resize(32, '\0');
+      index += index_name;
+      cport_be(index, static_cast<uint32_t>(index_flags[i]), 2);
+      cport_be(index, static_cast<uint64_t>(columns.size()), 4);
+      cport_be(index, 5, 2);
+      for (int const column : columns) cport_be(index, static_cast<uint32_t>(column), 4);
+      file.span(-2, index);
+    }
+    Rcpp::IntegerVector const indexed = member["indexed"], variable_flags = member["variable_flags"];
 
     std::vector<int32_t> keys;
     for (size_t j = 0; j < nvar; ++j) {
@@ -1108,8 +1293,8 @@ void writecport(std::string filePath, std::string encoding, bool compress, Rcpp:
       cport_be(v, static_cast<uint32_t>(iwidth[col]), 2);
       cport_be(v, static_cast<uint32_t>(idecimals[col]), 2);
       v.append(10, '\0');
-      // 0x40 marks names of up to 8 bytes
-      cport_be(v, var_name.size() > 8 ? 0x0180 : 0x01C0, 2);
+      // 0x40 marks names of up to 8 bytes, 0x02 a unique index, 0x01 no missing values
+      cport_be(v, (var_name.size() > 8 ? 0x0180u : 0x01C0u) | static_cast<uint32_t>(variable_flags[col]), 2);
       cport_be(v, offset[j], 4);
       cport_be(v, width[j], 4);
       cport_be(v, width[j], 4);
@@ -1117,7 +1302,8 @@ void writecport(std::string filePath, std::string encoding, bool compress, Rcpp:
       cport_be(v, var_label.size(), 2);
       cport_be(v, type, 1);
       cport_be(v, static_cast<uint32_t>(position) | (sort[col] < 0 ? 0x80u : 0u), 1);
-      v.append(13, '\0');
+      cport_be(v, static_cast<uint32_t>(indexed[col]), 1);
+      v.append(12, '\0');
       v += '\x02';
       v += var_name;
       v += var_label;
@@ -1172,6 +1358,45 @@ void writecport(std::string filePath, std::string encoding, bool compress, Rcpp:
       }
       file.span(0, row);
       if (i % 10000 == 9999) Rcpp::checkUserInterrupt();
+    }
+
+    // as in the reader above. A message is stored with a blank behind it. The bytes
+    // at the end have no meaning, their number is that of files of SAS
+    Rcpp::List const constraints = member["constraints"];
+    for (R_xlen_t i = 0; i < constraints.size(); ++i) {
+      Rcpp::List const con(static_cast<SEXP>(constraints[i]));
+      uint32_t const type = static_cast<uint32_t>(Rcpp::as<int>(con["type"]));
+      std::string const con_name = Rcpp::as<std::string>(con["name"]);
+      std::string message = Rcpp::as<std::string>(con["message"]);
+      Rcpp::IntegerVector const columns = con["columns"];
+      std::string span;
+      cport_be(span, type, 4);
+      cport_be(span, con_name.size(), 2);
+      span += con_name;
+      cport_be(span, static_cast<uint64_t>(columns.size()), 4);
+      cport_be(span, static_cast<uint32_t>(Rcpp::as<int>(con["flags"])), 4);
+      for (int const column : columns) cport_be(span, static_cast<uint32_t>(column), 4);
+      if (type == 16) {
+        std::string key = Rcpp::as<std::string>(con["key"]);
+        std::string references = Rcpp::as<std::string>(con["member"]);
+        cport_be(span, static_cast<uint32_t>(Rcpp::as<int>(con["on_delete"])), 4);
+        cport_be(span, static_cast<uint32_t>(Rcpp::as<int>(con["on_update"])), 4);
+        cport_be(span, 0, 2);
+        cport_be(span, key.size(), 2);
+        key.resize(32, '\0');
+        span += key + cport_padded(Rcpp::as<std::string>(con["libref"]), 8);
+        cport_be(span, references.size(), 2);
+        references.resize(32, '\0');
+        span += references + "DATA    ";
+      }
+      if (!message.empty()) {
+        message += ' ';
+        cport_be(span, 0xDEADBEEF, 4);
+        cport_be(span, message.size(), 4);
+        span += message;
+      }
+      span.append(type == 16 ? 24 : 32, '\0');
+      file.span(-8, span);
     }
     file.records("End of Data");
 

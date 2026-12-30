@@ -733,6 +733,8 @@ Rcpp::List readsas(const char * filePath,
   Rcpp::NumericVector ridrows(rids.size());
   Rcpp::List indexes;
   std::vector<idxofflen> index_ref;
+  // 2 unique, 4 nomiss
+  std::vector<int32_t> index_flags;
   std::vector<uint16_t> page_sc(npages);
   auto keep_row = [&](size_t page_index, size_t pointer) {
     int64_t const row = outrow++;
@@ -1120,6 +1122,12 @@ Rcpp::List readsas(const char * filePath,
       }
       indexes.push_back(declared);
       index_ref.push_back(idxofflen());
+      uint16_t flags = 0;
+      decl.seekg(44);
+      flags = readbin(flags, decl, swapit);
+      if (flags & ~0x6)
+        Rcpp::warning("unknown flags %d of an index declaration", static_cast<int>(flags));
+      index_flags.push_back(flags & 0x6);
       // a simple index has the name of its column
       seq_indexnames.push_back(ncols == 1 ? std::string() : name);
 
@@ -2220,6 +2228,14 @@ Rcpp::List readsas(const char * filePath,
             indexes.push_back(declared);
             index_ref.push_back(name);
 
+            // 0x10 index, 2 unique, 4 nomiss, 0x4000 of an integrity constraint
+            uint16_t flags = 0;
+            sas.seekg(static_cast<std::streamoff>(pagepos + 2 * word + 6), sas.beg);
+            flags = readbin(flags, sas, swapit);
+            if (flags & ~0x4016)
+              Rcpp::warning("unknown flags %d of an index declaration", static_cast<int>(flags));
+            index_flags.push_back(flags & 0x6);
+
             // #nocov start
             if (debug) {
               std::string columns;
@@ -2275,6 +2291,9 @@ Rcpp::List readsas(const char * filePath,
             ic.message.OFF = readbin(ic.message.OFF, sas, swapit);
             ic.message.LEN = readbin(ic.message.LEN, sas, swapit);
             type = readbin(type, sas, swapit);
+            // 0x400 is set if the message replaces the one of SAS (MSGTYPE=USER)
+            ic.user_message = (type & 0x400) != 0;
+            type = static_cast<uint16_t>(type & ~0x400);
             if (ncols < 0 || ncols > 32767)
               break;
 
@@ -2763,7 +2782,7 @@ Rcpp::List readsas(const char * filePath,
   // integrity constraints, with the names of their columns, whether selected or not
   if (constraints_skipped > 0)
     Rcpp::warning("the integrity constraints are only read from little endian files");
-  std::vector<std::string> const actions = {"", "restrict", "", "", "set null"};
+  std::vector<std::string> const actions = {"", "restrict", "cascade", "", "set null"};
   Rcpp::List integrity_constraints(static_cast<R_xlen_t>(constraints.size()));
   for (size_t i = 0; i < constraints.size(); ++i) {
     integrity const &ic = constraints[i];
@@ -2790,6 +2809,7 @@ Rcpp::List readsas(const char * filePath,
                                         Rcpp::Named("type") = ic.type,
                                         Rcpp::Named("columns") = columns,
                                         Rcpp::Named("message") = text[1]);
+    if (ic.user_message) con["msgtype"] = "user";
     if (ic.type == "foreign key" || ic.type == "referential") {
       std::string action[2];
       uint16_t const codes[2] = {ic.on_delete, ic.on_update};
@@ -3199,6 +3219,7 @@ Rcpp::List readsas(const char * filePath,
   df.attr("ridrows") = ridrows;
   df.attr("indexes") = indexes;
   df.attr("indexnames") = indexnames;
+  df.attr("indexflags") = index_flags;
   df.attr("sortedby") = sortedby;
   df.attr("sort_descending") = sort_descending;
   df.attr("sort_flags") = static_cast<int>(sort_flags);

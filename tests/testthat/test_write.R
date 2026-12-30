@@ -778,6 +778,7 @@ test_that("indexes are written and read back", {
   )
   indexes <- list("id", "grp", gi = c("grp", "id"), "one", "k")
   names(indexes)[names(indexes) != "gi"] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(5)
 
   for (compress in 0:2) {
     write.sas(dat, fil, compress = compress, indexes = indexes)
@@ -802,7 +803,7 @@ test_that("indexes are written and read back", {
   expect_true(file.exists(sub(".sas7bdat", ".sas7bndx", copy, fixed = TRUE)))
   write.sas(got, copy, indexes = NULL)
   expect_null(attr(read.sas(copy), "indexes"))
-  expect_identical(attr(read.sas(fil, select.cols = c("id", "k")), "indexes"), indexes[c(1, 5)])
+  expect_identical(attr(read.sas(fil, select.cols = c("id", "k")), "indexes"), structure(indexes[c(1, 5)], unique = logical(2), nomiss = logical(2)))
 
   expect_error(write.sas(dat, fil, indexes = "nope"), "unknown columns")
   expect_error(write.sas(dat, fil, indexes = list(c("id", "grp"))), "need a name")
@@ -851,6 +852,7 @@ test_that("index names are mapped with rownames", {
   )
   indexes <- list("id", g = c("grp", "id"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(2)
 
   write.sas(dat, fil, indexes = indexes)
   got <- read.sas(fil, rownames = TRUE)
@@ -1191,6 +1193,7 @@ test_that("sequential files are written", {
   expect_equal(got, dat, ignore_attr = TRUE)
   indexes <- list("id", ids = c("id", "s"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(2)
   expect_identical(attr(got, "indexes"), indexes)
 
   # no rows and a single column
@@ -1198,7 +1201,6 @@ test_that("sequential files are written", {
   write_sas(data.frame(x = numeric()), tmp)
   expect_equal(dim(read_sas(tmp)), c(0L, 1L))
 
-  expect_error(write_sas(dat, tmp, compress = 1), "not compressed")
   expect_error(write_sas(dat, tmp, bit32 = TRUE, indexes = list("id")), "64 bit")
   expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "without indexes")
   expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
@@ -1451,6 +1453,7 @@ test_that("variable records and index declarations of sequential files are laid 
   dat <- data.frame(x = 1:3, y = c("a", "b", "c"), z = 4:6)
   indexes <- list("x", xy = c("x", "y"), xyz = c("x", "y", "z"))
   names(indexes)[1] <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(3)
   tmp <- file.path(dir, "declarations.sas7sdat")
   write_sas(dat, tmp, indexes = indexes)
   raw_file <- readBin(tmp, "raw", file.size(tmp))
@@ -1468,45 +1471,74 @@ test_that("variable records and index declarations of sequential files are laid 
   expect_identical(attr(read_sas(tmp), "indexes"), indexes)
 })
 
-test_that("compressed sequential files are read", {
-  # the writer does not compress sequential files: the rows of a written file are
-  # replaced by rows as SAS stores them, behind their stored length. A row is only
-  # stored compressed if that makes it shorter
-  dat <- data.frame(s = c("ab", strrep("x", 40)))
-  tmp <- tempfile(fileext = ".sas7sdat")
-  on.exit(unlink(tmp))
-  write_sas(dat, tmp)
-  written <- readBin(tmp, "raw", file.size(tmp))
-  rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), written, fixed = TRUE) + 8
-  expect_equal(readBin(written[rows_at + 0:7], "integer", n = 2), c(40L, 0L))
-  member <- 131072
-  word <- function(value) as.raw(c(value, rep(0, 7)))
+test_that("compressed sequential files are read and written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
 
-  stored <- list(
-    # run length encoding: 2 bytes as they are, then 17, 17 and 4 blanks
-    CHAR = as.raw(c(0x81, 0x61, 0x62, 0xef, 0xef, 0xe2)),
-    YES = as.raw(c(0x81, 0x61, 0x62, 0xef, 0xef, 0xe2)),
-    # Ross compression: a mask for 2 bytes, 2 runs and 2 bytes, each run 18 blanks
-    BINARY = as.raw(c(0x30, 0x00, 0x61, 0x62, 0x0f, 0x20, 0x0f, 0x20, 0x20, 0x20))
+  # rows which shrink, a row which does not and is stored as it is, over several blocks
+  n <- 9000
+  dat <- data.frame(
+    s = rep(c(strrep("a", 40), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN", "ab"), n / 3),
+    x = rep(c(1, pi, 2), n / 3)
   )
-  for (compression in names(stored)) {
-    rows <- c(word(length(stored[[compression]])), stored[[compression]],
-              word(40), rep(charToRaw("x"), 40), rep(as.raw(0xff), 8))
-    raw_file <- written
-    raw_file[rows_at:length(raw_file)] <- as.raw(0)
-    raw_file[rows_at - 1 + seq_along(rows)] <- rows
-    raw_file[member + 24 + 1:8] <- charToRaw(formatC(compression, width = -8))
-    writeBin(raw_file, tmp)
+  plain <- file.path(dir, "plain.sas7sdat")
+  write_sas(dat, plain)
+  member <- 131072
+  names <- c("CHAR", "BINARY")
+
+  for (compress in 1:2) {
+    tmp <- file.path(dir, paste0("compress", compress, ".sas7sdat"))
+    write_sas(dat, tmp, compress = compress)
+    expect_lt(file.size(tmp), file.size(plain))
+    raw_file <- readBin(tmp, "raw", file.size(tmp))
+    # the name of the compression is in the member header, every row follows its
+    # stored length
+    expect_equal(rawToChar(raw_file[member + 24 + 1:8]), formatC(names[compress], width = -8))
+    rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raw_file, fixed = TRUE) + 8
+    first <- readBin(raw_file[rows_at + 0:7], "integer", n = 2)[1]
+    expect_lt(first, 48L)
+    expect_equal(readBin(raw_file[rows_at + 8 + first + 0:7], "integer", n = 2)[1], 48L)
+
     got <- read_sas(tmp)
     expect_equal(got, dat, ignore_attr = TRUE)
-    expect_equal(attr(got, "compression"), compression)
-    expect_equal(read_sas(tmp, select_rows = 2), dat[2, , drop = FALSE], ignore_attr = TRUE)
-    expect_equal(read_sas(tmp, where = list(s = "ab"))$s, "ab")
+    expect_equal(attr(got, "compression"), names[compress])
+    expect_equal(read_sas(tmp, select_rows = c(2, n)), dat[c(2, n), ], ignore_attr = TRUE)
+    expect_equal(nrow(read_sas(tmp, where = list(x = pi))), n / 3)
+
+    # the compression is carried over to a data set and back
+    fil <- file.path(dir, paste0("compress", compress, ".sas7bdat"))
+    write_sas(got, fil)
+    back <- read_sas(fil)
+    expect_equal(back, dat, ignore_attr = TRUE)
+    expect_equal(attr(back, "compression"), c("SASYZCRL", "SASYZCR2")[compress])
+    write_sas(back, tmp)
+    expect_equal(attr(read_sas(tmp), "compression"), names[compress])
+
+    # other layouts
+    write_sas(dat, tmp, compress = compress, endian = "big")
+    expect_equal(read_sas(tmp), got, ignore_attr = TRUE)
+    write_sas(dat, tmp, compress = compress, bit32 = TRUE)
+    expect_equal(read_sas(tmp), got, ignore_attr = TRUE)
+    write_sas(dat, tmp, compress = compress, platform = "windows")
+    expect_equal(read_sas(tmp), got, ignore_attr = TRUE)
   }
 
-  # a stored row is never longer than the row
-  raw_file[rows_at + 0:7] <- word(41)
+  # SAS also stores YES for run length encoding
+  tmp <- file.path(dir, "compress1.sas7sdat")
+  write_sas(dat, tmp, compress = 1)
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  raw_file[member + 24 + 1:8] <- charToRaw("YES     ")
   writeBin(raw_file, tmp)
+  got <- read_sas(tmp)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_equal(attr(got, "compression"), "YES")
+
+  # a stored row is never longer than the row
+  rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raw_file, fixed = TRUE) + 8
+  damaged <- raw_file
+  damaged[rows_at + 0:7] <- as.raw(c(49, rep(0, 7)))
+  writeBin(damaged, tmp)
   expect_error(read_sas(tmp), "invalid row in the sequential file")
 
   raw_file[member + 24 + 1:8] <- charToRaw("OTHER   ")
@@ -1559,7 +1591,7 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   on.exit(unlink(dir, recursive = TRUE))
   keep <- c("formats", "informats", "labels", "colwidth", "vartyps", "dataset_label", "encoding")
 
-  # compression of the source is not carried over to a sequential file
+  # a compressed source
   fil <- file.path(dir, "compressed.sas7bdat")
   write_sas(data.frame(s = strrep(c("a", "b"), 50), x = 1:2), fil, compress = 1)
   dat <- read_sas(fil)
@@ -1591,6 +1623,7 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   dat <- read_sas(tmp)
   indexes <- list("cyl")
   names(indexes) <- ""
+  attr(indexes, "unique") <- attr(indexes, "nomiss") <- logical(1)
   expect_identical(attr(dat, "indexes"), indexes)
   expect_equal(read_sas(tmp, where = list(cyl = 4, am = 1))$name, car$name[car$cyl == 4 & car$am == 1])
   attr(dat, "headersize") <- 512L
@@ -1768,4 +1801,63 @@ test_that("the sort order is written", {
   expect_true(attr(read_sas(tmp), "sortedby")$validated)
 
   unlink(c(fl, tmp))
+})
+
+test_that("declarations of sequential files hold unique and nomiss indexes", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  tmp <- file.path(dir, "properties.sas7sdat")
+  d <- data.frame(id = 1:3, g = c("a", "b", "c"), x = c(1, 2, 3))
+  indexes <- list("id", gx = c("g", "x"), "x")
+  names(indexes)[c(1, 3)] <- ""
+  attr(indexes, "unique") <- c(TRUE, TRUE, FALSE)
+  attr(indexes, "nomiss") <- c(FALSE, TRUE, TRUE)
+
+  write_sas(d, tmp, indexes = indexes)
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  at <- grepRaw("#IDX    ", raw_file, fixed = TRUE, all = TRUE)
+  expect_equal(vapply(at, function(i) readBin(raw_file[i + 44:45], "integer", size = 2), 1L), c(2L, 6L, 4L))
+  res <- read_sas(tmp)
+  expect_identical(attr(res, "indexes"), indexes)
+  # the properties are kept when the file is written again, also without recoding
+  write_sas(res, tmp)
+  expect_identical(attr(read_sas(tmp), "indexes"), indexes)
+  write_sas(read_sas(tmp, recode = FALSE), tmp)
+  expect_identical(attr(read_sas(tmp), "indexes"), indexes)
+  # indexes of columns which were removed are dropped together with their properties
+  res$id <- NULL
+  write_sas(res, tmp)
+  expect_identical(attr(read_sas(tmp), "indexes"),
+                   structure(indexes[2:3], unique = c(TRUE, FALSE), nomiss = c(TRUE, TRUE)))
+
+  raw_file[at[1] + 44] <- as.raw(10)
+  writeBin(raw_file, tmp)
+  expect_warning(read_sas(tmp), "unknown flags 10 of an index declaration")
+  attr(indexes, "unique") <- TRUE
+  expect_error(write_sas(d, tmp, indexes = indexes), "unique and nomiss")
+})
+
+test_that("unique and nomiss are read from the index declarations of data sets", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  tmp <- file.path(dir, "declared.sas7bdat")
+  write_sas(data.frame(id = 1:3), tmp, indexes = list("id"))
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  # a declaration: signature, number, name (6 bytes, zeros), flags
+  declaration <- c(as.raw(c(0xfa, rep(0xff, 7), 1)), raw(13), as.raw(c(0x10, 0)))
+  at <- grepRaw(declaration, raw_file, fixed = TRUE)
+  expect_length(at, 1L)
+  properties <- function(flags) {
+    raw_file[at + 22:23] <- as.raw(flags)
+    writeBin(raw_file, tmp)
+    indexes <- attr(read_sas(tmp), "indexes")
+    c(attr(indexes, "unique"), attr(indexes, "nomiss"))
+  }
+  expect_identical(properties(c(0x10, 0)), c(FALSE, FALSE))
+  expect_identical(properties(c(0x12, 0)), c(TRUE, FALSE))
+  expect_identical(properties(c(0x14, 0)), c(FALSE, TRUE))
+  expect_identical(properties(c(0x02, 0x40)), c(TRUE, FALSE))
+  expect_warning(properties(c(0x30, 0)), "unknown flags 48 of an index declaration")
 })
