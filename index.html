@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.12.1/css/v4-shims.min.css" integrity="sha256-wZjR52fzng1pJHwx4aV2AO3yyTOXrcDW7jBpJtTwVxw=" crossorigin="anonymous">
 <!-- clipboard.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.6/clipboard.min.js" integrity="sha256-inc5kl9MA1hkeYUt+EC3BhlIgyp/2jDIyBLS6k3UxPI=" crossorigin="anonymous"></script><!-- headroom.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/headroom.min.js" integrity="sha256-AsUX4SJE1+yuDu5+mAVzJbuYNPHj/WroHuZ8Ir/CkE0=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/jQuery.headroom.min.js" integrity="sha256-ZX/yNShbjqsohH1k95liqY9Gd8uOiE1S4vZc+9KQ1K4=" crossorigin="anonymous"></script><!-- pkgdown --><link href="pkgdown.css" rel="stylesheet">
 <script src="pkgdown.js"></script><meta property="og:title" content="Read and Write SAS Files">
-<meta property="og:description" content="Reads and writes SAS data sets (sas7bdat), format catalogs (sas7bcat), indexes (sas7bndx) and transport files (XPORT) without SAS.">
+<meta property="og:description" content="Reads and writes SAS data sets (sas7bdat), format catalogs (sas7bcat), indexes (sas7bndx), sequential files of the tape engine (sas7sdat, sas7scat) and transport files (XPORT, CPORT) without SAS.">
 <!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
 <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
 <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
@@ -69,7 +69,7 @@
 </h1></div>
 <!-- badges: start -->
 
-<p>R package using Rcpp to read and write SAS files without SAS: data sets (<code>sas7bdat</code>), format catalogs (<code>sas7bcat</code>) and indexes (<code>sas7bndx</code>).</p>
+<p>R package using Rcpp to read and write SAS files without SAS: data sets (<code>sas7bdat</code>), format catalogs (<code>sas7bcat</code>), indexes (<code>sas7bndx</code>), the sequential files of the tape engine (<code>sas7sdat</code>, <code>sas7scat</code>) and transport files (XPORT and <code>PROC CPORT</code>).</p>
 <ul>
 <li>
 <code><a href="reference/read_sas.html">read_sas()</a></code> reads data sets written by SAS on Windows, Linux and Unix (32 and 64 bit, both byte orders), uncompressed or compressed (<code>compress=char</code> and <code>compress=binary</code>). Formats, informats, variable labels and file information are returned as attributes. Dates, datetimes and times are converted. Files can be read from a URL, rows and columns can be selected while reading, and an index of the data set can be used to find rows.</li>

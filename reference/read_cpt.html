@@ -102,8 +102,9 @@ format catalogs as returned by <code><a href="read_cat.html">read_cat()</a></cod
 
 <dt id="arg-convert-dates">convert_dates<a class="anchor" aria-label="anchor" href="#arg-convert-dates"></a></dt>
 <dd><p>if <code>TRUE</code> numeric variables with a date, datetime or
-time format are converted. Times are returned as <code>hh:mm:ss</code>, without
-fractions of a second.</p></dd>
+time format are converted. Times are returned as text like <code>hh:mm:ss</code>,
+without fractions of a second, or as an <code>hms</code> object if the package hms is
+loaded.</p></dd>
 
 
 <dt id="arg-recode">recode<a class="anchor" aria-label="anchor" href="#arg-recode"></a></dt>

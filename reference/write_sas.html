@@ -269,9 +269,10 @@ page sizes of the file it was read from, so that the new file looks like the
 original. These are stored as attributes of the data frame. Selecting columns
 with <code>[</code> removes them, selecting rows keeps them. Arguments of <code>write_sas()</code>
 take precedence over the attributes.</p>
-<p>Not carried over are sort information, constraints, passwords of the
-original, deleted rows, fractions of seconds of times and the date part of
-values with a <code>TOD</code> format.</p>
+<p>Not carried over are constraints, passwords of the original, deleted rows,
+fractions of seconds of times and the date part of values with a <code>TOD</code>
+format. Of the sort information only the key variables and their direction
+are written again, see <code>sortedby</code>.</p>
 <p><code>Date</code>, <code>POSIXct</code> and <code>hms</code> columns get a SAS date, datetime and time format.
 <code>POSIXct</code> columns are written as UTC times. Other columns use a format
 depending on their type. These defaults can be changed with the options
