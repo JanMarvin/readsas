@@ -231,10 +231,13 @@ the default.</p>
 <p>Integrity constraints of little endian files are in the attribute
 <code>constraints</code>, a list with one list per constraint: <code>name</code>, <code>type</code> (<code>"primary key"</code>, <code>"unique"</code>, <code>"not null"</code>, <code>"check"</code>, <code>"foreign key"</code>, or <code>"referential"</code>
 for a foreign key of another data set referring to the primary key),
-<code>columns</code> and <code>message</code>. Foreign keys have <code>key</code>, the name of the primary key
+<code>columns</code> and <code>message</code>, and <code>msgtype</code> (<code>"user"</code>) if the message replaces the
+one of SAS. Foreign keys have <code>key</code>, the name of the primary key
 they refer to, and both have <code>references</code> (library and member of the other
 data set), <code>path</code> (of its library), <code>on_delete</code> and <code>on_update</code>. The condition
 of a check is not read.</p>
+<p>The attribute <code>indexes</code> lists the variables of every index, composite indexes
+are named. It has the attributes <code>unique</code> and <code>nomiss</code>, one value per index.</p>
 <p>Value labels are not part of a data set, SAS keeps them in a format catalog.
 Pass it as <code>catalog</code> to get factors, see <code><a href="read_cat.html">read_cat()</a></code>.</p>
     </div>

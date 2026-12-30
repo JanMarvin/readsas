@@ -158,7 +158,10 @@ file itself, otherwise as for <code><a href="read_sas.html">read_sas()</a></code
     <div id="value">
     <h2>Value</h2>
     <p>a named list of data frames with attributes like those of
-<code><a href="read_sas.html">read_sas()</a></code> and of catalogs of class <code>sas7bcat</code></p>
+<code><a href="read_sas.html">read_sas()</a></code>, among them <code>sortedby</code>, <code>indexes</code> and <code>constraints</code>, and of
+catalogs of class <code>sas7bcat</code>. Extended attributes with character values are
+in the attribute <code>xattr</code>, a named character vector, of the data frame and of
+its columns. They are not written.</p>
     </div>
 
     <div id="ref-examples">

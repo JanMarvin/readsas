@@ -157,8 +157,12 @@ the file</p></dd>
     <h2>Details</h2>
     <p><code>dat</code> is a data frame, a catalog as returned by <code><a href="read_cat.html">read_cat()</a></code> or a
 named list of both. Of catalogs only value formats are written. Names are
-limited to 32 bytes, labels to 256 and strings to 32767. Indexes are not
-written.</p>
+limited to 32 bytes, labels to 256 and strings to 32767.</p>
+<p>Indexes and integrity constraints are taken from the attributes <code>indexes</code>,
+with <code>unique</code> and <code>nomiss</code>, and <code>constraints</code> as <code><a href="read_cpt.html">read_cpt()</a></code> returns them.
+Not written are check constraints, whose compiled condition is not known, and
+sort orders with a collating sequence. As SAS does, foreign keys are only
+written if the data set they refer to is part of the file.</p>
     </div>
 
     <div id="ref-examples">
