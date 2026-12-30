@@ -1468,6 +1468,52 @@ test_that("variable records and index declarations of sequential files are laid 
   expect_identical(attr(read_sas(tmp), "indexes"), indexes)
 })
 
+test_that("compressed sequential files are read", {
+  # the writer does not compress sequential files: the rows of a written file are
+  # replaced by rows as SAS stores them, behind their stored length. A row is only
+  # stored compressed if that makes it shorter
+  dat <- data.frame(s = c("ab", strrep("x", 40)))
+  tmp <- tempfile(fileext = ".sas7sdat")
+  on.exit(unlink(tmp))
+  write_sas(dat, tmp)
+  written <- readBin(tmp, "raw", file.size(tmp))
+  rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), written, fixed = TRUE) + 8
+  expect_equal(readBin(written[rows_at + 0:7], "integer", n = 2), c(40L, 0L))
+  member <- 131072
+  word <- function(value) as.raw(c(value, rep(0, 7)))
+
+  stored <- list(
+    # run length encoding: 2 bytes as they are, then 17, 17 and 4 blanks
+    CHAR = as.raw(c(0x81, 0x61, 0x62, 0xef, 0xef, 0xe2)),
+    YES = as.raw(c(0x81, 0x61, 0x62, 0xef, 0xef, 0xe2)),
+    # Ross compression: a mask for 2 bytes, 2 runs and 2 bytes, each run 18 blanks
+    BINARY = as.raw(c(0x30, 0x00, 0x61, 0x62, 0x0f, 0x20, 0x0f, 0x20, 0x20, 0x20))
+  )
+  for (compression in names(stored)) {
+    rows <- c(word(length(stored[[compression]])), stored[[compression]],
+              word(40), rep(charToRaw("x"), 40), rep(as.raw(0xff), 8))
+    raw_file <- written
+    raw_file[rows_at:length(raw_file)] <- as.raw(0)
+    raw_file[rows_at - 1 + seq_along(rows)] <- rows
+    raw_file[member + 24 + 1:8] <- charToRaw(formatC(compression, width = -8))
+    writeBin(raw_file, tmp)
+    got <- read_sas(tmp)
+    expect_equal(got, dat, ignore_attr = TRUE)
+    expect_equal(attr(got, "compression"), compression)
+    expect_equal(read_sas(tmp, select_rows = 2), dat[2, , drop = FALSE], ignore_attr = TRUE)
+    expect_equal(read_sas(tmp, where = list(s = "ab"))$s, "ab")
+  }
+
+  # a stored row is never longer than the row
+  raw_file[rows_at + 0:7] <- word(41)
+  writeBin(raw_file, tmp)
+  expect_error(read_sas(tmp), "invalid row in the sequential file")
+
+  raw_file[member + 24 + 1:8] <- charToRaw("OTHER   ")
+  writeBin(raw_file, tmp)
+  expect_error(read_sas(tmp), "unknown compression 'OTHER' of the sequential file")
+})
+
 test_that("sequential catalogs are read and written", {
   cat <- list(LONGFORMATNAME = data.frame(start = 0:1, label = c("zero", "one")),
               "$CHR" = data.frame(start = c("a", "b"), label = c("first", "second")))

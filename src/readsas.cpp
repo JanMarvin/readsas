@@ -841,11 +841,11 @@ Rcpp::List readsas(const char * filePath,
       return bytes;
     };
 
-    /* member header, 352 bytes with 8 byte words, 324 with 4 byte words. With 8
-     * byte words: 32: number of variables, 40: row length, 56: 201, or 301 if the
-     * strings table follows the directory, 84: length of the data set label, 86:
-     * label. With 4 byte words at 32, 36, 44, 60 and 62. The last word is a check
-     * value.
+    /* member header, 352 bytes with 8 byte words, 324 with 4 byte words. 16:
+     * compression of the rows (8 bytes, blank padded). With 8 byte words: 32:
+     * number of variables, 40: row length, 56: 201, or 301 if the strings table
+     * follows the directory, 84: length of the data set label, 86: label. With 4
+     * byte words at 32, 36, 44, 60 and 62. The last word is a check value.
      */
     uint64_t at = 0;
     std::string const member = item(at);
@@ -870,6 +870,15 @@ Rcpp::List readsas(const char * filePath,
     sort_flags = readbin(sort_flags, mh, swapit);
     mh.seekg(wordsize == 8 ? 342 : 318);
     sort_kind = readbin(sort_kind, mh, swapit);
+    // CHAR and YES are run length encoded, BINARY uses the Ross algorithm
+    compression = member.substr(16, 8);
+    compression.erase(compression.find_last_not_of(std::string(" \0", 2)) + 1);
+    if (compression == "CHAR" || compression == "YES")
+      compr = 1;
+    else if (compression == "BINARY")
+      compr = 2;
+    else if (!compression.empty())
+      Rcpp::stop("unknown compression '%s' of the sequential file", printable(compression));
 
     // #nocov start
     if (debug) {
@@ -880,6 +889,7 @@ Rcpp::List readsas(const char * filePath,
       Rcpp::Rcout << tfm::format("    %-22s %d\n", "row length", rowlen);
       Rcpp::Rcout << tfm::format("    %-22s %d (301 with long format names)\n", "version", version);
       Rcpp::Rcout << tfm::format("    %-22s \"%s\"\n", "label", printable(sw));
+      Rcpp::Rcout << tfm::format("    %-22s \"%s\"\n", "compression", printable(compression));
     }
     // #nocov end
 
@@ -1131,10 +1141,12 @@ Rcpp::List readsas(const char * filePath,
     /* every row is a record of the row length, the rows end with -1. The positions
      * of the rows follow from the row length and the block rule, and the end marker
      * is in the last block. So only the last block is read to find the number of
-     * rows. Only the positions of the selected rows are kept
+     * rows. Only the positions of the selected rows are kept. In a compressed file
+     * a row is stored compressed if that makes it shorter, its record has the
+     * stored length, so every length word is read
      */
     bool counted = false;
-    if (!header_only) {
+    if (!header_only && compr == 0) {
       uint64_t const last_block = (stream_size - 1) / pagesize * pagesize;
       uint64_t pos = at;
       int64_t rows = 0;
@@ -1181,16 +1193,18 @@ Rcpp::List readsas(const char * filePath,
     while (!header_only && !counted) {
       int64_t const len = word(at);
       if (len == -1) break;
-      if (len != rowlen || rowlength > stream_size - at)
+      if (len <= 0 || len > rowlen || (compr == 0 && len != rowlen) ||
+          static_cast<uint64_t>(len) > stream_size - at)
         Rcpp::stop("invalid row in the sequential file");
       int64_t const row = outrow++;
       if (!selecting || any_keepr(wanted, row)) {
         RowRef ref;
         ref.off = headersize + at;
-        ref.len = static_cast<uint32_t>(rowlength);
+        ref.len = static_cast<uint32_t>(len);
+        ref.compressed = len < rowlen;
         rowrefs.push_back(ref);
       }
-      at += rowlength;
+      at += static_cast<uint64_t>(len);
       if (row % 1048576 == 0)
         Rcpp::checkUserInterrupt();
     }

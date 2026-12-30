@@ -1018,7 +1018,7 @@ can leave bytes of earlier blocks there.
 | variable records           | one per variable, length word and 160 bytes, see below     |
 | index declarations         | one per index, see below                                   |
 | -2                         | start of the rows, a word                                  |
-| rows                       | length word with the row length, then the row              |
+| rows                       | length word with the stored length, then the row           |
 | -1                         | end of the rows, a word                                    |
 
 The column list is missing, with its length word, if its length in the directory is 0.
@@ -1026,10 +1026,11 @@ Its bytes, as many as that length, are those of the [data set list](#bdat_list) 
 offset `il` + 8 on without the zeros at the end, `il` being the word size: the length
 once more (a word), then the numbers of columns and slots and the entries.
 
-The number of rows is not stored; the rows are read up to the end marker. As all rows
-have the same length, their positions follow from the row length and the block rule,
-and the end marker is in the last block. So the number of rows can be found by reading
-the last block only.
+The number of rows is not stored; the rows are read up to the end marker. In an
+uncompressed file all rows have the same length, so their positions follow from the
+row length and the block rule, and the end marker is in the last block: the number of
+rows can be found by reading the last block only. In a compressed file the length
+word of every row has to be read.
 
 The writer writes a header and blocks of 131072 bytes with the page count, the data
 set name as 32 blanks followed by zeros, the columns of a row in their order without
@@ -1049,6 +1050,7 @@ SAS writes them.
 | 0      | 0            | word | 352 or 324, the size of the member header               |
 | 8      | 4            | 8    | `XOEA` and 4 blanks                                     |
 | 16     | 12           | 8    | data set type (`TYPE=`), e.g. `CORR`, 8 blanks by default |
+| 24     | 20           | 8    | compression of the rows: `CHAR`, `YES` or `BINARY`, blank padded; zeros without |
 | 40     | 36           | word | number of variables                                     |
 | 48     | 40           | word | row length                                              |
 | 56     | 44           | word | position of the directory in the stream, from 1: 361 or 329 |
@@ -1067,13 +1069,13 @@ header from offset 8, in the byte order of the file. With 4 byte words it is the
 byte halves of the creation time XORed with the 80 words of 4 bytes from offset 4. SAS
 reports an invalid header if it does not match. With 4 byte words, the offset of the
 data set type follows from the layout; the others are those of files which SAS wrote
-with `OUTREP=`, with indexes, a data set label and a sort.
+with `OUTREP=`, with indexes, a data set label, a sort and compression.
 The sort fields are those of [data sets](#bdat_rowsize), the position of a key column
 is in its variable record. A linguistic sort (`SORTSEQ=LINGUISTIC`) is not recorded.
 
 SAS writes version 301 if a format or informat name is longer than 8 bytes. Long
-labels, names of 32 bytes or with blanks, `TYPE=`, `TRANSCODE=NO` and a password do
-not lead to it. The engine does not store extended attributes and integrity
+labels, names of 32 bytes or with blanks, `TYPE=`, `TRANSCODE=NO`, compression and a
+password do not lead to it. The engine does not store extended attributes and integrity
 constraints.
 
 
@@ -1154,7 +1156,11 @@ long format and informat names and indexes. `PROC COPY` and `PROC SORT` write th
 length of a character variable at 138 \| 94; a data step writes 0 there, as the
 writer does.
 
-Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
+Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows. In
+a compressed file a row is stored [compressed](#bdat_compression) if that makes it
+shorter, with run length encoding for `CHAR` and `YES` and with Ross data compression
+for `BINARY`. Its length word has the stored length; a record of the full row length
+holds the row as it is. The writer does not compress sequential files.
 
 
 ## Index declarations {#sdat_index}

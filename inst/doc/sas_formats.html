@@ -2602,7 +2602,7 @@ SAS can leave bytes of earlier blocks there.</p>
 </tr>
 <tr>
 <td>rows</td>
-<td>length word with the row length, then the row</td>
+<td>length word with the stored length, then the row</td>
 </tr>
 <tr>
 <td>-1</td>
@@ -2617,10 +2617,11 @@ on without the zeros at the end, <code>il</code> being the word size:
 the length once more (a word), then the numbers of columns and slots and
 the entries.</p>
 <p>The number of rows is not stored; the rows are read up to the end
-marker. As all rows have the same length, their positions follow from
-the row length and the block rule, and the end marker is in the last
-block. So the number of rows can be found by reading the last block
-only.</p>
+marker. In an uncompressed file all rows have the same length, so their
+positions follow from the row length and the block rule, and the end
+marker is in the last block: the number of rows can be found by reading
+the last block only. In a compressed file the length word of every row
+has to be read.</p>
 <p>The writer writes a header and blocks of 131072 bytes with the page
 count, the data set name as 32 blanks followed by zeros, the columns of
 a row in their order without padding, as SAS does, and the column list
@@ -2628,9 +2629,9 @@ in every file with 8 byte words, also for a single column. It leaves the
 list out (length 0) if a name cannot be hashed, see <a
 href="#bdat_list">Column list</a>, and in files with 4 byte words. SAS
 leaves it out in every file it writes with <code>OUTREP=</code>, also in
-big endian ones with 8 byte words. Files of Windows
-get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
-16 at byte 73, as SAS writes them.</p>
+big endian ones with 8 byte words. Files of Windows get the platform
+<code>'2'</code> at byte 39, 4 at bytes 40 and 64 and 16 at byte 73, as
+SAS writes them.</p>
 <h2 id="sdat_member">Member header</h2>
 <table style="width:99%;">
 <colgroup>
@@ -2666,6 +2667,13 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <td>8</td>
 <td>data set type (<code>TYPE=</code>), e.g. <code>CORR</code>, 8 blanks
 by default</td>
+</tr>
+<tr>
+<td>24</td>
+<td>20</td>
+<td>8</td>
+<td>compression of the rows: <code>CHAR</code>, <code>YES</code> or
+<code>BINARY</code>, blank padded; zeros without</td>
 </tr>
 <tr>
 <td>40</td>
@@ -2744,15 +2752,15 @@ creation time XORed with the 80 words of 4 bytes from offset 4. SAS
 reports an invalid header if it does not match. With 4 byte words, the
 offset of the data set type follows from the layout; the others are
 those of files which SAS wrote with <code>OUTREP=</code>, with indexes,
-a data set label and a sort. The sort fields are those of <a
-href="#bdat_rowsize">data sets</a>, the position of a key column is in
-its variable record. A linguistic sort
+a data set label, a sort and compression. The sort fields are those of
+<a href="#bdat_rowsize">data sets</a>, the position of a key column is
+in its variable record. A linguistic sort
 (<code>SORTSEQ=LINGUISTIC</code>) is not recorded.</p>
 <p>SAS writes version 301 if a format or informat name is longer than 8
 bytes. Long labels, names of 32 bytes or with blanks,
-<code>TYPE=</code>, <code>TRANSCODE=NO</code> and a password do not lead
-to it. The engine does not store extended attributes and integrity
-constraints.</p>
+<code>TYPE=</code>, <code>TRANSCODE=NO</code>, compression and a
+password do not lead to it. The engine does not store extended
+attributes and integrity constraints.</p>
 <h2 id="sdat_directory">Directory</h2>
 <p>The 7 words after the length word:</p>
 <table>
@@ -3000,7 +3008,12 @@ records.</p>
 character variable at 138 | 94; a data step writes 0 there, as the
 writer does.</p>
 <p>Rows are stored as in <a href="#bdat_rows">uncompressed data
-sets</a>, without deleted rows.</p>
+sets</a>, without deleted rows. In a compressed file a row is stored <a
+href="#bdat_compression">compressed</a> if that makes it shorter, with
+run length encoding for <code>CHAR</code> and <code>YES</code> and with
+Ross data compression for <code>BINARY</code>. Its length word has the
+stored length; a record of the full row length holds the row as it is.
+The writer does not compress sequential files.</p>
 <h2 id="sdat_index">Index declarations</h2>
 <p>A sequential file has no index, but it keeps the declarations of the
 indexes of the data set it was copied from. SAS creates the indexes
