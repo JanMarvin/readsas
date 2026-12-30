@@ -150,3 +150,82 @@ test_that("column ranges and where work as for the other readers", {
   expect_error(read_cpt(fl, where = list(none = 1)), "unknown variables")
   expect_error(read_cpt(fl, where = list(cyl = 6), select_rows = 1), "either")
 })
+
+test_that("indexes, constraints, the collating sequence and extended attributes of files of SAS are read", {
+  # the writer writes none of these, they are added to a written file as SAS stores them
+  d <- data.frame(a = 1:3, b = c("x", "y", "z"), c = c(1.5, 2.5, 3.5))
+  attr(d, "sortedby") <- list(by = "b", descending = FALSE, validated = TRUE, sortseq = "")
+  fl <- tempfile(fileext = ".cpt")
+  on.exit(unlink(fl))
+  write_cpt(d, fl, compress = FALSE, dataset_name = "SET")
+  raw_file <- readBin(fl, "raw", file.size(fl))
+
+  # a span: its record with type and length, then the content padded to whole records
+  span <- function(type, content) {
+    n <- length(content)
+    head <- sprintf("SPAN CONTROL %-6d%-9d%-9d%-14dL%12d", type, n, ceiling(n / 80), (n - 1) %% 80 + 1, n)
+    c(charToRaw(formatC(head, width = -80)), content, rep(charToRaw(" "), -n %% 80))
+  }
+  # an index: length of the name, name, flags, number of variables, 5, the variables
+  index <- function(name, flags, variables) {
+    c(as.raw(c(0, nchar(name))), charToRaw(name), raw(32 - nchar(name)), as.raw(c(0, flags)),
+      as.raw(c(0, 0, 0, length(variables), 0, 5)), as.raw(c(rbind(0, 0, 0, variables))))
+  }
+  # an extended attribute of the data set: lengths of name and value, name, value
+  attribute <- c(as.raw(c(0x09, 0x40, 0, 0, 0, 0, 0, 4, 0, 0, 0, 5)), charToRaw("notevalue"))
+  # an integrity constraint: type, length of the name, name, number of variables, flags
+  # and the variables, then what is particular to its kind
+  constraint <- function(type, name, variables, more = raw()) {
+    c(as.raw(c(0, 0, 0, type, 0, nchar(name))), charToRaw(name), as.raw(c(0, 0, 0, length(variables), 0, 0, 0, 0)),
+      if (length(variables)) as.raw(c(rbind(0, 0, 0, variables))), more)
+  }
+  message <- function(text) c(as.raw(c(0xde, 0xad, 0xbe, 0xef, 0, 0, 0, nchar(text))), charToRaw(text))
+  # a check has a compiled where clause behind its length
+  where <- as.raw(c(0, 0, 0, 3, 1, 2, 3))
+  # a foreign key: on delete set null, on update cascade, the primary key, libref and data set
+  foreign <- c(as.raw(c(0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 2)), charToRaw("pk"), raw(30), charToRaw("LIB     "),
+               as.raw(c(0, 6)), charToRaw("PARENT"), raw(26), charToRaw("DATA    "))
+  added <- c(
+    span(-2, index("a", 0x12, 1)), span(-2, index("bc", 0x10, 2:3)), span(-6, attribute),
+    span(-8, constraint(1, "uq", 1, message("unique a "))),
+    span(-8, constraint(4, "nn", 3)),
+    span(-8, constraint(2, "ck", integer(), c(where, message("check")))),
+    span(-8, constraint(8, "pk", 1:2)),
+    span(-8, constraint(16, "fk", 2, c(foreign, message("no parent")))),
+    span(-8, constraint(32, "xx", 1))
+  )
+
+  end <- grepRaw("End of Data", raw_file, fixed = TRUE)
+  sort <- grepRaw("SPAN CONTROL -3", raw_file, fixed = TRUE) + 80
+  raw_file[sort + 0:7] <- charToRaw("_UCA_   ")
+  # a data set with extended attributes has another header and an X behind its encoding
+  header <- grepRaw("D901", raw_file, fixed = TRUE)
+  raw_file[header + 0:3] <- charToRaw("T904")
+  raw_file[header + 80 + 68] <- charToRaw("X")
+  writeBin(c(raw_file[seq_len(end - 1)], added, raw_file[end:length(raw_file)]), fl)
+
+  expect_warning(
+    expect_warning(res <- read_cpt(fl)$SET, "extended attributes of SET are not read"),
+    "SET has an unknown kind of integrity constraint"
+  )
+  expect_equal(res, d, ignore_attr = TRUE)
+  constraints <- list(
+    list(name = "uq", type = "unique", columns = "a", message = "unique a"),
+    list(name = "nn", type = "not null", columns = "c", message = ""),
+    list(name = "ck", type = "check", columns = character(), message = "check"),
+    list(name = "pk", type = "primary key", columns = c("a", "b"), message = ""),
+    list(name = "fk", type = "foreign key", columns = "b", message = "no parent", key = "pk",
+         references = "LIB.PARENT", on_delete = "set null", on_update = "cascade")
+  )
+  expect_identical(attr(res, "constraints"), constraints)
+  indexes <- list("a", bc = c("b", "c"))
+  names(indexes)[1] <- ""
+  expect_identical(attr(res, "indexes"), indexes)
+  expect_identical(attr(res, "sortedby")$sortseq, "_UCA_")
+  expect_identical(attr(res, "encoding"), "UTF-8")
+
+  # only indexes of selected columns are kept, the constraints are kept as they are
+  res <- suppressWarnings(read_cpt(fl, select_cols = c("a", "c")))$SET
+  expect_identical(attr(res, "indexes"), indexes[1])
+  expect_identical(attr(res, "constraints"), constraints)
+})

@@ -1959,7 +1959,7 @@ release (8) and at byte 29 the SAS release. For each data set follow
 
 | Bytes | First record |
 |---|---|
-| 0-3 | `D901` |
+| 0-3 | `D901`, `T904` if the data set has extended attributes |
 | 4-11 | libref |
 | 12-43 | name |
 | 44-50 | `VC` and the number of variables |
@@ -1967,10 +1967,14 @@ release (8) and at byte 29 the SAS release. For each data set follow
 | 65-78 | `RL` and the length of a row |
 
 and a second record with the data set type (bytes 0-7), `I` at byte 8 if there
-are indexes, the length of the label (17-19), `NO` or the compression of the data
-set (20-27) and the name of the encoding (64-71), e.g. `utf8`, `wlt1` or
-`zeuc`. Two blank records follow, then the label, if there is one, and spans up
-to the record `End of Data`.
+are indexes, `S` at byte 9, `C` at byte 10 if there are integrity constraints, the
+length of the label (17-19), `NO` or the compression of the data set (20-27) and
+the name of the encoding (64-67), e.g. `utf8`, `wlt1` or `zeuc`, followed by `X`
+in a data set with extended attributes. Two blank records follow, the first of
+them holds three numbers in a data set with extended attributes. Then come the
+label, if there is one, and spans up to the record `End of Data`. A data set in
+another encoding than that of the session was stored in the encoding of the
+session.
 
 ## Spans {#cport_spans}
 
@@ -1986,7 +1990,8 @@ content follows, padded with blanks.
 | -2 | one index |
 | -3 | sort order |
 | 0 | one row |
-| -8 | integrity constraints |
+| -6 | one extended attribute |
+| -8 | one integrity constraint |
 
 A variable starts with `NAME`:
 
@@ -2009,9 +2014,36 @@ after its length (2), and 6 bytes of no meaning. Format names of character
 variables start with `$`.
 
 The sort order is 20 zero bytes (18 in some files) if the data set is not
-sorted. Otherwise it holds the collating sequence (8 bytes, blank), `0x00020002`
-(`0x80` added for `nodupkey`, `0x40` for `noduprecs`), the number of keys (4), for each key the number of the variable, negative if
-descending (4), and 4 zero bytes.
+sorted. Otherwise it holds the collating sequence (8 bytes, blank by default),
+`0x00020002` (`0x80` added for `nodupkey`, `0x40` for `noduprecs`), the number of
+keys (4), for each key the number of the variable, negative if descending (4), and
+4 zero bytes. After a linguistic sort the collating sequence is `_UCA_` and a
+length (4) and as many bytes with the collation rules follow.
+
+An index is the length of its name (2), the name (32 bytes, the bytes behind the
+name have no meaning), flags (2: `0x10`, `0x12` unique, `0x14` `NOMISS`), the
+number of variables (4), 5 (2) and the numbers of the variables (4 each). A simple
+index has the name of its variable. Indexes which belong to integrity constraints
+have no span.
+
+An extended attribute is `0x0940` for one of the data set or `0x0540` for one of
+a variable, 2 zero bytes, the lengths of its name and value (4 each), name and
+value, and for a variable the length of its name (4) and the name. The reader
+does not read extended attributes.
+
+An integrity constraint starts with its type (4: 1 unique, 2 check, 4 not null, 8
+primary key, 16 foreign key), the length of its name (2) and the name, followed
+by the number of variables (4), flags (4: `0x81` unique, `0x02` check, `0x04` not
+null, `0x88` primary key, `0xb0` foreign key, `0x1000` added for `MSGTYPE=USER`)
+and the numbers of the variables (4 each). A check has no variables: the length
+of a compiled `WHERE` clause (4) and the clause follow. A foreign key continues
+with on delete and on update (4 each: 1 restrict, 2 cascade, 4 set null), 2 zero
+bytes, the length (2) and name (32) of the primary key, the libref (8), the
+length (2) and name (32) of the data set referred to and `DATA` with 4 blanks. A
+message follows as `DE AD BE EF`, its length (4) and the text; a constraint
+without a message has none of them. The bytes behind have no meaning. A foreign
+key is only part of a file of a whole library, and a primary key does not name
+the foreign keys which refer to it.
 
 SAS puts numeric variables first in a row and pads rows with numbers to a
 multiple of 8 bytes.

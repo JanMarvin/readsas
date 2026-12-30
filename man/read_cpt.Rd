@@ -77,7 +77,8 @@ file itself, otherwise as for \code{\link[=read_sas]{read_sas()}}}
 }
 \value{
 a named list of data frames with attributes like those of
-\code{\link[=read_sas]{read_sas()}} and of catalogs of class \code{sas7bcat}
+\code{\link[=read_sas]{read_sas()}}, among them \code{sortedby}, \code{indexes} and \code{constraints}, and of
+catalogs of class \code{sas7bcat}. Extended attributes are not read.
 }
 \description{
 Reads the transport files of \verb{PROC CPORT}, compressed or not.

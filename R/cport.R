@@ -31,7 +31,8 @@ cport_encoding <- function(encoding) {
 #' @inheritParams read_xpt
 #'
 #' @return a named list of data frames with attributes like those of
-#' [read_sas()] and of catalogs of class `sas7bcat`
+#' [read_sas()], among them `sortedby`, `indexes` and `constraints`, and of
+#' catalogs of class `sas7bcat`. Extended attributes are not read.
 #'
 #' @examples
 #' fl <- tempfile(fileext = ".cpt")
@@ -160,14 +161,31 @@ read_cpt <- function(file, convert_dates = TRUE, recode = TRUE,
     attr(data, "members") <- if (recode && !is.null(from)) to_utf8(members, from) else members
     attr(data, "compression") <- if (set$compression == "NO") "" else set$compression
 
+    all_names <- if (recode && !is.null(from)) names_utf8 else set$names
+    if (!is.null(select_cols)) all_names <- names_utf8
     keys <- which(sort_key != 0)
     if (length(keys)) {
       keys <- keys[order(abs(sort_key[keys]))]
-      all_names <- if (recode && !is.null(from)) names_utf8 else set$names
-      if (!is.null(select_cols)) all_names <- names_utf8
       attr(data, "sortedby") <- list(by = all_names[keys], descending = sort_key[keys] < 0,
-                                     validated = TRUE, nodupkey = set$nodupkey, noduprecs = set$noduprecs, sortseq = "")
+                                     validated = TRUE, nodupkey = set$nodupkey, noduprecs = set$noduprecs,
+                                     sortseq = set$sortseq)
     }
+    # as in data sets: the variables of every index, composite indexes are named
+    indexes <- lapply(set$index_columns, function(x) all_names[x])
+    index_names <- if (recode && !is.null(from)) to_utf8(set$index_names, from) else set$index_names
+    names(indexes) <- ifelse(lengths(indexes) == 1, "", index_names)
+    indexes <- Filter(function(x) all(x %in% names(data)), indexes)
+    if (length(indexes)) attr(data, "indexes") <- indexes
+    # the constraints with the names of their variables, whether selected or not
+    constraints <- lapply(set$constraints, function(con) {
+      con$columns <- all_names[con$columns]
+      if (recode && !is.null(from)) {
+        for (field in c("name", "message", "key", "references"))
+          if (!is.null(con[[field]])) con[[field]] <- to_utf8(con[[field]], from)
+      }
+      con
+    })
+    if (length(constraints)) attr(data, "constraints") <- constraints
     data
   })
   all_members <- members

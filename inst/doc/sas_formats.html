@@ -4884,7 +4884,8 @@ set follow</p>
 <tbody>
 <tr>
 <td>0-3</td>
-<td><code>D901</code></td>
+<td><code>D901</code>, <code>T904</code> if the data set has extended
+attributes</td>
 </tr>
 <tr>
 <td>4-11</td>
@@ -4910,12 +4911,16 @@ number of rows</td>
 </tbody>
 </table>
 <p>and a second record with the data set type (bytes 0-7),
-<code>I</code> at byte 8 if there are indexes, the length of the label
-(17-19), <code>NO</code> or the compression of the data set (20-27) and
-the name of the encoding (64-71), e.g. <code>utf8</code>,
-<code>wlt1</code> or <code>zeuc</code>. Two blank records follow, then
-the label, if there is one, and spans up to the record
-<code>End of Data</code>.</p>
+<code>I</code> at byte 8 if there are indexes, <code>S</code> at byte 9,
+<code>C</code> at byte 10 if there are integrity constraints, the length
+of the label (17-19), <code>NO</code> or the compression of the data set
+(20-27) and the name of the encoding (64-67), e.g. <code>utf8</code>,
+<code>wlt1</code> or <code>zeuc</code>, followed by <code>X</code> in a
+data set with extended attributes. Two blank records follow, the first
+of them holds three numbers in a data set with extended attributes. Then
+come the label, if there is one, and spans up to the record
+<code>End of Data</code>. A data set in another encoding than that of
+the session was stored in the encoding of the session.</p>
 <h2 id="cport_spans">Spans</h2>
 <p>A span is a record <code>SPAN CONTROL</code> with the type (byte 13),
 the length of the content (19), the number of records of the content
@@ -4951,8 +4956,12 @@ with blanks.</p>
 <td>one row</td>
 </tr>
 <tr>
+<td>-6</td>
+<td>one extended attribute</td>
+</tr>
+<tr>
 <td>-8</td>
-<td>integrity constraints</td>
+<td>one integrity constraint</td>
 </tr>
 </tbody>
 </table>
@@ -5030,11 +5039,40 @@ descending</td>
 informat name, each after its length (2), and 6 bytes of no meaning.
 Format names of character variables start with <code>$</code>.</p>
 <p>The sort order is 20 zero bytes (18 in some files) if the data set is
-not sorted. Otherwise it holds the collating sequence (8 bytes, blank),
-<code>0x00020002</code> (<code>0x80</code> added for
+not sorted. Otherwise it holds the collating sequence (8 bytes, blank by
+default), <code>0x00020002</code> (<code>0x80</code> added for
 <code>nodupkey</code>, <code>0x40</code> for <code>noduprecs</code>),
 the number of keys (4), for each key the number of the variable,
-negative if descending (4), and 4 zero bytes.</p>
+negative if descending (4), and 4 zero bytes. After a linguistic sort
+the collating sequence is <code>_UCA_</code> and a length (4) and as
+many bytes with the collation rules follow.</p>
+<p>An index is the length of its name (2), the name (32 bytes, the bytes
+behind the name have no meaning), flags (2: <code>0x10</code>,
+<code>0x12</code> unique, <code>0x14</code> <code>NOMISS</code>), the
+number of variables (4), 5 (2) and the numbers of the variables (4
+each). A simple index has the name of its variable. Indexes which belong
+to integrity constraints have no span.</p>
+<p>An extended attribute is <code>0x0940</code> for one of the data set
+or <code>0x0540</code> for one of a variable, 2 zero bytes, the lengths
+of its name and value (4 each), name and value, and for a variable the
+length of its name (4) and the name. The reader does not read extended
+attributes.</p>
+<p>An integrity constraint starts with its type (4: 1 unique, 2 check, 4
+not null, 8 primary key, 16 foreign key), the length of its name (2) and
+the name, followed by the number of variables (4), flags (4:
+<code>0x81</code> unique, <code>0x02</code> check, <code>0x04</code> not
+null, <code>0x88</code> primary key, <code>0xb0</code> foreign key,
+<code>0x1000</code> added for <code>MSGTYPE=USER</code>) and the numbers
+of the variables (4 each). A check has no variables: the length of a
+compiled <code>WHERE</code> clause (4) and the clause follow. A foreign
+key continues with on delete and on update (4 each: 1 restrict, 2
+cascade, 4 set null), 2 zero bytes, the length (2) and name (32) of the
+primary key, the libref (8), the length (2) and name (32) of the data
+set referred to and <code>DATA</code> with 4 blanks. A message follows
+as <code>DE AD BE EF</code>, its length (4) and the text; a constraint
+without a message has none of them. The bytes behind have no meaning. A
+foreign key is only part of a file of a whole library, and a primary key
+does not name the foreign keys which refer to it.</p>
 <p>SAS puts numeric variables first in a row and pads rows with numbers
 to a multiple of 8 bytes.</p>
 <h2 id="cport_catalogs">Catalogs</h2>
