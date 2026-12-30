@@ -156,6 +156,9 @@ static void parse_row(const char* row, const std::vector<Target>& targets, R_xle
     const void* const nul = std::memchr(start, '\0', used);
     if (nul != nullptr) used = static_cast<size_t>(static_cast<const char*>(nul) - start);
 
+    // a new character vector holds empty strings
+    if (used == 0) continue;
+
     // columns without any such byte are not recoded
     unsigned char bits = 0;
     for (size_t b = 0; b < used; ++b)
