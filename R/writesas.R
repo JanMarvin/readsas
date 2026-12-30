@@ -27,7 +27,8 @@
 #' @param compress `0` writes an uncompressed file, `1` uses run length encoding
 #' (SAS `compress=char`), `2` uses Ross data compression (SAS
 #' `compress=binary`). Like SAS, the file is not compressed if the rows are too
-#' short to benefit from it.
+#' short to benefit from it. In a sequential file every row is compressed on its
+#' own.
 #' @param debug print debug information
 #' @param bit32 if `TRUE` a 32 bit file is written
 #' @param varlabels optional variable labels, one per column
@@ -81,7 +82,7 @@
 #' index file of the data set is removed if the new one has no indexes.
 #' @param sequential if `TRUE` a sequential file is written, as SAS writes with
 #' its tape engine (`V9TAPE`). It is the default for the extension `.sas7sdat`.
-#' Such files are read from the start to the end. They are written uncompressed. They
+#' Such files are read from the start to the end. They
 #' are written for 64 bit Linux, with `bit32` for 32 bit Linux, and for Windows,
 #' see `platform`. Indexes are not written, only their declarations, and only
 #' into files of 64 bit Linux: SAS creates the indexes when it copies the data
@@ -191,9 +192,15 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
     file_types <- attr(dat, "vartyps")[file_pos]
     file_widths <- attr(dat, "colwidth")[file_pos]
 
-    # sequential files are written uncompressed and for 64 bit, whatever the source was
-    if (missing(compress) && !sequential)
-      compress <- match(attr(dat, "compression"), c("SASYZCRL", "SASYZCR2"), nomatch = 0)
+    # the compression of a data set is named SASYZCRL or SASYZCR2, that of a sequential
+    # file CHAR, YES or BINARY. Sequential files are written for 64 bit, whatever the
+    # source was
+    if (missing(compress)) {
+      stored <- attr(dat, "compression")
+      compress <- 0
+      if (any(stored %in% c("SASYZCRL", "CHAR", "YES"))) compress <- 1
+      if (any(stored %in% c("SASYZCR2", "BINARY"))) compress <- 2
+    }
     if (missing(bit32) && !sequential) {
       bit32 <- isTRUE(attr(dat, "bit32"))
       # the blocks of sequential files are no pages
@@ -269,7 +276,6 @@ write_sas <- function(dat, filepath, compress = 0, debug = FALSE, bit32 = FALSE,
   if (!in_place && catalog && file.exists(catalog_path))
     stop("catalog already exists, use in_place = TRUE to replace it: ", catalog_path)
   if (length(compress) != 1 || !compress %in% c(0, 1, 2)) stop("compress must be 0 (none), 1 (char) or 2 (binary)")
-  if (sequential && compress != 0) stop("sequential files are not compressed")
   if (sequential && catalog && platform != "linux") stop("sequential catalogs are only written for linux")
   if (endian == "big" && windows) stop("files of Windows are little endian")
   if (endian == "big" && catalog) stop("catalogs are only written little endian")

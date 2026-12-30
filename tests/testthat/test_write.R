@@ -1198,7 +1198,6 @@ test_that("sequential files are written", {
   write_sas(data.frame(x = numeric()), tmp)
   expect_equal(dim(read_sas(tmp)), c(0L, 1L))
 
-  expect_error(write_sas(dat, tmp, compress = 1), "not compressed")
   expect_error(write_sas(dat, tmp, bit32 = TRUE, indexes = list("id")), "64 bit")
   expect_error(write_sas(dat, tmp, platform = "windows", indexes = list("id")), "without indexes")
   expect_error(write_sas(dat, tmp, platform = "windows", bit32 = TRUE), "windows32")
@@ -1468,45 +1467,74 @@ test_that("variable records and index declarations of sequential files are laid 
   expect_identical(attr(read_sas(tmp), "indexes"), indexes)
 })
 
-test_that("compressed sequential files are read", {
-  # the writer does not compress sequential files: the rows of a written file are
-  # replaced by rows as SAS stores them, behind their stored length. A row is only
-  # stored compressed if that makes it shorter
-  dat <- data.frame(s = c("ab", strrep("x", 40)))
-  tmp <- tempfile(fileext = ".sas7sdat")
-  on.exit(unlink(tmp))
-  write_sas(dat, tmp)
-  written <- readBin(tmp, "raw", file.size(tmp))
-  rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), written, fixed = TRUE) + 8
-  expect_equal(readBin(written[rows_at + 0:7], "integer", n = 2), c(40L, 0L))
-  member <- 131072
-  word <- function(value) as.raw(c(value, rep(0, 7)))
+test_that("compressed sequential files are read and written", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
 
-  stored <- list(
-    # run length encoding: 2 bytes as they are, then 17, 17 and 4 blanks
-    CHAR = as.raw(c(0x81, 0x61, 0x62, 0xef, 0xef, 0xe2)),
-    YES = as.raw(c(0x81, 0x61, 0x62, 0xef, 0xef, 0xe2)),
-    # Ross compression: a mask for 2 bytes, 2 runs and 2 bytes, each run 18 blanks
-    BINARY = as.raw(c(0x30, 0x00, 0x61, 0x62, 0x0f, 0x20, 0x0f, 0x20, 0x20, 0x20))
+  # rows which shrink, a row which does not and is stored as it is, over several blocks
+  n <- 9000
+  dat <- data.frame(
+    s = rep(c(strrep("a", 40), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN", "ab"), n / 3),
+    x = rep(c(1, pi, 2), n / 3)
   )
-  for (compression in names(stored)) {
-    rows <- c(word(length(stored[[compression]])), stored[[compression]],
-              word(40), rep(charToRaw("x"), 40), rep(as.raw(0xff), 8))
-    raw_file <- written
-    raw_file[rows_at:length(raw_file)] <- as.raw(0)
-    raw_file[rows_at - 1 + seq_along(rows)] <- rows
-    raw_file[member + 24 + 1:8] <- charToRaw(formatC(compression, width = -8))
-    writeBin(raw_file, tmp)
+  plain <- file.path(dir, "plain.sas7sdat")
+  write_sas(dat, plain)
+  member <- 131072
+  names <- c("CHAR", "BINARY")
+
+  for (compress in 1:2) {
+    tmp <- file.path(dir, paste0("compress", compress, ".sas7sdat"))
+    write_sas(dat, tmp, compress = compress)
+    expect_lt(file.size(tmp), file.size(plain))
+    raw_file <- readBin(tmp, "raw", file.size(tmp))
+    # the name of the compression is in the member header, every row follows its
+    # stored length
+    expect_equal(rawToChar(raw_file[member + 24 + 1:8]), formatC(names[compress], width = -8))
+    rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raw_file, fixed = TRUE) + 8
+    first <- readBin(raw_file[rows_at + 0:7], "integer", n = 2)[1]
+    expect_lt(first, 48L)
+    expect_equal(readBin(raw_file[rows_at + 8 + first + 0:7], "integer", n = 2)[1], 48L)
+
     got <- read_sas(tmp)
     expect_equal(got, dat, ignore_attr = TRUE)
-    expect_equal(attr(got, "compression"), compression)
-    expect_equal(read_sas(tmp, select_rows = 2), dat[2, , drop = FALSE], ignore_attr = TRUE)
-    expect_equal(read_sas(tmp, where = list(s = "ab"))$s, "ab")
+    expect_equal(attr(got, "compression"), names[compress])
+    expect_equal(read_sas(tmp, select_rows = c(2, n)), dat[c(2, n), ], ignore_attr = TRUE)
+    expect_equal(nrow(read_sas(tmp, where = list(x = pi))), n / 3)
+
+    # the compression is carried over to a data set and back
+    fil <- file.path(dir, paste0("compress", compress, ".sas7bdat"))
+    write_sas(got, fil)
+    back <- read_sas(fil)
+    expect_equal(back, dat, ignore_attr = TRUE)
+    expect_equal(attr(back, "compression"), c("SASYZCRL", "SASYZCR2")[compress])
+    write_sas(back, tmp)
+    expect_equal(attr(read_sas(tmp), "compression"), names[compress])
+
+    # other layouts
+    write_sas(dat, tmp, compress = compress, endian = "big")
+    expect_equal(read_sas(tmp), got, ignore_attr = TRUE)
+    write_sas(dat, tmp, compress = compress, bit32 = TRUE)
+    expect_equal(read_sas(tmp), got, ignore_attr = TRUE)
+    write_sas(dat, tmp, compress = compress, platform = "windows")
+    expect_equal(read_sas(tmp), got, ignore_attr = TRUE)
   }
 
-  # a stored row is never longer than the row
-  raw_file[rows_at + 0:7] <- word(41)
+  # SAS also stores YES for run length encoding
+  tmp <- file.path(dir, "compress1.sas7sdat")
+  write_sas(dat, tmp, compress = 1)
+  raw_file <- readBin(tmp, "raw", file.size(tmp))
+  raw_file[member + 24 + 1:8] <- charToRaw("YES     ")
   writeBin(raw_file, tmp)
+  got <- read_sas(tmp)
+  expect_equal(got, dat, ignore_attr = TRUE)
+  expect_equal(attr(got, "compression"), "YES")
+
+  # a stored row is never longer than the row
+  rows_at <- grepRaw(as.raw(c(0xfe, rep(0xff, 7))), raw_file, fixed = TRUE) + 8
+  damaged <- raw_file
+  damaged[rows_at + 0:7] <- as.raw(c(49, rep(0, 7)))
+  writeBin(damaged, tmp)
   expect_error(read_sas(tmp), "invalid row in the sequential file")
 
   raw_file[member + 24 + 1:8] <- charToRaw("OTHER   ")
@@ -1559,7 +1587,7 @@ test_that("files are converted between sas7bdat and sas7sdat", {
   on.exit(unlink(dir, recursive = TRUE))
   keep <- c("formats", "informats", "labels", "colwidth", "vartyps", "dataset_label", "encoding")
 
-  # compression of the source is not carried over to a sequential file
+  # a compressed source
   fil <- file.path(dir, "compressed.sas7bdat")
   write_sas(data.frame(s = strrep(c("a", "b"), 50), x = 1:2), fil, compress = 1)
   dat <- read_sas(fil)

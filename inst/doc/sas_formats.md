@@ -1160,7 +1160,9 @@ Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows
 a compressed file a row is stored [compressed](#bdat_compression) if that makes it
 shorter, with run length encoding for `CHAR` and `YES` and with Ross data compression
 for `BINARY`. Its length word has the stored length; a record of the full row length
-holds the row as it is. The writer does not compress sequential files.
+holds the row as it is. In the `BINARY` files seen, with rows of 33 to 56 bytes, SAS
+kept every row as it is whose compressed form needs more than one control mask. The
+writer stores `CHAR` or `BINARY` and compresses every row that gets shorter.
 
 
 ## Index declarations {#sdat_index}

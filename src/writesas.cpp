@@ -311,6 +311,10 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
               bool sequential, bool windows, bool big_endian, Rcpp::IntegerVector sortkeys) {
 
   put_swapped = big_endian;
+  // the rows of a sequential file are compressed one by one behind their length
+  // words, nothing else of the file depends on it
+  uint8_t const seq_compress = sequential ? compress : 0;
+  if (sequential) compress = 0;
   uint8_t const encoding = static_cast<uint8_t>(encoding32);
   // the header of 64 bit files is aligned to 8 bytes, as is the one of 32 bit big endian
   // files. Data sets of 64 bit Windows have the 4 byte integers of 32 bit files nonetheless
@@ -1058,6 +1062,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
   size_t const al = bit32 ? 4 : 8;
   std::string seq_meta;
   uint64_t seq_blocks = 0;
+  // the stored length of every row of a compressed sequential file
+  std::vector<uint32_t> seq_stored;
 
   // a word of the stream into a structure
   auto put_word = [&](std::string &out, size_t offset, int64_t value) {
@@ -1113,7 +1119,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     }
 
     /* member header (with 4 byte words): 40 (36) variables, 48 (40) row length, 56
-     * (44) 361 (329), 64 (48) version (301 with long format names), 72 (52) number
+     * (44) 361 (329), 24 (20) compression of the rows, 64 (48) version (301 with
+     * long format names), 72 (52) number
      * of index declarations and 80 (56) length of the longest one, 92 (64) length
      * of the data set label, 94 (66) label. Its size is 352 (324), the check value
      * is its last word
@@ -1122,6 +1129,8 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
     std::string member(member_size, '\0');
     put_word(member, 0, static_cast<int64_t>(member_size));
     member.replace(ws, 16, "XOEA            ");
+    if (seq_compress)
+      member.replace(ws + 16, 8, seq_compress == 2 ? "BINARY  " : "CHAR    ");
     put_word(member, ws + 32, k);
     put_word(member, ws + 32 + ws, static_cast<int64_t>(rowlength));
     put_word(member, ws + 32 + 2 * ws, ws == 8 ? 361 : 329);
@@ -1321,12 +1330,23 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
 
     seq_word(seq_meta, 0, -2);
 
-    // the rows follow, then -1. The last block is filled up
+    // the rows follow, then -1. The last block is filled up. A row is stored
+    // compressed only if that makes it shorter
     uint64_t stream_end = seq_meta.size();
+    std::string row_bytes(static_cast<size_t>(rowlength), '\0');
     for (uint32_t r = 0; r <= n; ++r) {
       if (seq_block - stream_end % seq_block < ws)
         stream_end += seq_block - stream_end % seq_block;
-      stream_end += ws + (r < n ? rowlength : 0);
+      uint64_t stored = r < n ? rowlength : 0;
+      if (seq_compress && r < n) {
+        if (r % 10000 == 0)
+          Rcpp::checkUserInterrupt();
+        put_row(row_bytes, 0, r);
+        std::string const shorter = seq_compress == 2 ? compress_rdc(row_bytes) : compress_rle(row_bytes);
+        stored = std::min<uint64_t>(stored, shorter.size());
+        seq_stored.push_back(static_cast<uint32_t>(stored));
+      }
+      stream_end += ws + stored;
     }
     seq_blocks = (stream_end + seq_block - 1) / seq_block;
   }
@@ -1575,8 +1595,14 @@ void writesas(const char * filePath, Rcpp::List dat, uint8_t compress,
       if (r % 10000 == 0)
         Rcpp::checkUserInterrupt();
       put_row(row_bytes, 0, r);
-      seq_word(out, written, static_cast<int64_t>(rowlength));
-      out += row_bytes;
+      if (seq_compress && seq_stored[r] < rowlength) {
+        std::string const shorter = seq_compress == 2 ? compress_rdc(row_bytes) : compress_rle(row_bytes);
+        seq_word(out, written, static_cast<int64_t>(shorter.size()));
+        out += shorter;
+      } else {
+        seq_word(out, written, static_cast<int64_t>(rowlength));
+        out += row_bytes;
+      }
       if (out.size() > 1048576) {
         sas.write(out.data(), static_cast<std::streamsize>(out.size()));
         written += out.size();
