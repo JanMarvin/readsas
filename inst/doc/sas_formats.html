@@ -2602,7 +2602,7 @@ SAS can leave bytes of earlier blocks there.</p>
 </tr>
 <tr>
 <td>rows</td>
-<td>length word with the row length, then the row</td>
+<td>length word with the stored length, then the row</td>
 </tr>
 <tr>
 <td>-1</td>
@@ -2617,19 +2617,21 @@ on without the zeros at the end, <code>il</code> being the word size:
 the length once more (a word), then the numbers of columns and slots and
 the entries.</p>
 <p>The number of rows is not stored; the rows are read up to the end
-marker. As all rows have the same length, their positions follow from
-the row length and the block rule, and the end marker is in the last
-block. So the number of rows can be found by reading the last block
-only.</p>
+marker. In an uncompressed file all rows have the same length, so their
+positions follow from the row length and the block rule, and the end
+marker is in the last block: the number of rows can be found by reading
+the last block only. In a compressed file the length word of every row
+has to be read.</p>
 <p>The writer writes a header and blocks of 131072 bytes with the page
 count, the data set name as 32 blanks followed by zeros, the columns of
 a row in their order without padding, as SAS does, and the column list
 in every file with 8 byte words, also for a single column. It leaves the
 list out (length 0) if a name cannot be hashed, see <a
-href="#bdat_list">Column list</a>, and in files with 4 byte words, as
-SAS does when it writes them with <code>OUTREP=</code>. Files of Windows
-get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
-16 at byte 73, as SAS writes them.</p>
+href="#bdat_list">Column list</a>, and in files with 4 byte words. SAS
+leaves it out in every file it writes with <code>OUTREP=</code>, also in
+big endian ones with 8 byte words. Files of Windows get the platform
+<code>'2'</code> at byte 39, 4 at bytes 40 and 64 and 16 at byte 73, as
+SAS writes them.</p>
 <h2 id="sdat_member">Member header</h2>
 <table style="width:99%;">
 <colgroup>
@@ -2656,8 +2658,22 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <tr>
 <td>8</td>
 <td>4</td>
+<td>8</td>
+<td><code>XOEA</code> and 4 blanks</td>
+</tr>
+<tr>
 <td>16</td>
-<td><code>XOEA</code> and 12 blanks</td>
+<td>12</td>
+<td>8</td>
+<td>data set type (<code>TYPE=</code>), e.g. <code>CORR</code>, 8 blanks
+by default</td>
+</tr>
+<tr>
+<td>24</td>
+<td>20</td>
+<td>8</td>
+<td>compression of the rows: <code>CHAR</code>, <code>YES</code> or
+<code>BINARY</code>, blank padded; zeros without</td>
 </tr>
 <tr>
 <td>40</td>
@@ -2693,7 +2709,8 @@ get the platform <code>'2'</code> at byte 39, 4 at bytes 40 and 64 and
 <td>80</td>
 <td>56</td>
 <td>word</td>
-<td>summed length of the index declarations, without length words</td>
+<td>length of the longest index declaration, without its length
+word</td>
 </tr>
 <tr>
 <td>88</td>
@@ -2733,12 +2750,17 @@ creation time of the header (the 8 bytes of the double) XORed with the
 order of the file. With 4 byte words it is the two 4 byte halves of the
 creation time XORed with the 80 words of 4 bytes from offset 4. SAS
 reports an invalid header if it does not match. With 4 byte words, the
-offsets from 52 on follow from the layout; no such file with indexes or
-a data set label was seen. The sort fields are those of <a
-href="#bdat_rowsize">data sets</a>, the position of a key column is in
-its variable record.</p>
+offset of the data set type follows from the layout; the others are
+those of files which SAS wrote with <code>OUTREP=</code>, with indexes,
+a data set label, a sort and compression. The sort fields are those of
+<a href="#bdat_rowsize">data sets</a>, the position of a key column is
+in its variable record. A linguistic sort
+(<code>SORTSEQ=LINGUISTIC</code>) is not recorded.</p>
 <p>SAS writes version 301 if a format or informat name is longer than 8
-bytes; whether other properties lead to it is not known.</p>
+bytes. Long labels, names of 32 bytes or with blanks,
+<code>TYPE=</code>, <code>TRANSCODE=NO</code>, compression and a
+password do not lead to it. The engine does not store extended
+attributes and integrity constraints.</p>
 <h2 id="sdat_directory">Directory</h2>
 <p>The 7 words after the length word:</p>
 <table>
@@ -2864,13 +2886,13 @@ records.</p>
 <tr>
 <td>8</td>
 <td>4</td>
-<td>4</td>
+<td>word</td>
 <td>length of a format name longer than 8 bytes, else 0</td>
 </tr>
 <tr>
 <td>16</td>
 <td>8</td>
-<td>4</td>
+<td>word</td>
 <td>length of an informat name longer than 8 bytes, else 0</td>
 </tr>
 <tr>
@@ -2900,9 +2922,10 @@ records.</p>
 <tr>
 <td>40</td>
 <td>28</td>
-<td>4</td>
+<td>word</td>
 <td><code>0x1c0</code> if the name has at most 8 bytes, else
-<code>0x180</code></td>
+<code>0x180</code>; + <code>0x800</code> with
+<code>TRANSCODE=NO</code></td>
 </tr>
 <tr>
 <td>48</td>
@@ -2970,20 +2993,33 @@ records.</p>
 <td>2</td>
 <td>number of the variable, counting from 1; 104 if aligned to 8</td>
 </tr>
+<tr>
+<td>138</td>
+<td>94 or 106</td>
+<td>2</td>
+<td>length of a character variable in files written by a procedure, else
+0</td>
+</tr>
 </tbody>
 </table>
-<p>With 4 byte words, the offsets 4 and 8 follow from the layout, no
-long format or informat names were seen, and the place of the index flag
-is derived from the layout. After <code>PROC SORT</code>, character
-variables have 8 (16 bit) at 138 | 94, not after <code>SORTEDBY=</code>;
-its meaning is not known.</p>
+<p>With 4 byte words the offsets are those of files which SAS wrote with
+<code>OUTREP=</code>, with long format and informat names and indexes.
+<code>PROC COPY</code> and <code>PROC SORT</code> write the length of a
+character variable at 138 | 94; a data step writes 0 there, as the
+writer does.</p>
 <p>Rows are stored as in <a href="#bdat_rows">uncompressed data
-sets</a>, without deleted rows.</p>
+sets</a>, without deleted rows. In a compressed file a row is stored <a
+href="#bdat_compression">compressed</a> if that makes it shorter, with
+run length encoding for <code>CHAR</code> and <code>YES</code> and with
+Ross data compression for <code>BINARY</code>. Its length word has the
+stored length; a record of the full row length holds the row as it is.
+The writer does not compress sequential files.</p>
 <h2 id="sdat_index">Index declarations</h2>
 <p>A sequential file has no index, but it keeps the declarations of the
 indexes of the data set it was copied from. SAS creates the indexes
 again when the data set is copied to a disk library. A declaration is a
-length word and as many bytes, 52 for the one simple index seen:</p>
+length word and as many bytes, a multiple of 4: 52 for one or two
+columns, 56 for three:</p>
 <table>
 <colgroup>
 <col style="width: 9%" />
@@ -3016,7 +3052,12 @@ length word and as many bytes, 52 for the one simple index seen:</p>
 <tr>
 <td>42</td>
 <td>2</td>
-<td>3, unknown</td>
+<td>length of the name</td>
+</tr>
+<tr>
+<td>44</td>
+<td>2</td>
+<td>2 unique, 4 <code>NOMISS</code>, else 0</td>
 </tr>
 <tr>
 <td>46</td>
@@ -3026,18 +3067,19 @@ length word and as many bytes, 52 for the one simple index seen:</p>
 <tr>
 <td>48</td>
 <td>2 each</td>
-<td>columns, from 1, followed by 2 zeros</td>
+<td>columns, from 1, followed by zeros up to a multiple of 4 bytes</td>
 </tr>
 </tbody>
 </table>
 <p>The declarations are in the order of the indexes, the name of a
-simple index is that of its column. The writer writes the length of the
-name at 42 and the flag at 86 of the variable records as in the <a
-href="#bdat_attributes">column attributes</a> of data sets: 1 for a
-simple index, 2 for a part of a composite one. SAS 9.4 creates simple
-and composite indexes from such declarations when it copies the data set
-to a disk library. The meaning of the value at 42 and the declaration of
-unique indexes are not confirmed.</p>
+simple index is that of its column. The flag at 86 of the variable
+records is that of the <a href="#bdat_attributes">column attributes</a>
+of data sets: 1 for a simple index, 2 for a part of a composite one. SAS
+9.4 creates simple and composite indexes from such declarations when it
+copies the data set to a disk library. <code>PROC COPY</code> writes the
+declarations; a data step with <code>INDEX=</code> into a tape library
+writes none. The writer writes 0 at 44, its indexes are neither unique
+nor <code>NOMISS</code>.</p>
 <h2 id="scat_file">Catalogs</h2>
 <p>Sequential catalogs (<code>.sas7scat</code>) have the <a
 href="#bcat_file">header of a catalog</a> with byte 15

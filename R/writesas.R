@@ -81,7 +81,7 @@
 #' index file of the data set is removed if the new one has no indexes.
 #' @param sequential if `TRUE` a sequential file is written, as SAS writes with
 #' its tape engine (`V9TAPE`). It is the default for the extension `.sas7sdat`.
-#' Such files are read from the start to the end. They are not compressed. They
+#' Such files are read from the start to the end. They are written uncompressed. They
 #' are written for 64 bit Linux, with `bit32` for 32 bit Linux, and for Windows,
 #' see `platform`. Indexes are not written, only their declarations, and only
 #' into files of 64 bit Linux: SAS creates the indexes when it copies the data

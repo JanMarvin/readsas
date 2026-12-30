@@ -1018,7 +1018,7 @@ can leave bytes of earlier blocks there.
 | variable records           | one per variable, length word and 160 bytes, see below     |
 | index declarations         | one per index, see below                                   |
 | -2                         | start of the rows, a word                                  |
-| rows                       | length word with the row length, then the row              |
+| rows                       | length word with the stored length, then the row           |
 | -1                         | end of the rows, a word                                    |
 
 The column list is missing, with its length word, if its length in the directory is 0.
@@ -1026,18 +1026,20 @@ Its bytes, as many as that length, are those of the [data set list](#bdat_list) 
 offset `il` + 8 on without the zeros at the end, `il` being the word size: the length
 once more (a word), then the numbers of columns and slots and the entries.
 
-The number of rows is not stored; the rows are read up to the end marker. As all rows
-have the same length, their positions follow from the row length and the block rule,
-and the end marker is in the last block. So the number of rows can be found by reading
-the last block only.
+The number of rows is not stored; the rows are read up to the end marker. In an
+uncompressed file all rows have the same length, so their positions follow from the
+row length and the block rule, and the end marker is in the last block: the number of
+rows can be found by reading the last block only. In a compressed file the length
+word of every row has to be read.
 
 The writer writes a header and blocks of 131072 bytes with the page count, the data
 set name as 32 blanks followed by zeros, the columns of a row in their order without
 padding, as SAS does, and the column list in every file with 8 byte words, also for a
 single column. It leaves the list out (length 0) if a name cannot be hashed, see
-[Column list](#bdat_list), and in files with 4 byte words, as SAS does when it writes
-them with `OUTREP=`. Files of Windows get the platform `'2'` at byte 39, 4 at
-bytes 40 and 64 and 16 at byte 73, as SAS writes them.
+[Column list](#bdat_list), and in files with 4 byte words. SAS leaves it out in every
+file it writes with `OUTREP=`, also in big endian ones with 8 byte words. Files of
+Windows get the platform `'2'` at byte 39, 4 at bytes 40 and 64 and 16 at byte 73, as
+SAS writes them.
 
 
 ## Member header {#sdat_member}
@@ -1046,13 +1048,15 @@ bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 | Offset | 4 byte words | Size | Content                                                 |
 |--------|--------------|------|---------------------------------------------------------|
 | 0      | 0            | word | 352 or 324, the size of the member header               |
-| 8      | 4            | 16   | `XOEA` and 12 blanks                                    |
+| 8      | 4            | 8    | `XOEA` and 4 blanks                                     |
+| 16     | 12           | 8    | data set type (`TYPE=`), e.g. `CORR`, 8 blanks by default |
+| 24     | 20           | 8    | compression of the rows: `CHAR`, `YES` or `BINARY`, blank padded; zeros without |
 | 40     | 36           | word | number of variables                                     |
 | 48     | 40           | word | row length                                              |
 | 56     | 44           | word | position of the directory in the stream, from 1: 361 or 329 |
 | 64     | 48           | word | version: 301 if the heap counts follow the directory, else 201 |
 | 72     | 52           | word | number of index declarations                            |
-| 80     | 56           | word | summed length of the index declarations, without length words |
+| 80     | 56           | word | length of the longest index declaration, without its length word |
 | 88     | 60           | 2    | number of key columns of the sort order                 |
 | 90     | 62           | 2    | sort flags                                              |
 | 92     | 64           | 2    | length of the data set label                            |
@@ -1063,13 +1067,16 @@ The other bytes are 0. The check value after the member header is the creation t
 the header (the 8 bytes of the double) XORed with the 43 words of 8 bytes of the member
 header from offset 8, in the byte order of the file. With 4 byte words it is the two 4
 byte halves of the creation time XORed with the 80 words of 4 bytes from offset 4. SAS
-reports an invalid header if it does not match. With 4 byte words, the offsets from 52
-on follow from the layout; no such file with indexes or a data set label was seen.
+reports an invalid header if it does not match. With 4 byte words, the offset of the
+data set type follows from the layout; the others are those of files which SAS wrote
+with `OUTREP=`, with indexes, a data set label, a sort and compression.
 The sort fields are those of [data sets](#bdat_rowsize), the position of a key column
-is in its variable record.
+is in its variable record. A linguistic sort (`SORTSEQ=LINGUISTIC`) is not recorded.
 
-SAS writes version 301 if a format or informat name is longer
-than 8 bytes; whether other properties lead to it is not known.
+SAS writes version 301 if a format or informat name is longer than 8 bytes. Long
+labels, names of 32 bytes or with blanks, `TYPE=`, `TRANSCODE=NO`, compression and a
+password do not lead to it. The engine does not store extended attributes and integrity
+constraints.
 
 
 ## Directory {#sdat_directory}
@@ -1124,13 +1131,13 @@ structures are aligned to 8. Unlisted bytes are 0.
 | Offset | 4 byte words | Size | Content                                                 |
 |--------|--------------|------|---------------------------------------------------------|
 | 0      | 0            | 4    | `NAME`                                                  |
-| 8      | 4            | 4    | length of a format name longer than 8 bytes, else 0     |
-| 16     | 8            | 4    | length of an informat name longer than 8 bytes, else 0  |
+| 8      | 4            | word | length of a format name longer than 8 bytes, else 0     |
+| 16     | 8            | word | length of an informat name longer than 8 bytes, else 0  |
 | 24     | 12           | 2    | format width                                            |
 | 26     | 14           | 2    | format decimals                                         |
 | 28     | 16           | 2    | informat width                                          |
 | 30     | 18           | 2    | informat decimals                                       |
-| 40     | 28           | 4    | `0x1c0` if the name has at most 8 bytes, else `0x180`   |
+| 40     | 28           | word | `0x1c0` if the name has at most 8 bytes, else `0x180`; + `0x800` with `TRANSCODE=NO` |
 | 48     | 32           | word | offset in the row                                       |
 | 56     | 36           | 4    | width                                                   |
 | 60     | 40           | 4    | width                                                   |
@@ -1142,13 +1149,18 @@ structures are aligned to 8. Unlisted bytes are 0.
 | 85     | 65           | 1    | position in the sort order, + 128 if descending, else 0 |
 | 86     | 66           | 1    | index flag, see [Index declarations](#sdat_index)       |
 | 136    | 92 or 104    | 2    | number of the variable, counting from 1; 104 if aligned to 8 |
+| 138    | 94 or 106    | 2    | length of a character variable in files written by a procedure, else 0 |
 
-With 4 byte words, the offsets 4 and 8 follow from the layout, no long format or
-informat names were seen, and the place of the index flag is derived from the layout.
-After `PROC SORT`, character variables have 8 (16 bit) at 138 \| 94, not after
-`SORTEDBY=`; its meaning is not known.
+With 4 byte words the offsets are those of files which SAS wrote with `OUTREP=`, with
+long format and informat names and indexes. `PROC COPY` and `PROC SORT` write the
+length of a character variable at 138 \| 94; a data step writes 0 there, as the
+writer does.
 
-Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
+Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows. In
+a compressed file a row is stored [compressed](#bdat_compression) if that makes it
+shorter, with run length encoding for `CHAR` and `YES` and with Ross data compression
+for `BINARY`. Its length word has the stored length; a record of the full row length
+holds the row as it is. The writer does not compress sequential files.
 
 
 ## Index declarations {#sdat_index}
@@ -1156,24 +1168,26 @@ Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows
 
 A sequential file has no index, but it keeps the declarations of the indexes of the
 data set it was copied from. SAS creates the indexes again when the data set is
-copied to a disk library. A declaration is a length word and as many bytes, 52 for
-the one simple index seen:
+copied to a disk library. A declaration is a length word and as many bytes, a multiple
+of 4: 52 for one or two columns, 56 for three:
 
 | Offset | Size   | Content                                                         |
 |--------|--------|-----------------------------------------------------------------|
 | 0      | 8      | `#IDX` and 4 blanks                                             |
 | 8      | 32     | name of the index, nul padded                                   |
 | 40     | 2      | 5                                                               |
-| 42     | 2      | 3, unknown                                                      |
+| 42     | 2      | length of the name                                              |
+| 44     | 2      | 2 unique, 4 `NOMISS`, else 0                                    |
 | 46     | 2      | number of columns                                               |
-| 48     | 2 each | columns, from 1, followed by 2 zeros                            |
+| 48     | 2 each | columns, from 1, followed by zeros up to a multiple of 4 bytes  |
 
 The declarations are in the order of the indexes, the name of a simple index is that of
-its column. The writer writes the length of the name at 42 and the flag at 86 of the
-variable records as in the [column attributes](#bdat_attributes) of data sets: 1 for a
-simple index, 2 for a part of a composite one. SAS 9.4 creates simple and composite
-indexes from such declarations when it copies the data set to a disk library. The
-meaning of the value at 42 and the declaration of unique indexes are not confirmed.
+its column. The flag at 86 of the variable records is that of the
+[column attributes](#bdat_attributes) of data sets: 1 for a simple index, 2 for a part
+of a composite one. SAS 9.4 creates simple and composite indexes from such declarations
+when it copies the data set to a disk library. `PROC COPY` writes the declarations; a
+data step with `INDEX=` into a tape library writes none. The writer writes 0 at 44,
+its indexes are neither unique nor `NOMISS`.
 
 
 ## Catalogs {#scat_file}
