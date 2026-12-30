@@ -29,6 +29,22 @@
 #include "recode.h"
 #include "uncompress.h"
 
+// a number from a buffer in the byte order of the file, the counterpart of put() in
+// the writer
+template <typename T>
+static T get(const std::string &buffer, size_t offset, bool swapit) {
+  T value = 0;
+  std::memcpy(&value, &buffer[offset], sizeof(T));
+  return swapit ? swap_endian(value) : value;
+}
+
+// an integer of il bytes, the counterpart of put_il() in the writer
+static uint64_t get_il(const std::string &buffer, size_t offset, size_t il, bool swapit) {
+  if (il == 8)
+    return get<uint64_t>(buffer, offset, swapit);
+  return get<uint32_t>(buffer, offset, swapit);
+}
+
 // bytes a column occupies in a row
 static uint64_t column_bytes(int32_t wid, int32_t typ) {
   bool const used = wid > 0 && ((typ == 1 && wid <= 8) || typ == 2);
@@ -297,7 +313,6 @@ Rcpp::List readsas(const char * filePath,
   int8_t ENDIANNESS = 0;
   int16_t unk16 = 0;
   int32_t unk32 = 0;
-  int64_t unk64 = 0;
   double unkdub = 0;
 
   int8_t u64 = 0;
@@ -311,8 +326,8 @@ Rcpp::List readsas(const char * filePath,
   std::vector<integrity> constraints;
   // integrity constraint subheaders of big endian files, not read
   int64_t constraints_skipped = 0;
-  int16_t swlen = 0, proclen = 0, comprlen = 0, textoff = 0, todata = 0,
-    addtextoff = 0,
+  // lengths and offsets of the text references of the row size subheader
+  int16_t label_len = 0, proc_len = 0, compression_len = 0, proc_offset = 0, label_offset = 0,
     fmt32 = 0, fmt322 = 0, ifmt32 = 0, ifmt322 = 0;
   int16_t PAGE_TYPE = 0;
   uint16_t BLOCK_COUNT = 0, SUBHEADER_COUNT = 0;
@@ -404,8 +419,8 @@ Rcpp::List readsas(const char * filePath,
   U64_CHECKER = readbin(U64_CHECKER, sas, 0); // 51 or 34
   if (U64_CHECKER == 51) u64 = 4;// 51 is b'3'
 
-  unk8 = readbin(unk8, sas, 0);
-  unk8 = readbin(unk8, sas, 0);
+  unk8 = readbin(unk8, sas, 0); // byte 33: 0x22, 0x20 for VAX, unknown
+  unk8 = readbin(unk8, sas, 0); // 0
   int8_t ALIGN_CHECKER = 0;
   ALIGN_CHECKER = readbin(ALIGN_CHECKER, sas, 0);
   if (ALIGN_CHECKER == 51) ALIGN_2_VALUE = 4;
@@ -444,7 +459,9 @@ Rcpp::List readsas(const char * filePath,
     Rcpp::stop("numbers of IBM mainframe and VAX files are not supported");
 
   /* begin block of 4 ----------------------------------------------------- */
-  unk8 = readbin(unk8, sas, swapit); // 1|4
+  // byte 40: 1 Unix and VMS, 2 z/OS, 4 Windows
+  int8_t os_family = 0;
+  os_family = readbin(os_family, sas, swapit);
   unk8 = readbin(unk8, sas, swapit); // 0
   unk8 = readbin(unk8, sas, swapit); // 0
   unk8 = readbin(unk8, sas, swapit); // 0
@@ -453,15 +470,20 @@ Rcpp::List readsas(const char * filePath,
   unk8 = readbin(unk8, sas, swapit); // 0
   unk8 = readbin(unk8, sas, swapit); // 0
   unk8 = readbin(unk8, sas, swapit); // 0
-  unk8 = readbin(unk8, sas, swapit); // byte 47, not used
+  // byte 47: a class of multibyte encoding, 20 for UTF-8. Not used
+  int8_t multibyte_class = 0;
+  multibyte_class = readbin(multibyte_class, sas, swapit);
 
   /* begin block of 4 ----------------------------------------------------- */
   unk8 = readbin(unk8, sas, swapit); // 0
   unk8 = readbin(unk8, sas, swapit); // 0
-  unk8 = readbin(unk8, sas, swapit); // 3
-  unk8 = readbin(unk8, sas, swapit); // 1
+  // byte 50: 3, 2 in files of 32 bit Linux, apparently the alignment of a double
+  int8_t double_align = 0;
+  double_align = readbin(double_align, sas, swapit);
+  unk8 = readbin(unk8, sas, swapit); // byte 51: 1, unknown
 
   /* begin block of 4 ----------------------------------------------------- */
+  // bytes 28 to 31 of the magic number again: 18 1f 10 11
   unk8 = readbin(unk8, sas, swapit);
   unk8 = readbin(unk8, sas, swapit);
   unk8 = readbin(unk8, sas, swapit);
@@ -469,42 +491,42 @@ Rcpp::List readsas(const char * filePath,
 
   int8_t ALIGN_CHECKER2 = 0;
 
-  /* SAS written files repeat the first two blocks here */
+  /* since SAS 9 a second copy of bytes 32 to 51 follows, with further bytes */
 
   /* begin block of 4 ----------------------------------------------------- */
-  unk8 = readbin(unk8, sas, swapit);
-  unk8 = readbin(unk8, sas, swapit);
-  unk8 = readbin(unk8, sas, swapit);
+  unk8 = readbin(unk8, sas, swapit); // byte 32 again
+  unk8 = readbin(unk8, sas, swapit); // byte 33 again
+  unk8 = readbin(unk8, sas, swapit); // 0
   ALIGN_CHECKER2 = readbin(ALIGN_CHECKER2, sas, swapit);
 
   /* begin block of 4 ----------------------------------------------------- */
-  unk8 = readbin(unk8, sas, swapit);
+  unk8 = readbin(unk8, sas, swapit); // byte 36 again
   ENDIANNESS = readbin(ENDIANNESS, sas, swapit);
-  unk8 = readbin(unk8, sas, swapit);
-  unk8 = readbin(unk8, sas, swapit);
+  unk8 = readbin(unk8, sas, swapit); // byte 38 again
+  unk8 = readbin(unk8, sas, swapit); // byte 39 again
 
   // o64
 
   /* begin block of 4 ----------------------------------------------------- */
-  unk8 = readbin(unk8, sas, swapit); // 4
-  unk8 = readbin(unk8, sas, swapit); // 51
-  unk8 = readbin(unk8, sas, swapit); // 1
-  unk8 = readbin(unk8, sas, swapit); // 35
+  unk8 = readbin(unk8, sas, swapit); // byte 40 again
+  unk8 = readbin(unk8, sas, swapit); // byte 35 again
+  unk8 = readbin(unk8, sas, swapit); // byte 66: 1, unknown
+  unk8 = readbin(unk8, sas, swapit); // byte 67: 0x23 if byte 35 is 0x33, else 0x22, unknown
 
   /* begin block of 4 ----------------------------------------------------- */
-  unk8 = readbin(unk8, sas, swapit);
-  unk8 = readbin(unk8, sas, swapit);
+  unk8 = readbin(unk8, sas, swapit); // byte 36 again
+  unk8 = readbin(unk8, sas, swapit); // 0
   encoding = readbin(encoding, sas, swapit); // byte 70: file encoding
   enc = SASEncoding(encoding);
-  unk8 = readbin(unk8, sas, swapit);
+  unk8 = readbin(unk8, sas, swapit); // byte 47 again
 
   /* begin block of 4 ----------------------------------------------------- */
   unk8 = readbin(unk8, sas, swapit); // 0
-  unk8 = readbin(unk8, sas, swapit); // byte 73: 32 on Unix, 16 on Windows
-  unk8 = readbin(unk8, sas, swapit); // 3
-  unk8 = readbin(unk8, sas, swapit); // 1
+  unk8 = readbin(unk8, sas, swapit); // byte 73: 32 on Unix, 16 on Windows, unknown
+  unk8 = readbin(unk8, sas, swapit); // byte 50 again
+  unk8 = readbin(unk8, sas, swapit); // byte 51 again
 
-  // o80
+  // o76: zeros
   unk32 = readbin(unk32, sas, swapit); // 0
 
   unk32 = readbin(unk32, sas, swapit); // 0
@@ -555,7 +577,12 @@ Rcpp::List readsas(const char * filePath,
 
   // #nocov start
   if (debug) {
+    Rcpp::Rcout << tfm::format("  %-24s %s (byte 40 = %d)\n", "platform family",
+                               os_family == 1 ? "Unix or VMS" : os_family == 2 ? "z/OS" :
+                               os_family == 4 ? "Windows" : "unknown", os_family);
+    Rcpp::Rcout << tfm::format("  %-24s %d (byte 50)\n", "alignment of doubles", double_align);
     Rcpp::Rcout << tfm::format("  %-24s %d %s (byte 70)\n", "encoding", encoding, enc.empty() ? "unknown" : enc);
+    Rcpp::Rcout << tfm::format("  %-24s %d (byte 47)\n", "multibyte class", multibyte_class);
     // the name is padded with blanks and nul
     std::string const name = dataset.substr(0, dataset.find('\0'));
     Rcpp::Rcout << tfm::format("  %-24s \"%s\"\n", "data set name",
@@ -588,7 +615,10 @@ Rcpp::List readsas(const char * filePath,
   std::vector<uint64_t> label_pos;
   std::vector<int64_t>  rowsperpage(npages, 0);
 
-  unkdub = readbin(unkdub, sas, swapit); // 0
+  // 1 if the file was written through CEDA, for another platform or encoding
+  int32_t ceda = 0;
+  ceda = readbin(ceda, sas, swapit);
+  unk32 = readbin(unk32, sas, swapit); // 0
 
   sasrel = readstring(sasrel, sas);
 
@@ -603,21 +633,24 @@ Rcpp::List readsas(const char * filePath,
   // osname
   osname = readstring(osname, sas); // x86_64
 
-  uint32_t uunk32 = 0;
-
   // password check: low 32 bits of the creation time, then that value XORed with
   // the passwords for read, write and alter (0x656F4E4C if none is set)
   uint32_t password_words[4] = {0, 0, 0, 0};
   for (uint32_t& word : password_words)
     word = readbin(word, sas, swapit);
 
-  unkdub = readbin(unkdub, sas, swapit); // 0
+  unk32 = readbin(unk32, sas, swapit); // 0
+  // 1 in files written by SAS Explorer
+  int32_t sas_explorer = 0;
+  sas_explorer = readbin(sas_explorer, sas, swapit);
   unkdub = readbin(unkdub, sas, swapit); // 0
 
   // page mask at 320 | 328. The first word of page i (counting from 1) is mask ^ i
   pageseqnum32 = readbin(pageseqnum32, sas, swapit);
 
-  unk32 = readbin(unk32, sas, swapit);
+  // 1 in files with integrity constraints
+  int32_t has_constraints = 0;
+  has_constraints = readbin(has_constraints, sas, swapit);
 
   // third timestamp
   double thrdts = 0;
@@ -649,6 +682,9 @@ Rcpp::List readsas(const char * filePath,
     }
     Rcpp::Rcout << tfm::format("  %-24s %s\n", "passwords", passwords.empty() ? "none" : passwords);
     Rcpp::Rcout << tfm::format("  %-24s 0x%08x\n", "page mask", pageseqnum32);
+    Rcpp::Rcout << tfm::format("  %-24s %d\n", "written through CEDA", ceda);
+    Rcpp::Rcout << tfm::format("  %-24s %d\n", "written by SAS Explorer", sas_explorer);
+    Rcpp::Rcout << tfm::format("  %-24s %d\n", "integrity constraints", has_constraints);
     size_t const nonzero = header_rest.size() -
       static_cast<size_t>(std::count(header_rest.begin(), header_rest.end(), '\0'));
     Rcpp::Rcout << tfm::format("  %-24s %d bytes from %d, %d of them not 0\n", "rest of the header",
@@ -662,7 +698,6 @@ Rcpp::List readsas(const char * filePath,
   if (u64 != 4) alignval = 4;
 
   uint64_t rowlength = 0, delobs = 0, update_cycle = 0;
-  int64_t colf_p1 = 0, colf_p2 = 0;
   int64_t n = 0, k = 0;
 
   int64_t totalrows = 0;
@@ -1241,7 +1276,7 @@ Rcpp::List readsas(const char * filePath,
         Rcpp::stop("invalid page position");
     }
 
-    int64_t unk1 = 0, unk2 = 0;
+    int64_t unk1 = 0, first_row = 0;
     int64_t free_bytes = 0;
 
     /* Page header, 40 / 24 bytes
@@ -1258,13 +1293,13 @@ Rcpp::List readsas(const char * filePath,
     if (u64 == 4) {
       pageseqnum32 = readbin(pageseqnum32, sas, swapit);
       unk32 = readbin(unk32, sas, swapit);
-      unk1 = readbin(unk1, sas, swapit);
-      unk2 = readbin(unk2, sas, swapit);
+      unk1 = readbin(unk1, sas, swapit); // 0
+      first_row = readbin(first_row, sas, swapit);
       free_bytes = readbin(free_bytes, sas, swapit);
     } else {
       pageseqnum32 = readbin(pageseqnum32, sas, swapit);
-      unk1 = readbin((int32_t)unk1, sas, swapit);
-      unk2 = readbin((int32_t)unk2, sas, swapit);
+      unk1 = readbin((int32_t)unk1, sas, swapit); // 0
+      first_row = readbin((int32_t)first_row, sas, swapit);
       free_bytes = readbin((int32_t)free_bytes, sas, swapit);
     }
 
@@ -1283,9 +1318,9 @@ Rcpp::List readsas(const char * filePath,
     auto show_page = [&]() {
       if (page_shown) return;
       flush_run();
-      Rcpp::Rcout << tfm::format("page %d at %d: %s (type %d), %d blocks, %d pointers, %d bytes free\n", pg + 1,
-                                 pagenumx, page_type_name(PAGE_TYPE), PAGE_TYPE, BLOCK_COUNT, SUBHEADER_COUNT,
-                                 free_bytes);
+      Rcpp::Rcout << tfm::format("page %d at %d: %s (type %d), %d blocks, %d pointers, %d bytes free, first row %d\n",
+                                 pg + 1, pagenumx, page_type_name(PAGE_TYPE), PAGE_TYPE, BLOCK_COUNT,
+                                 SUBHEADER_COUNT, free_bytes, first_row);
       page_shown = true;
     };
 
@@ -1605,367 +1640,146 @@ Rcpp::List readsas(const char * filePath,
         case 1:
           {
 
-            /* Row Size
-             * Offsets are 64 bit / 32 bit, see writesas() for the same fields.
-             * Fields f1 to f17 are integers of 8 / 4 bytes, f0 is the signature.
+            /* Row size, 808 | 480 bytes. The fields are taken from the offsets
+             * writesas() puts them to: integers of il bytes by their index, fixed
+             * offsets (il 8 | 4) and the last ones counted from the end.
              */
+            size_t const il = u64 == 4 ? 8 : 4;
+            size_t const rowsize_len = il == 8 ? 808 : 480;
+            std::string rowsize(rowsize_len, '\0');
+            // the signature has been read
+            if (!sas.read(&rowsize[il], static_cast<std::streamsize>(rowsize_len - il)))
+              Rcpp::stop("the file ends unexpectedly");
 
-            int16_t pgwpossh = 0, pgwpossh2 = 0, numzeros = 37,
-              sh_num = 0, cn_maxlen = 0, l_maxlen = 0,
-              rowsonpg = 0;
-            int32_t pgidx = 0;
-            int64_t pgsize = 0, pgc = 0, rcmix = 0, pgwsh = 0, pgwsh2 = 0;
+            //  1: minimum feature level SAS needs to open the file
+            //  2: update cycle. The index file has the same one
+            //  3: 0
+            //  4: flag bits, see the writer
+            //  5: row length   6: rows   7: deleted rows
+            //  8: root page of the observation index, 0 without index
+            //  9, 10: format subheaders on their first and second page
+            // 11: length of the column list, 0 without one
+            // 12: sum of the name lengths   13: page size
+            // 14: 0, in sorted data sets the update cycle
+            // 15: row capacity of the mix page. Never zero in files written by SAS,
+            //     access by row number fails if it is
+            // 16, 17: -1
+            uint64_t fields[18] = {0};
+            for (size_t f = 1; f < 18; ++f)
+              fields[f] = get_il(rowsize, f * il, il, swapit);
+            uint64_t const feature_level = fields[1];
+            update_cycle = fields[2];
+            uint64_t const flags = fields[4];
+            rowlength = fields[5];
+            // the number of rows is signed
+            if (il == 8)
+              n = static_cast<int64_t>(fields[6]);
+            else
+              n = static_cast<int32_t>(static_cast<uint32_t>(fields[6]));
+            delobs = fields[7];
+            uint64_t const root_at = fields[8];
+            uint64_t const formats_first = fields[9], formats_second = fields[10];
+            uint64_t const list_used = fields[11];
+            uint64_t const name_len_sum = fields[12];
+            uint64_t const page_size = fields[13];
+            uint64_t const sort_cycle = fields[14];
+            uint64_t const mix_capacity = fields[15];
 
+            // page mask XOR 1, the first word of the first page
+            uint32_t const first_page_word = get<uint32_t>(rowsize, il == 4 ? 220 : 440, swapit);
 
-            if (u64 == 4) {
-
-              // f1: 240 uncompressed, 305 compressed (larger in files written on Windows)
-              // f2: update cycle, close to the number of subheaders. The index has the same one
-              // f3: unknown
-              // f4: flags. 0x223011 uncompressed, 0x22301A compressed, bit 0x20 is set if
-              //     there is an observation index. 32 bit files need bit 0x04000000 too,
-              //     without it SAS cannot access rows by number
-              // f5 to f7: row length, rows, deleted rows
-              unk64 = readbin(unk64, sas, swapit);
-              update_cycle = readbin(update_cycle, sas, swapit);
-              unk64 = readbin(unk64, sas, swapit);
-              unk64 = readbin(unk64, sas, swapit);
-
-              rowlength = readbin(rowlength, sas, swapit);
-              n = readbin(n, sas, swapit);
-              delobs = readbin(delobs, sas, swapit);
-              // f8: page number of the observation index root, 0 without index
-              // f9, f10: number of format subheaders on their first and second page
-              unk64 = readbin(unk64, sas, swapit);
-
-              colf_p1 = readbin(colf_p1, sas, swapit);
-              colf_p2 = readbin(colf_p2, sas, swapit);
-              // f11: unknown, f12: sum of the column name lengths, f13: page size
-              unk64 = readbin(unk64, sas, swapit);
-              unk64 = readbin(unk64, sas, swapit);
-              pgsize = readbin(pgsize, sas, swapit);
-              unk64 = readbin(unk64, sas, swapit);
-              // f14: unknown, f15: row capacity of the mix page. Never zero in files written
-              //      by SAS, access by row number fails if it is
-              // f16, f17: -1
-              rcmix =  readbin(rcmix, sas, swapit);
-
-              unk64 = readbin(unk64, sas, swapit);
-              unk64 = readbin(unk64, sas, swapit);
-
-              for (int z = 0; z < numzeros; ++z) {
-                unk64 = readbin(unk64, sas, swapit);
+            // positions: page and position on the page of the second subheader, the last
+            // metadata subheader, the first row, the last row and the first format. A
+            // position is 16 bits, followed by a byte which is 1 for the format of a
+            // compressed file
+            uint64_t positions[10] = {0};
+            for (size_t z = 0; z < 10; ++z) {
+              size_t const at = il == 4 ? 264 + 4 * z : 512 + 8 * z;
+              if (z % 2 == 0) {
+                positions[z] = get_il(rowsize, at, il, swapit);
+              } else {
+                positions[z] = get<uint16_t>(rowsize, at, swapit);
+                positions[z] += static_cast<uint64_t>(static_cast<uint8_t>(rowsize[at + 2])) << 16;
               }
-
-              // zeros up to 440 / 220: page signature of the first page (mask ^ 1)
-              pgidx = readbin(pgidx, sas, swapit);
-
-              for (int z = 0; z < 8; ++z) {
-                unk64 = readbin(unk64, sas, swapit);
-              }
-              unk32 = readbin(unk32, sas, swapit);
-
-              unk64 = readbin(unk64, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              // from 512 / 264: ten integers, pairs of page and position on the page for
-              // the second subheader (preceding), the last metadata subheader, the first
-              // row, the last row and the first format subheader (+65536 if compressed)
-              pgwsh = readbin(pgwsh, sas, swapit);
-              pgwpossh = readbin(pgwpossh, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              pgwsh2 = readbin(pgwsh2, sas, swapit);
-              pgwpossh2 = readbin(pgwpossh2, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              pgc = readbin(pgc, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              unk64 = readbin(unk64, sas, swapit);
-
-              addtextoff = readbin(addtextoff, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              for (int z = 0; z < 10; ++z) {
-                unk64 = readbin(unk64, sas, swapit);
-              }
-
-
-              // six text references {u16 text block, u16 offset, u16 length} from 672 / 344:
-              //  1. offset 8, length 4: three zeros and the file encoding
-              //  2. data set label (todata is its offset, swlen its length)
-              //  3. 8 blanks
-              //  4. compression name (comprlen)
-              //  5. 8 blanks
-              //  6. creating procedure (textoff is its offset, proclen its length)
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              todata = readbin(unk16, sas, swapit);
-
-              if (todata == 12)
-                hasproc = false;
-
-
-              swlen = readbin(swlen, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              comprlen = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              textoff = readbin(textoff, sas, swapit);
-              proclen = readbin(proclen, sas, swapit);
-
-
-              for (int z = 0; z < 9; ++z)
-                unk32 = readbin(unk32, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              // after the constants 4 and 1: number of column text blocks, longest column
-              // name and longest label
-              sh_num = readbin(sh_num, sas, swapit);
-              cn_maxlen = readbin(cn_maxlen, sas, swapit);
-              l_maxlen = readbin(l_maxlen, sas, swapit);
-
-              // L - 52: sort information, 0 if not sorted
-              unk16 = readbin(unk16, sas, swapit);
-              sort_kind = readbin(sort_kind, sas, swapit);
-              sort_flags = readbin(sort_flags, sas, swapit);
-              sort_keys = readbin(sort_keys, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              // 766 / 438: rows per data page, 0 if compressed
-              rowsonpg = readbin(rowsonpg, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: bits of the integrity constraints, else 0. 795 / 467: 1 + n,
-              // n padding bytes in front of the rows of the mix page
-              unk8 = readbin(unk8, sas, swapit);
-              mixpad = readbin(mixpad, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-            } else {
-              // f1: 240 uncompressed, 305 compressed (larger in files written on Windows)
-              // f2: update cycle, close to the number of subheaders. The index has the same one
-              // f3: unknown
-              // f4: flags. 0x223011 uncompressed, 0x22301A compressed, bit 0x20 is set if
-              //     there is an observation index. 32 bit files need bit 0x04000000 too,
-              //     without it SAS cannot access rows by number
-              // f5 to f7: row length, rows, deleted rows
-              unk32 = readbin(unk32, sas, swapit);
-              update_cycle = readbin(static_cast<uint32_t>(update_cycle), sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-
-              rowlength = readbin(static_cast<uint32_t>(rowlength), sas, swapit);
-              n = readbin((int32_t)n, sas, swapit);
-              delobs = readbin(static_cast<uint32_t>(delobs), sas, swapit);
-              // f8: page number of the observation index root, 0 without index
-              // f9, f10: number of format subheaders on their first and second page
-              unk32 = readbin(unk32, sas, swapit);
-              colf_p1 = readbin((int32_t)colf_p1, sas, swapit);
-              colf_p2 = readbin((int32_t)colf_p2, sas, swapit);
-              // f11: unknown, f12: sum of the column name lengths, f13: page size
-              unk32 = readbin(unk32, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              pgsize = readbin((int32_t)pgsize, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              // f14: unknown, f15: row capacity of the mix page. Never zero in files written
-              //      by SAS, access by row number fails if it is
-              // f16, f17: -1
-              rcmix =  readbin((int32_t)rcmix, sas, swapit);
-              uunk32 = readbin(uunk32, sas, swapit);
-              uunk32 = readbin(uunk32, sas, swapit);
-
-              for (int z = 0; z < numzeros; ++z) {
-                unk64 = readbin((int32_t)unk64, sas, swapit);
-              }
-
-              // zeros up to 440 / 220: page signature of the first page (mask ^ 1)
-              pgidx = readbin(pgidx, sas, swapit);
-
-              for (int z = 0; z < 8; ++z) {
-                unk64 = readbin((int32_t)unk64, sas, swapit);
-              }
-
-              unk32 = readbin(unk32, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-
-              unk32 = readbin(unk32, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-
-              // from 512 / 264: ten integers, pairs of page and position on the page for
-              // the second subheader (preceding), the last metadata subheader, the first
-              // row, the last row and the first format subheader (+65536 if compressed)
-              pgwsh = readbin((int32_t)pgwsh, sas, swapit);
-              pgwpossh = readbin(pgwpossh, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-
-              pgwsh2 = readbin((int32_t)pgwsh2, sas, swapit);
-              pgwpossh2 = readbin(pgwpossh2, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-
-              pgc = readbin((int32_t)pgc, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              unk64 = readbin((int32_t)unk64, sas, swapit);
-
-              addtextoff = readbin(addtextoff, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              for (int z = 0; z < 10; ++z) {
-                unk64 = readbin((int32_t)unk64, sas, swapit);
-              }
-
-
-              // six text references {u16 text block, u16 offset, u16 length} from 672 / 344:
-              //  1. offset 8, length 4: three zeros and the file encoding
-              //  2. data set label (todata is its offset, swlen its length)
-              //  3. 8 blanks
-              //  4. compression name (comprlen)
-              //  5. 8 blanks
-              //  6. creating procedure (textoff is its offset, proclen its length)
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              todata = readbin(todata, sas, swapit);
-
-              if (todata == 12)
-                hasproc = false;
-
-
-              swlen = readbin(swlen, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              comprlen = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              textoff = readbin(textoff, sas, swapit);
-              proclen = readbin(proclen, sas, swapit);
-
-
-              for (int z = 0; z < 9; ++z)
-                unk32 = readbin(unk32, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              // after the constants 4 and 1: number of column text blocks, longest column
-              // name and longest label
-              sh_num = readbin(sh_num, sas, swapit);
-              cn_maxlen = readbin(cn_maxlen, sas, swapit);
-              l_maxlen = readbin(l_maxlen, sas, swapit);
-
-              // L - 52: sort information, 0 if not sorted
-              unk16 = readbin(unk16, sas, swapit);
-              sort_kind = readbin(sort_kind, sas, swapit);
-              sort_flags = readbin(sort_flags, sas, swapit);
-              sort_keys = readbin(sort_keys, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-
-              // 766 / 438: rows per data page, 0 if compressed
-              rowsonpg = readbin(rowsonpg, sas, swapit);
-
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk64 = readbin((int32_t)unk64, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              // 794 / 466: bits of the integrity constraints, else 0. 795 / 467: 1 + n,
-              // n padding bytes in front of the rows of the mix page
-              unk8 = readbin(unk8, sas, swapit);
-              mixpad = readbin(mixpad, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
-              unk16 = readbin(unk16, sas, swapit);
             }
+
+            // six text references {block, offset, length} from 672 | 344: three zeros
+            // and the encoding, the data set label, the data set type, the compression
+            // name, the collating sequence of a sort and the creating procedure
+            idxofflen refs[6];
+            for (size_t r = 0; r < 6; ++r) {
+              size_t const at = (il == 4 ? 344 : 672) + 6 * r;
+              refs[r].IDX = get<int16_t>(rowsize, at, swapit);
+              refs[r].OFF = get<int16_t>(rowsize, at + 2, swapit);
+              refs[r].LEN = get<int16_t>(rowsize, at + 4, swapit);
+            }
+            label_offset = refs[1].OFF;
+            label_len = refs[1].LEN;
+            compression_len = refs[3].LEN;
+            proc_offset = refs[5].OFF;
+            proc_len = refs[5].LEN;
+
+            if (label_offset == 12)
+              hasproc = false;
+
+            // 744 | 416 and 746 | 418 hold 4 and 1, unknown. Then the number of text
+            // blocks, the longest name and the longest label
+            uint16_t const text_blocks = get<uint16_t>(rowsize, rowsize_len - 60, swapit);
+            uint16_t const max_name_len = get<uint16_t>(rowsize, rowsize_len - 58, swapit);
+            uint16_t const max_label_len = get<uint16_t>(rowsize, rowsize_len - 56, swapit);
+
+            // sort information, 0 if not sorted
+            sort_kind = get<uint16_t>(rowsize, rowsize_len - 52, swapit);
+            sort_flags = get<uint16_t>(rowsize, rowsize_len - 50, swapit);
+            sort_keys = get<uint16_t>(rowsize, rowsize_len - 48, swapit);
+
+            // rows per data page, 0 if compressed
+            uint16_t const rows_per_page = get<uint16_t>(rowsize, rowsize_len - 42, swapit);
+
+            // number of rows, 8 bytes with 4 byte integers as well, 0 in older files.
+            // Then a second copy of the deleted rows
+            uint64_t const rows_copy = get<uint64_t>(rowsize, il == 4 ? 448 : 776, swapit);
+            uint64_t const deleted_copy = get<uint64_t>(rowsize, rowsize_len - 24, swapit);
+
+            // bits of the integrity constraints, else 0. Then 1 + n, n padding bytes in
+            // front of the rows of the mix page
+            uint8_t const constraint_bits = static_cast<uint8_t>(rowsize[rowsize_len - 14]);
+            mixpad = static_cast<uint8_t>(rowsize[rowsize_len - 13]);
 
             // #nocov start
             if (debug) {
+              Rcpp::Rcout << tfm::format("    %-28s %d\n", "feature level", feature_level);
+              Rcpp::Rcout << tfm::format("    %-28s 0x%08x\n", "flags", flags);
               Rcpp::Rcout << tfm::format("    %-28s %d\n", "row length", rowlength);
               Rcpp::Rcout << tfm::format("    %-28s %d, %d of them deleted\n", "rows", n, delobs);
-              Rcpp::Rcout << tfm::format("    %-28s %d\n", "rows per data page", rowsonpg);
-              Rcpp::Rcout << tfm::format("    %-28s %d\n", "page size", pgsize);
+              Rcpp::Rcout << tfm::format("    %-28s %d, %d of them deleted\n", "rows, second copy", rows_copy,
+                                         deleted_copy);
+              Rcpp::Rcout << tfm::format("    %-28s %d\n", "rows per data page", rows_per_page);
+              Rcpp::Rcout << tfm::format("    %-28s %d\n", "page size", page_size);
+              Rcpp::Rcout << tfm::format("    %-28s 0x%08x\n", "first word of page 1", first_page_word);
               Rcpp::Rcout << tfm::format("    %-28s %d\n", "update cycle", update_cycle);
+              Rcpp::Rcout << tfm::format("    %-28s page %d\n", "observation index root", root_at);
               Rcpp::Rcout << tfm::format("    %-28s %d on the first, %d on the second page\n",
-                                         "format subheaders", colf_p1, colf_p2);
-              Rcpp::Rcout << tfm::format("    %-28s %d\n", "row capacity of mix page", rcmix);
-              Rcpp::Rcout << tfm::format("    %-28s kind %d, flags %d, %d key columns\n", "sort information",
-                                         sort_kind, sort_flags, sort_keys);
-              Rcpp::Rcout << tfm::format("    %-28s %d, longest name %d, longest label %d\n",
-                                         "column text blocks", sh_num, cn_maxlen, l_maxlen);
-              Rcpp::Rcout << tfm::format("    %-28s %d bytes (byte %d = %d, byte %d = %d)\n", "padding of mix page rows",
-                                         mixpad > 0 ? mixpad - 1 : 0, u64 == 4 ? 795 : 467, mixpad,
-                                         u64 == 4 ? 794 : 466, unk8);
+                                         "format subheaders", formats_first, formats_second);
+              Rcpp::Rcout << tfm::format("    %-28s %d bytes\n", "column list", list_used);
+              Rcpp::Rcout << tfm::format("    %-28s %d\n", "row capacity of mix page", mix_capacity);
+              Rcpp::Rcout << tfm::format("    %-28s kind %d, flags %d, %d key columns, update cycle %d\n",
+                                         "sort information", sort_kind, sort_flags, sort_keys, sort_cycle);
+              Rcpp::Rcout << tfm::format("    %-28s %d, longest name %d, longest label %d, all names %d bytes\n",
+                                         "column text blocks", text_blocks, max_name_len, max_label_len,
+                                         name_len_sum);
+              Rcpp::Rcout << tfm::format("    %-28s %d bytes (byte %d = %d)\n", "padding of mix page rows",
+                                         mixpad > 0 ? mixpad - 1 : 0, rowsize_len - 13, mixpad);
+              Rcpp::Rcout << tfm::format("    %-28s %d (byte %d)\n", "integrity constraint bits",
+                                         constraint_bits, rowsize_len - 14);
               Rcpp::Rcout << tfm::format("    %-28s compression %d, procedure %d at %d, label %d at %d\n",
-                                         "text lengths", comprlen, proclen, textoff, swlen, todata);
+                                         "text lengths", compression_len, proc_len, proc_offset, label_len,
+                                         label_offset);
+              const char* const position_names[5] = {"second subheader", "last metadata subheader", "first row",
+                                                     "last row", "first format subheader"};
+              for (size_t z = 0; z < 5; ++z)
+                Rcpp::Rcout << tfm::format("    %-28s page %d, position %d\n", position_names[z],
+                                           positions[2 * z], positions[2 * z + 1]);
             }
             // #nocov end
 
@@ -1974,67 +1788,66 @@ Rcpp::List readsas(const char * filePath,
 
         case 2:
           {
-            /* Column counts: page and position of the first and last subheader
-             of each variable length kind (-4 attributes, -3 text, -1 names,
-             -2 column list) */
+            /* Column counts, 600 | 304 bytes: page and position of the first and
+             * last subheader of each variable length kind, at the offsets writesas()
+             * puts them to
+             */
+            size_t const il = u64 == 4 ? 8 : 4;
+            size_t const counts_len = il == 8 ? 600 : 304;
+            std::string counts(counts_len, '\0');
+            // the signature has been read
+            if (!sas.read(&counts[il], static_cast<std::streamsize>(counts_len - il)))
+              Rcpp::stop("the file ends unexpectedly");
 
+            // usually the largest length field of the text subheaders
+            uint64_t const max_block = get_il(counts, il, il, swapit);
+            // number of text, name, attribute and list subheaders, plus the subheaders
+            // of an appended page. 3 il holds 7
+            uint64_t const subheaders = get_il(counts, 2 * il, il, swapit);
+            // appended pages: their number, the last one and its free bytes
+            uint16_t const amd_pages = get<uint16_t>(counts, 3 * il + 2, swapit);
+            uint64_t const amd_page = get_il(counts, 6 * il, il, swapit);
+            uint64_t const amd_free = get_il(counts, 10 * il, il, swapit);
+            // bytes: slots of the directory below and the number of slots in use
+            uint8_t const slots = static_cast<uint8_t>(counts[14 * il]);
+            uint8_t const slots_used = static_cast<uint8_t>(counts[14 * il + 1]);
 
-            int64_t off = 0;
-
-            if (u64 == 4) {
-              off = readbin(off, sas, swapit);
-              unk64 = readbin(unk64, sas, swapit);
-            } else {
-              off = readbin((int32_t)off, sas, swapit);
-              unk32 = readbin(unk32, sas, swapit);
-            }
-
-            int16_t num_nonzero = 0;
-            num_nonzero = readbin(num_nonzero, sas, swapit);
-
-            int8_t unklen = 94;
-            if (u64 != 4) unklen = 50;
-            for (int jj = 0; jj < unklen/2; ++jj) {
-              unk16 = readbin(unk16, sas, swapit);
-              // 4th from the end is 1804 meaning is unknown
-            }
-
+            // a slot: signature, page and position of the first subheader of this kind,
+            // page and position of the last one. In use are -4 (attributes), -3 (text),
+            // -1 (names), -2 (column list), -5, -6 (index declarations) and -7
+            size_t const entry_size = 5 * il;
             std::vector<SCV> scv(12);
 
-            for (size_t i = 0; i < scv.size(); ++i) {
-
-              if (u64 == 4) {
-                scv[i].SIG = readbin(scv[i].SIG, sas, swapit);
-                scv[i].FIRST = readbin(scv[i].FIRST, sas, swapit);
-                scv[i].F_POS = readbin(scv[i].F_POS, sas, swapit);
-
-
-                unk16 = readbin(unk16, sas, swapit);
-                unk16 = readbin(unk16, sas, swapit);
-                unk16 = readbin(unk16, sas, swapit);
-
-                scv[i].LAST = readbin(scv[i].LAST, sas, swapit);
-                scv[i].L_POS = readbin(scv[i].L_POS, sas, swapit);
-
-                unk16 = readbin(unk16, sas, swapit);
-                unk16 = readbin(unk16, sas, swapit);
-                unk16 = readbin(unk16, sas, swapit);
-
+            for (size_t e = 0; e < scv.size(); ++e) {
+              size_t const at = counts_len - 12 * entry_size + e * entry_size;
+              if (il == 8) {
+                scv[e].SIG = get<int64_t>(counts, at, swapit);
+                scv[e].FIRST = get<int64_t>(counts, at + il, swapit);
+                scv[e].LAST = get<int64_t>(counts, at + 3 * il, swapit);
               } else {
-                scv[i].SIG = readbin((int32_t)scv[i].SIG, sas, swapit);
-                scv[i].FIRST = readbin((int32_t)scv[i].FIRST, sas, swapit);
-                scv[i].F_POS = readbin(scv[i].F_POS, sas, swapit);
-
-                unk16 = readbin(unk16, sas, swapit);
-
-                scv[i].LAST = readbin((int32_t)scv[i].LAST, sas, swapit);
-                scv[i].L_POS = readbin(scv[i].L_POS, sas, swapit);
-
-                unk16 = readbin(unk16, sas, swapit);
+                scv[e].SIG = get<int32_t>(counts, at, swapit);
+                scv[e].FIRST = get<int32_t>(counts, at + il, swapit);
+                scv[e].LAST = get<int32_t>(counts, at + 3 * il, swapit);
               }
-
-
+              scv[e].F_POS = get<int16_t>(counts, at + 2 * il, swapit);
+              scv[e].L_POS = get<int16_t>(counts, at + 4 * il, swapit);
             }
+
+            // #nocov start
+            if (debug) {
+              Rcpp::Rcout << tfm::format("    %-28s %d\n", "largest text block", max_block);
+              Rcpp::Rcout << tfm::format("    %-28s %d\n", "variable length subheaders", subheaders);
+              Rcpp::Rcout << tfm::format("    %-28s %d, the last is page %d with %d bytes free\n", "appended pages",
+                                         amd_pages, amd_page, amd_free);
+              Rcpp::Rcout << tfm::format("    %-28s %d, %d in use\n", "slots", slots, slots_used);
+              for (size_t e = 0; e < scv.size(); ++e) {
+                if (scv[e].SIG == 0)
+                  continue;
+                Rcpp::Rcout << tfm::format("    slot %2d: first on page %d, position %d, last on page %d, position %d\n",
+                                           scv[e].SIG, scv[e].FIRST, scv[e].F_POS, scv[e].LAST, scv[e].L_POS);
+              }
+            }
+            // #nocov end
 
             break;
           }
@@ -2107,19 +1920,20 @@ Rcpp::List readsas(const char * filePath,
             /* Column Size */
 
 
-            uint64_t uunk64 = 0;
+            // the number of columns and the number of indexes
+            uint64_t index_count = 0;
 
             if (u64 == 4) {
               k = readbin(k, sas, swapit);
-              uunk64 = readbin(uunk64, sas, swapit);
+              index_count = readbin(index_count, sas, swapit);
             } else {
               k = readbin((int32_t)k, sas, swapit);
-              uunk64 = readbin(static_cast<uint32_t>(uunk64), sas, swapit);
+              index_count = readbin(static_cast<uint32_t>(index_count), sas, swapit);
             }
 
             // #nocov start
             if (debug)
-              Rcpp::Rcout << tfm::format("    %d columns, %d indexes\n", k, uunk64);
+              Rcpp::Rcout << tfm::format("    %d columns, %d indexes\n", k, index_count);
             // #nocov end
 
             break;
@@ -2156,8 +1970,8 @@ Rcpp::List readsas(const char * filePath,
               sas.seekg(static_cast<std::streamoff>(txtpos), sas.beg);
 
               // compression
-              if (comprlen > 0) {
-                compression.resize(static_cast<size_t>(comprlen), '\0');
+              if (compression_len > 0) {
+                compression.resize(static_cast<size_t>(compression_len), '\0');
                 compression = readstring(compression, sas);
 
                 if (compression.compare("SASYZCRL") == 0)
@@ -2177,15 +1991,15 @@ Rcpp::List readsas(const char * filePath,
               }
 
               // proc that created the file
-              if (proclen > 0) {
-                proc.resize(static_cast<size_t>(proclen), '\0');
+              if (proc_len > 0) {
+                proc.resize(static_cast<size_t>(proc_len), '\0');
                 proc = readstring(proc, sas);
               }
 
               // data set label
-              if (swlen > 0 && todata > 0) {
-                sas.seekg(static_cast<std::streamoff>(varname_pos[0] + static_cast<uint64_t>(todata)), sas.beg);
-                sw.resize(static_cast<size_t>(swlen), '\0');
+              if (label_len > 0 && label_offset > 0) {
+                sas.seekg(static_cast<std::streamoff>(varname_pos[0] + static_cast<uint64_t>(label_offset)), sas.beg);
+                sw.resize(static_cast<size_t>(label_len), '\0');
                 sw = readstring(sw, sas);
               }
 
