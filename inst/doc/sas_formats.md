@@ -822,7 +822,7 @@ further text block, like the names of [composite indexes](#bdat_indexdecl).
 | il        | il   | number of columns of the index, 0 for not null and check              |
 | 2 il      | 6    | text reference of the name                                            |
 | 2 il + 6  | 6    | text reference of the message, zeros without one                      |
-| 2 il + 12 | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key |
+| 2 il + 12 | 2    | type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign key; + 0x400 if the message replaces that of SAS (`MSGTYPE=USER`) |
 | 2 il + 14 | 2    | length of the data (not the size of the data of a foreign key)        |
 | 3 il + 16 |      | data                                                                  |
 
@@ -838,7 +838,7 @@ library, member and path of the library of the other data set, 6 bytes
 clause (232 bytes for `y > 0`) not decoded. A foreign key has on delete and on update at
 40, text references of the primary key, library, member and path of the library of the
 data set referred to at 44, then 6 zeros and the columns at 74. The actions are 1
-restrict and 4 set null.
+restrict, 2 cascade and 4 set null.
 
 The byte at L - 14 of the row size has a bit per kind of constraint present: 1
 unique, 2 check, 4 not null, 8 primary key, 16 foreign key, and 32 if a foreign key

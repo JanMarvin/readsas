@@ -2095,7 +2095,8 @@ like the names of <a href="#bdat_indexdecl">composite indexes</a>.</p>
 <td>2 il + 12</td>
 <td>2</td>
 <td>type: 8 primary key, 1 unique, 4 not null, 2 check, 0x110 foreign
-key</td>
+key; + 0x400 if the message replaces that of SAS
+(<code>MSGTYPE=USER</code>)</td>
 </tr>
 <tr>
 <td>2 il + 14</td>
@@ -2123,7 +2124,8 @@ check a compiled <code>WHERE</code> clause (232 bytes for
 <code>y &gt; 0</code>) not decoded. A foreign key has on delete and on
 update at 40, text references of the primary key, library, member and
 path of the library of the data set referred to at 44, then 6 zeros and
-the columns at 74. The actions are 1 restrict and 4 set null.</p>
+the columns at 74. The actions are 1 restrict, 2 cascade and 4 set
+null.</p>
 <p>The byte at L - 14 of the row size has a bit per kind of constraint
 present: 1 unique, 2 check, 4 not null, 8 primary key, 16 foreign key,
 and 32 if a foreign key is involved, in the data set referring and in

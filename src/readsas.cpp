@@ -2275,6 +2275,8 @@ Rcpp::List readsas(const char * filePath,
             ic.message.OFF = readbin(ic.message.OFF, sas, swapit);
             ic.message.LEN = readbin(ic.message.LEN, sas, swapit);
             type = readbin(type, sas, swapit);
+            // 0x400 is set if the message replaces the one of SAS (MSGTYPE=USER)
+            type = static_cast<uint16_t>(type & ~0x400);
             if (ncols < 0 || ncols > 32767)
               break;
 
@@ -2763,7 +2765,7 @@ Rcpp::List readsas(const char * filePath,
   // integrity constraints, with the names of their columns, whether selected or not
   if (constraints_skipped > 0)
     Rcpp::warning("the integrity constraints are only read from little endian files");
-  std::vector<std::string> const actions = {"", "restrict", "", "", "set null"};
+  std::vector<std::string> const actions = {"", "restrict", "cascade", "", "set null"};
   Rcpp::List integrity_constraints(static_cast<R_xlen_t>(constraints.size()));
   for (size_t i = 0; i < constraints.size(); ++i) {
     integrity const &ic = constraints[i];
