@@ -1035,9 +1035,10 @@ The writer writes a header and blocks of 131072 bytes with the page count, the d
 set name as 32 blanks followed by zeros, the columns of a row in their order without
 padding, as SAS does, and the column list in every file with 8 byte words, also for a
 single column. It leaves the list out (length 0) if a name cannot be hashed, see
-[Column list](#bdat_list), and in files with 4 byte words, as SAS does when it writes
-them with `OUTREP=`. Files of Windows get the platform `'2'` at byte 39, 4 at
-bytes 40 and 64 and 16 at byte 73, as SAS writes them.
+[Column list](#bdat_list), and in files with 4 byte words. SAS leaves it out in every
+file it writes with `OUTREP=`, also in big endian ones with 8 byte words. Files of
+Windows get the platform `'2'` at byte 39, 4 at bytes 40 and 64 and 16 at byte 73, as
+SAS writes them.
 
 
 ## Member header {#sdat_member}
@@ -1046,7 +1047,8 @@ bytes 40 and 64 and 16 at byte 73, as SAS writes them.
 | Offset | 4 byte words | Size | Content                                                 |
 |--------|--------------|------|---------------------------------------------------------|
 | 0      | 0            | word | 352 or 324, the size of the member header               |
-| 8      | 4            | 16   | `XOEA` and 12 blanks                                    |
+| 8      | 4            | 8    | `XOEA` and 4 blanks                                     |
+| 16     | 12           | 8    | data set type (`TYPE=`), e.g. `CORR`, 8 blanks by default |
 | 40     | 36           | word | number of variables                                     |
 | 48     | 40           | word | row length                                              |
 | 56     | 44           | word | position of the directory in the stream, from 1: 361 or 329 |
@@ -1063,13 +1065,16 @@ The other bytes are 0. The check value after the member header is the creation t
 the header (the 8 bytes of the double) XORed with the 43 words of 8 bytes of the member
 header from offset 8, in the byte order of the file. With 4 byte words it is the two 4
 byte halves of the creation time XORed with the 80 words of 4 bytes from offset 4. SAS
-reports an invalid header if it does not match. With 4 byte words, the offsets from 52
-on follow from the layout; no such file with indexes or a data set label was seen.
+reports an invalid header if it does not match. With 4 byte words, the offset of the
+data set type follows from the layout; the others are those of files which SAS wrote
+with `OUTREP=`, with indexes, a data set label and a sort.
 The sort fields are those of [data sets](#bdat_rowsize), the position of a key column
-is in its variable record.
+is in its variable record. A linguistic sort (`SORTSEQ=LINGUISTIC`) is not recorded.
 
-SAS writes version 301 if a format or informat name is longer
-than 8 bytes; whether other properties lead to it is not known.
+SAS writes version 301 if a format or informat name is longer than 8 bytes. Long
+labels, names of 32 bytes or with blanks, `TYPE=`, `TRANSCODE=NO` and a password do
+not lead to it. The engine does not store extended attributes and integrity
+constraints.
 
 
 ## Directory {#sdat_directory}
@@ -1130,7 +1135,7 @@ structures are aligned to 8. Unlisted bytes are 0.
 | 26     | 14           | 2    | format decimals                                         |
 | 28     | 16           | 2    | informat width                                          |
 | 30     | 18           | 2    | informat decimals                                       |
-| 40     | 28           | word | `0x1c0` if the name has at most 8 bytes, else `0x180`   |
+| 40     | 28           | word | `0x1c0` if the name has at most 8 bytes, else `0x180`; + `0x800` with `TRANSCODE=NO` |
 | 48     | 32           | word | offset in the row                                       |
 | 56     | 36           | 4    | width                                                   |
 | 60     | 40           | 4    | width                                                   |
@@ -1142,11 +1147,12 @@ structures are aligned to 8. Unlisted bytes are 0.
 | 85     | 65           | 1    | position in the sort order, + 128 if descending, else 0 |
 | 86     | 66           | 1    | index flag, see [Index declarations](#sdat_index)       |
 | 136    | 92 or 104    | 2    | number of the variable, counting from 1; 104 if aligned to 8 |
+| 138    | 94 or 106    | 2    | length of a character variable in files written by a procedure, else 0 |
 
-With 4 byte words, the offsets 4 and 8 follow from the layout, no long format or
-informat names were seen, and the place of the index flag is derived from the layout.
-After `PROC SORT`, character variables have 8 (16 bit) at 138 \| 94, not after
-`SORTEDBY=`; its meaning is not known.
+With 4 byte words the offsets are those of files which SAS wrote with `OUTREP=`, with
+long format and informat names and indexes. `PROC COPY` and `PROC SORT` write the
+length of a character variable at 138 \| 94; a data step writes 0 there, as the
+writer does.
 
 Rows are stored as in [uncompressed data sets](#bdat_rows), without deleted rows.
 
